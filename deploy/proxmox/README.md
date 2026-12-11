@@ -21,7 +21,7 @@
 | CPU | 6 vCPU, `cpu: host` |
 | RAM | **6 GB fijos** (sin ballooning). GNS3-VM se usa: no se toca |
 | Disco | 60 GB `local-lvm`, `discard=on`, `iothread=1` |
-| Red | `virtio,bridge=vmbr0`, IP fija 10.45.36.X/22 (pendiente: IP libre) |
+| Red | `virtio,bridge=vmbr0`, IP fija 10.45.36.60/22 (libre en arp-scan del 11/12; reservarla en el Meraki) |
 | Modelo | `qwen3.5:4b` (~3,4 GB en RAM, contexto 4096). Plan B: `qwen3.5:2b` (~1,9 GB) |
 
 Memoria: 18 + 10 + 4 = 32 GB asignados de 40; quedan ~8 GB, de los que Proxmox necesita ~1,5-2 GB. IVO usa 6 GB:
