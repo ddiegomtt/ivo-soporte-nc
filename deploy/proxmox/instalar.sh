@@ -4,7 +4,12 @@
 #   o copia el proyecto a /opt/ivo y ejecuta: sudo bash /opt/ivo/deploy/proxmox/instalar.sh
 set -euo pipefail
 DIR=/opt/ivo; MODELO=${MODELO:-qwen3.5:4b}
-apt-get update -q && apt-get install -y -q docker.io docker-compose-v2 qemu-guest-agent git
+# Primer arranque: cloud-init sigue actualizando paquetes. Esperar a que termine y suelte apt.
+if command -v cloud-init >/dev/null; then echo ">> Esperando a cloud-init..."; cloud-init status --wait >/dev/null || true; fi
+export DEBIAN_FRONTEND=noninteractive
+APT="apt-get -o DPkg::Lock::Timeout=600 -q"    # espera hasta 10 min si otro apt tiene el lock
+$APT update
+$APT install -y docker.io docker-compose-v2 qemu-guest-agent git openssl
 systemctl enable --now docker qemu-guest-agent
 systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target
 if [ -n "${REPO:-}" ] && [ ! -d "$DIR/.git" ]; then git clone "$REPO" "$DIR"; fi
