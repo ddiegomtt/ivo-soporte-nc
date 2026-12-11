@@ -1,0 +1,493 @@
+"""API núcleo de IVO (Soporte TI NC). Mismo backend para burbuja Windows, app móvil (PWA) y conector Teams."""
+from __future__ import annotations
+
+import hashlib
+import json
+from pathlib import Path
+from typing import Annotated
+
+from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import FileResponse, StreamingResponse
+from pydantic import BaseModel
+
+import asyncio
+
+from app import approvals, assistant, casos, comandos, db, drafts, executors, files, notify, prefs
+from app import recordatorios as rec
+from app.fechas import TZ
+from app.config import settings
+from app.matching import build_propuesta
+from app.ocr.pipeline import extract
+from app.schemas import Accion, Canal, Extraccion, IdLeido, SolicitudOut
+from app.mail_templates import catalogo
+from app.security import is_approver, require_principal, require_scope, require_user, setup_logging
+
+setup_logging()
+app = FastAPI(title="IVO · Soporte TI", version="0.8.0", docs_url="/docs")
+con = db.connect()
+User = Annotated[str, Depends(require_user)]
+Creador = Annotated[str, Depends(require_scope("crear"))]
+Aprobador = Annotated[str, Depends(require_scope("aprobar"))]
+Redactor = Annotated[str, Depends(require_scope("borradores"))]
+Agente = Annotated[str, Depends(require_scope("agente"))]
+Lector = Annotated[str, Depends(require_scope("correos"))]
+Chat = Annotated[str, Depends(require_scope("chat"))]
+Principal = Annotated[tuple, Depends(require_principal)]
+MAX_IMG = 12 * 1024 * 1024
+WEB = Path(__file__).parent / "web"
+
+
+@app.on_event("startup")
+def _precargar_modelo():
+    """Siempre listo: carga el modelo en RAM al arrancar (keep_alive=-1) para que la primera respuesta no espere."""
+    import threading
+
+    import httpx
+
+    def go():
+        try:
+            httpx.post(f"{settings.ollama_url}/api/generate", json={"model": settings.llm_model, "keep_alive": -1},
+                       timeout=300)
+        except httpx.HTTPError:
+            pass
+    threading.Thread(target=go, daemon=True).start()
+
+
+@app.on_event("startup")
+def _planificador():
+    """Recordatorios y pendientes olvidados: revisa cada minuto (desactivar con RECORDATORIOS=0, p. ej. en pruebas)."""
+    import os
+    if os.getenv("RECORDATORIOS", "1") != "0":
+        rec.iniciar(settings.db_path)
+
+
+@app.get("/health")
+def health():
+    return {"ok": True, "nombre": assistant.NAME}
+
+
+@app.get("/v1/yo")
+def yo(p: Principal):
+    return {"usuario": p[0], "scopes": sorted(p[1]), "aprobador": is_approver(p[0])}
+
+
+@app.get("/icon-{n}.png")
+def icon(n: int):
+    if n not in (192, 512):
+        raise HTTPException(404)
+    return FileResponse(WEB / f"icon-{n}.png", media_type="image/png")
+
+
+@app.get("/")
+def pwa():
+    return FileResponse(WEB / "index.html")
+
+
+@app.get("/{nombre}.css")
+def css(nombre: str):
+    if nombre not in ("orbe-visor", "liquid-glass", "ivo-temas"):
+        raise HTTPException(404)
+    return FileResponse(WEB / f"{nombre}.css", media_type="text/css")
+
+
+@app.get("/ivo-cara-anime.svg")
+def cara_anime():
+    return FileResponse(WEB / "ivo-cara-anime.svg", media_type="image/svg+xml")
+
+
+@app.get("/v1/preferencias")
+def ver_prefs(user: User):
+    return prefs.obtener(con, user)
+
+
+@app.put("/v1/preferencias")
+def guardar_prefs(cambios: dict, user: User):
+    try:
+        return prefs.guardar(con, user, cambios)
+    except (ValueError, TypeError) as e:
+        raise HTTPException(422, str(e)) from e
+
+
+@app.get("/sw.js")
+def service_worker():
+    return FileResponse(WEB / "sw.js", media_type="text/javascript", headers={"Service-Worker-Allowed": "/"})
+
+
+@app.get("/manifest.webmanifest")
+def manifest():
+    return FileResponse(WEB / "manifest.webmanifest", media_type="application/manifest+json")
+
+
+@app.post("/v1/ocr")
+async def ocr_only(user: User, imagen: UploadFile = File(...)):
+    """Solo lectura: devuelve lo que se leyó, no crea nada (útil para 'qué dice esta etiqueta')."""
+    data = await imagen.read()
+    if len(data) > MAX_IMG:
+        raise HTTPException(413, "Imagen demasiado grande")
+    r = extract(data=data)
+    return {"ids": r.ids, "nombres": r.names, "warnings": r.warnings}
+
+
+@app.post("/v1/solicitudes", response_model=SolicitudOut)
+async def crear(user: Creador, accion: Accion = Form(...), canal: Canal = Form("api"),
+                texto: str = Form(""), destinatario: str = Form(""), imagen: UploadFile | None = File(None)):
+    data = await imagen.read() if imagen else None
+    if data and len(data) > MAX_IMG:
+        raise HTTPException(413, "Imagen demasiado grande")
+    r = extract(data=data, text=texto)
+    ext = Extraccion(image_sha256=hashlib.sha256(data).hexdigest() if data else None,
+                     ids=[IdLeido(**i) for i in r.ids], nombres=r.names, texto_usuario=texto, warnings=r.warnings)
+    return approvals.create(con, build_propuesta(con, ext, accion, destinatario), canal, user)
+
+
+@app.get("/v1/solicitudes")
+def listar(user: User, estado: str = "pending_approval"):
+    rows = con.execute("SELECT id, canal, solicitante, accion, estado, payload_hash, creado_en FROM solicitudes "
+                       "WHERE estado=? ORDER BY creado_en DESC LIMIT 100", (estado,)).fetchall()
+    return [dict(r) for r in rows]
+
+
+@app.get("/v1/solicitudes/{sid}")
+def detalle(sid: str, user: User):
+    r = con.execute("SELECT * FROM solicitudes WHERE id=?", (sid,)).fetchone()
+    if not r:
+        raise HTTPException(404)
+    return {**dict(r), "payload_json": json.loads(r["payload_json"])}
+
+
+class Decision(BaseModel):
+    aprobar: bool
+    hash_prefix: str
+    motivo: str = ""
+
+
+@app.post("/v1/solicitudes/{sid}/decision")
+def decidir(sid: str, d: Decision, user: Aprobador):
+    try:
+        row = approvals.decide(con, sid, user, d.aprobar, d.hash_prefix, d.motivo)
+        if row["estado"] == "approved":
+            return executors.execute(con, sid, user)
+        return {"id": sid, "estado": row["estado"]}
+    except approvals.GateError as e:
+        raise HTTPException(409, str(e)) from e
+
+
+@app.get("/v1/equipos")
+def buscar(q: str, user: User):
+    """Búsqueda libre (COM, serie, nombre, modelo) con FTS5."""
+    term = " ".join(f'"{t}"*' for t in q.replace('"', " ").split())
+    rows = con.execute("SELECT e.* FROM equipos_fts f JOIN equipos e ON e.id=f.rowid WHERE equipos_fts MATCH ? "
+                       "LIMIT 20", (term,)).fetchall()
+    return [dict(r) for r in rows]
+
+
+# --- Borradores de correo (Outlook del usuario, nunca se envían) -------------
+@app.get("/v1/plantillas")
+def plantillas(user: User):
+    return catalogo()
+
+
+class BorradorIn(BaseModel):
+    plantilla: str
+    datos: dict
+
+
+@app.post("/v1/borradores")
+def crear_borrador(b: BorradorIn, user: Redactor):
+    try:
+        with db.tx(con):
+            bid = drafts.create(con, user, b.plantilla, b.datos)
+    except drafts.TemplateError as e:
+        raise HTTPException(422, str(e)) from e
+    return drafts.get(con, bid)
+
+
+@app.get("/agent/borradores")
+def borradores_pendientes(user: Redactor):
+    """El agente Outlook de cada PC usa la clave de su usuario: solo ve sus borradores."""
+    return drafts.pending_for(con, user)
+
+
+class BorradorAck(BaseModel):
+    ok: bool
+    detalle: str = ""
+
+
+@app.post("/agent/borradores/{bid}/ack")
+def borrador_ack(bid: str, a: BorradorAck, user: Redactor):
+    with db.tx(con):
+        if not drafts.ack(con, user, bid, a.ok, a.detalle):
+            raise HTTPException(404, "Borrador no encontrado o ya procesado")
+    return {"ok": True}
+
+
+# --- Chat con el asistente -----------------------------------------------------
+IMG_EXT = {".png", ".jpg", ".jpeg", ".webp"}
+MAX_FILE = 25 * 1024 * 1024
+
+
+@app.post("/v1/chat")
+async def chat(p: Principal, mensaje: str = Form(...), historial: str = Form("[]"), canal: Canal = Form("windows"),
+               archivo_id: str = Form(""), archivo: UploadFile | None = File(None)):
+    user, scopes = p
+    try:
+        hist = json.loads(historial or "[]")
+        assert isinstance(hist, list)
+    except (json.JSONDecodeError, AssertionError):
+        raise HTTPException(422, "historial debe ser una lista JSON") from None
+    imagen = None
+    if archivo is not None and archivo.filename:
+        data = await archivo.read()
+        if len(data) > MAX_FILE:
+            raise HTTPException(413, "Archivo demasiado grande")
+        if Path(archivo.filename).suffix.lower() in IMG_EXT:
+            imagen = data
+        else:
+            try:
+                archivo_id = files.save(archivo.filename, data)
+            except ValueError as e:
+                raise HTTPException(415, str(e)) from e
+    ctx = assistant.Ctx(con, user, scopes, canal, imagen=imagen, archivo_id=archivo_id or None)
+    if comandos.es_comando(mensaje):                   # /asignar, /recordar…: sin modelo, al instante
+        out = await run_in_threadpool(comandos.ejecutar, ctx, mensaje)
+        return {**out, "archivo_id": archivo_id or None}
+    out = await run_in_threadpool(assistant.chat, ctx, mensaje, hist)   # Ollama en CPU tarda: no bloquear
+    return {**out, "archivo_id": archivo_id or None}
+
+
+@app.get("/v1/comandos")
+def lista_comandos(user: Chat):
+    return comandos.catalogo()
+
+
+# --- Recordatorios y agenda ---------------------------------------------------------
+class RecordatorioIn(BaseModel):
+    cuando: str                    # ISO local ("2026-12-15T09:00") o texto ("mañana 9:00")
+    texto: str = ""
+    caso_id: str | None = None
+
+
+class EventoIn(BaseModel):
+    fecha: str                     # YYYY-MM-DD
+    hora: str | None = None        # HH:MM
+    titulo: str
+    caso_id: str | None = None
+
+
+def _rec_err(e: Exception):
+    return HTTPException(404 if "no existe" in str(e) else 422, str(e))
+
+
+@app.get("/v1/recordatorios")
+def ver_recordatorios(user: Chat):
+    return rec.proximos(con, user)
+
+
+@app.post("/v1/recordatorios")
+def crear_recordatorio(r: RecordatorioIn, user: Chat):
+    from datetime import datetime
+    from app.fechas import interpretar
+    try:
+        cuando = datetime.fromisoformat(r.cuando)
+        texto = r.texto
+    except ValueError:
+        d, h, resto = interpretar(r.cuando + " " + r.texto)
+        if not d:
+            raise HTTPException(422, "No entendí la fecha") from None
+        cuando = datetime.combine(d, h or datetime.strptime(prefs.obtener(con, user)["datos"]["rec_manana"],
+                                                            "%H:%M").time(), TZ)
+        texto = resto
+    try:
+        return rec.recordar(con, user, cuando, texto, r.caso_id)
+    except (rec.RecError, casos.CasoError) as e:
+        raise _rec_err(e) from e
+
+
+@app.delete("/v1/recordatorios/{rid}")
+def borrar_recordatorio(rid: str, user: Chat):
+    try:
+        rec.cancelar(con, user, rid)
+    except rec.RecError as e:
+        raise _rec_err(e) from e
+    return {"ok": True}
+
+
+@app.post("/v1/eventos")
+def crear_evento(e: EventoIn, user: Chat):
+    from datetime import date, time
+    try:
+        f = date.fromisoformat(e.fecha)
+        h = time.fromisoformat(e.hora) if e.hora else None
+    except ValueError:
+        raise HTTPException(422, "fecha YYYY-MM-DD y hora HH:MM") from None
+    try:
+        return rec.agendar(con, user, f, e.titulo, h, e.caso_id)
+    except (rec.RecError, casos.CasoError) as ex:
+        raise _rec_err(ex) from ex
+
+
+# --- Casos: registro de lo hecho y por hacer -------------------------------------
+def _caso_err(e: casos.CasoError):
+    return HTTPException(404 if "no existe" in str(e) else 422, str(e))
+
+
+@app.get("/v1/casos")
+def listar_casos(user: Chat, estado: str = "abiertos", tipo: str = "", mios: bool = False):
+    return casos.listar(con, estado, tipo, user if mios else "")
+
+
+@app.get("/v1/casos/resumen")
+def resumen_casos(user: Chat):
+    return casos.resumen(con)
+
+
+@app.get("/v1/casos/{cid}")
+def ver_caso(cid: str, user: Chat):
+    try:
+        return casos.obtener(con, cid)
+    except casos.CasoError as e:
+        raise _caso_err(e) from e
+
+
+class CasoIn(BaseModel):
+    tipo: str
+    titulo: str
+    detalle: str = ""
+    solicitante: str = ""
+    prioridad: str = "normal"
+
+
+@app.post("/v1/casos")
+def crear_caso(c: CasoIn, user: Creador):
+    try:
+        with db.tx(con):
+            cid = casos.crear(con, **c.model_dump(), origen="manual", usuario=user)
+        return casos.obtener(con, cid)
+    except casos.CasoError as e:
+        raise _caso_err(e) from e
+
+
+class CasoPatch(BaseModel):
+    estado: str | None = None
+    asignado_a: str | None = None
+    prioridad: str | None = None
+    ticket_ref: str | None = None
+    nota: str = ""
+
+
+@app.patch("/v1/casos/{cid}")
+def actualizar_caso(cid: str, c: CasoPatch, user: Creador):
+    try:
+        with db.tx(con):
+            return casos.actualizar(con, cid, user, **c.model_dump())
+    except casos.CasoError as e:
+        raise _caso_err(e) from e
+
+
+class TicketIn(BaseModel):
+    descripcion: str = ""
+    categoria: str = ""
+    afectado: str = ""
+
+
+@app.post("/v1/casos/{cid}/ticket-respaldo", response_model=SolicitudOut)
+def ticket_respaldo(cid: str, t: TicketIn, user: Creador):
+    try:
+        return casos.ticket_respaldo(con, cid, user, **t.model_dump())
+    except casos.CasoError as e:
+        raise _caso_err(e) from e
+
+
+class CorreoIn(BaseModel):
+    message_id: str
+    asunto: str = ""
+    remitente: str = ""
+    cuerpo: str = ""
+    conversacion: str = ""
+    recibido: str = ""
+
+
+@app.post("/agent/correos")
+def ingerir_correo(c: CorreoIn, user: Lector):
+    """El agente Outlook del PC envía cada correo nuevo de la Bandeja (red interna, nunca a la nube)."""
+    try:
+        with db.tx(con):
+            return casos.ingerir_correo(con, **c.model_dump(), buzon=user)
+    except casos.CasoError as e:
+        raise _caso_err(e) from e
+
+
+# --- Avisos: stream para la burbuja + Web Push para el celular -------------------
+@app.get("/v1/notificaciones")
+def notificaciones(user: Chat, desde: int = 0):
+    return {"ultimo": notify.ultimo_id(con), "items": notify.pendientes(con, user, desde)}
+
+
+@app.get("/v1/stream")
+async def stream(user: Chat, desde: int = -1):
+    """Server-Sent Events (fetch con X-API-Key). desde=-1: solo lo nuevo desde ahora."""
+    async def gen():
+        last = notify.ultimo_id(con) if desde < 0 else desde
+        yield f"event: hola\ndata: {json.dumps({'ultimo': last})}\n\n"
+        quiet = 0
+        while True:
+            items = notify.pendientes(con, user, last)
+            for it in items:
+                last = it["id"]
+                yield f"id: {last}\ndata: {json.dumps(it, ensure_ascii=False)}\n\n"
+            quiet = 0 if items else quiet + 1
+            if quiet >= 8:
+                yield ": ping\n\n"
+                quiet = 0
+            await asyncio.sleep(2)
+    return StreamingResponse(gen(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+@app.get("/v1/push/vapid")
+def vapid(user: Chat):
+    if not notify.push_enabled():
+        raise HTTPException(404, "Push desactivado: define VAPID_PUBLIC_KEY y VAPID_PRIVATE_KEY")
+    return {"public_key": settings.vapid_public}
+
+
+@app.post("/v1/push/suscribir")
+def push_suscribir(sub: dict, user: Chat):
+    try:
+        notify.suscribir(con, user, sub)
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+    return {"ok": True}
+
+
+# --- Agente Windows (Excel) --------------------------------------------------
+@app.get("/agent/excel-ops")
+def excel_ops(_: Agente):
+    if not settings.excel_queue.exists():
+        return []
+    acked = {(r["solicitud_id"], r["op_index"]) for r in con.execute("SELECT solicitud_id, op_index FROM excel_acks")}
+    ops = [json.loads(l) for l in settings.excel_queue.read_text(encoding="utf-8").splitlines() if l.strip()]
+    return [o for o in ops if (o["solicitud_id"], o["op_index"]) not in acked]
+
+
+class Ack(BaseModel):
+    solicitud_id: str
+    op_index: int
+    payload_hash: str
+    ok: bool
+    detalle: str = ""
+
+
+@app.post("/agent/excel-ops/ack")
+def excel_ack(a: Ack, user: Agente):
+    row = con.execute("SELECT payload_hash FROM solicitudes WHERE id=?", (a.solicitud_id,)).fetchone()
+    if not row or row["payload_hash"] != a.payload_hash:
+        raise HTTPException(409, "hash no coincide")
+    with db.tx(con):
+        con.execute("INSERT OR REPLACE INTO excel_acks(solicitud_id, op_index, ok, detalle) VALUES (?,?,?,?)",
+                    (a.solicitud_id, a.op_index, int(a.ok), a.detalle))
+        if not a.ok:
+            con.execute("UPDATE solicitudes SET estado='failed', resultado=? WHERE id=?", (a.detalle, a.solicitud_id))
+        db.audit(con, user, "excel_ok" if a.ok else "excel_error", a.solicitud_id, a.detalle)
+    return {"ok": True}

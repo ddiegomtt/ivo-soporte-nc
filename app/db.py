@@ -1,0 +1,176 @@
+"""SQLite + FTS5. Espejo de solo lectura del inventario + cola de aprobaciones + auditoría."""
+from __future__ import annotations
+
+import sqlite3
+from contextlib import contextmanager
+from pathlib import Path
+
+from app.config import settings
+
+SCHEMA = """
+PRAGMA journal_mode=WAL;
+PRAGMA foreign_keys=ON;
+
+CREATE TABLE IF NOT EXISTS equipos (
+    id INTEGER PRIMARY KEY,
+    af TEXT,                 -- COM.../NTC.../OC...NC/32...
+    serie TEXT,
+    marca TEXT, modelo TEXT, estado TEXT, ubicacion TEXT,
+    colaborador TEXT, correo TEXT, cargo TEXT, sede TEXT,
+    fuente TEXT NOT NULL,    -- archivo/hoja de origen
+    fila INTEGER,            -- fila en el Excel de origen (para escribir de vuelta)
+    importado_en TEXT DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS ix_equipos_af ON equipos(af);
+CREATE INDEX IF NOT EXISTS ix_equipos_serie ON equipos(serie);
+CREATE INDEX IF NOT EXISTS ix_equipos_correo ON equipos(correo);
+
+CREATE TABLE IF NOT EXISTS colaboradores (
+    correo TEXT PRIMARY KEY, nombre TEXT NOT NULL, cargo TEXT, sede TEXT, vigente INTEGER DEFAULT 1
+);
+
+CREATE VIRTUAL TABLE IF NOT EXISTS equipos_fts USING fts5(
+    af, serie, marca, modelo, colaborador, correo, content='equipos', content_rowid='id',
+    tokenize="unicode61 remove_diacritics 2"
+);
+CREATE TRIGGER IF NOT EXISTS equipos_ai AFTER INSERT ON equipos BEGIN
+  INSERT INTO equipos_fts(rowid, af, serie, marca, modelo, colaborador, correo)
+  VALUES (new.id, new.af, new.serie, new.marca, new.modelo, new.colaborador, new.correo);
+END;
+CREATE TRIGGER IF NOT EXISTS equipos_ad AFTER DELETE ON equipos BEGIN
+  INSERT INTO equipos_fts(equipos_fts, rowid, af, serie, marca, modelo, colaborador, correo)
+  VALUES ('delete', old.id, old.af, old.serie, old.marca, old.modelo, old.colaborador, old.correo);
+END;
+
+CREATE TABLE IF NOT EXISTS solicitudes (
+    id TEXT PRIMARY KEY,               -- ULID/UUID
+    canal TEXT NOT NULL,               -- teams | windows | movil | api
+    origen_ref TEXT,                   -- chatId/messageId o id de cliente
+    solicitante TEXT NOT NULL,
+    accion TEXT NOT NULL,              -- asignacion | cambio | devolucion | prestamo | ticket_respaldo
+    payload_json TEXT NOT NULL,        -- JSON canónico
+    payload_hash TEXT NOT NULL,        -- SHA-256 del JSON canónico
+    estado TEXT NOT NULL DEFAULT 'pending_approval'
+        CHECK (estado IN ('needs_clarification','pending_approval','approved','rejected','executed','failed')),
+    motivo TEXT,
+    creado_en TEXT DEFAULT (datetime('now')),
+    resuelto_por TEXT, resuelto_en TEXT,
+    ejecutado_en TEXT, resultado TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_sol_estado ON solicitudes(estado);
+
+CREATE TABLE IF NOT EXISTS auditoria (
+    id INTEGER PRIMARY KEY, ts TEXT DEFAULT (datetime('now')),
+    usuario TEXT, evento TEXT NOT NULL, solicitud_id TEXT, detalle TEXT
+);
+
+CREATE TABLE IF NOT EXISTS excel_acks (
+    solicitud_id TEXT, op_index INTEGER, ok INTEGER, detalle TEXT, ts TEXT DEFAULT (datetime('now')),
+    PRIMARY KEY (solicitud_id, op_index)
+);
+
+CREATE TABLE IF NOT EXISTS borradores (
+    id TEXT PRIMARY KEY,
+    usuario TEXT NOT NULL,             -- en qué Outlook se crea (agente de ese usuario)
+    solicitud_id TEXT,                 -- NULL si se pidió directo desde chat/API
+    plantilla TEXT NOT NULL,
+    payload_json TEXT NOT NULL,        -- {asunto, cuerpo_html, para, cc, responder_en_hilo, hilo_asunto}
+    estado TEXT NOT NULL DEFAULT 'pending' CHECK (estado IN ('pending','created','error')),
+    detalle TEXT,
+    creado_en TEXT DEFAULT (datetime('now')), actualizado_en TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_borr_user ON borradores(usuario, estado);
+
+-- Registro de trabajo: lo hecho y lo pendiente (correos, Teams, chat o manual)
+CREATE TABLE IF NOT EXISTS casos (
+    id TEXT PRIMARY KEY,
+    tipo TEXT NOT NULL,                -- cuenta | ticket | cambio | asignacion | devolucion | prestamo | baja | otro
+    titulo TEXT NOT NULL,
+    detalle TEXT,                      -- extracto del correo (sin contraseñas ni RUT)
+    solicitante TEXT,                  -- correo del remitente/afectado
+    estado TEXT NOT NULL DEFAULT 'nuevo'
+        CHECK (estado IN ('nuevo','en_curso','esperando','hecho','descartado')),
+    prioridad TEXT NOT NULL DEFAULT 'normal' CHECK (prioridad IN ('baja','normal','alta','urgente')),
+    asignado_a TEXT,
+    origen TEXT NOT NULL,              -- correo | teams | chat | manual
+    origen_ref TEXT,                   -- Internet-Message-ID
+    conversacion TEXT,                 -- ConversationID de Outlook (agrupa el hilo)
+    ticket_ref TEXT,                   -- n° de caso Aranda si se conoce
+    solicitud_id TEXT,                 -- ticket de respaldo u otra solicitud ligada
+    confianza REAL,
+    creado_en TEXT DEFAULT (datetime('now')), actualizado_en TEXT DEFAULT (datetime('now')), cerrado_en TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_casos_ref ON casos(origen, origen_ref) WHERE origen_ref IS NOT NULL;
+CREATE INDEX IF NOT EXISTS ix_casos_estado ON casos(estado);
+CREATE INDEX IF NOT EXISTS ix_casos_conv ON casos(conversacion);
+CREATE INDEX IF NOT EXISTS ix_casos_ticket ON casos(ticket_ref);
+
+CREATE TABLE IF NOT EXISTS caso_eventos (
+    id INTEGER PRIMARY KEY, caso_id TEXT NOT NULL, ts TEXT DEFAULT (datetime('now')),
+    usuario TEXT, evento TEXT NOT NULL, detalle TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_cev_caso ON caso_eventos(caso_id);
+
+CREATE TABLE IF NOT EXISTS correos_vistos (message_id TEXT PRIMARY KEY, caso_id TEXT, ts TEXT DEFAULT (datetime('now')));
+
+CREATE TABLE IF NOT EXISTS notificaciones (
+    id INTEGER PRIMARY KEY, ts TEXT DEFAULT (datetime('now')),
+    usuario TEXT,                      -- NULL = todo el equipo de soporte
+    caso_id TEXT, tipo TEXT, titulo TEXT NOT NULL, cuerpo TEXT
+);
+
+CREATE TABLE IF NOT EXISTS push_subs (
+    endpoint TEXT PRIMARY KEY, usuario TEXT NOT NULL, p256dh TEXT NOT NULL, auth TEXT NOT NULL,
+    creado_en TEXT DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS preferencias (
+    usuario TEXT PRIMARY KEY, datos TEXT NOT NULL, actualizado_en TEXT DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS teams_cursor (chat_id TEXT PRIMARY KEY, last_modified TEXT);
+
+-- Agenda y recordatorios (app/recordatorios.py)
+CREATE TABLE IF NOT EXISTS eventos (
+    id TEXT PRIMARY KEY, usuario TEXT NOT NULL, caso_id TEXT, titulo TEXT NOT NULL,
+    fecha TEXT NOT NULL, hora TEXT,                  -- hora local (America/Santiago)
+    estado TEXT NOT NULL DEFAULT 'agendado' CHECK (estado IN ('agendado','cancelado')),
+    creado_en TEXT DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS recordatorios (
+    id TEXT PRIMARY KEY, usuario TEXT NOT NULL, caso_id TEXT, evento_id TEXT, texto TEXT NOT NULL,
+    cuando TEXT NOT NULL,                            -- UTC 'YYYY-MM-DD HH:MM:SS' (comparable con datetime('now'))
+    tipo TEXT NOT NULL CHECK (tipo IN ('manual','evento')),
+    estado TEXT NOT NULL DEFAULT 'pendiente' CHECK (estado IN ('pendiente','enviado','cancelado')),
+    creado_en TEXT DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS ix_rec_cuando ON recordatorios(estado, cuando);
+CREATE TABLE IF NOT EXISTS olvidos_avisados (clave TEXT NOT NULL, dia TEXT NOT NULL, PRIMARY KEY (clave, dia));
+"""
+
+
+def connect(path: Path | None = None) -> sqlite3.Connection:
+    path = path or settings.db_path
+    path.parent.mkdir(parents=True, exist_ok=True)
+    con = sqlite3.connect(path, isolation_level=None, check_same_thread=False)
+    con.row_factory = sqlite3.Row
+    con.executescript(SCHEMA)
+    return con
+
+
+@contextmanager
+def tx(con: sqlite3.Connection):
+    con.execute("BEGIN IMMEDIATE")
+    try:
+        yield con
+        con.execute("COMMIT")
+    except Exception:
+        con.execute("ROLLBACK")
+        raise
+
+
+def audit(con: sqlite3.Connection, usuario: str, evento: str, solicitud_id: str | None = None, detalle: str = "") -> None:
+    from app.security import sanitize
+
+    con.execute("INSERT INTO auditoria(usuario, evento, solicitud_id, detalle) VALUES (?,?,?,?)",
+                (usuario, evento, solicitud_id, sanitize(detalle)))

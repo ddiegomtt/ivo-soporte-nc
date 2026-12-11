@@ -1,0 +1,56 @@
+# VM Ubuntu 24.04 en Proxmox. Ver deploy/proxmox/README.md para dimensionamiento.
+services:
+  api:
+    build: .
+    env_file: .env
+    environment:
+      TZ: America/Santiago
+    volumes: ["./data:/data"]
+    depends_on: [ollama]
+    restart: unless-stopped
+    networks: [jarvis]
+    healthcheck:                  # unhealthy -> lo reinicia el timer ivo-salud (deploy/proxmox/README.md)
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/health',timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  teams:
+    build: .
+    command: ["python", "-m", "app.teams.graph_poller"]
+    env_file: .env
+    volumes: ["./data:/data"]
+    depends_on: [api, ollama]
+    restart: unless-stopped
+    networks: [jarvis]
+    profiles: ["teams"]          # se activa con: docker compose --profile teams up -d
+
+  ollama:
+    image: ollama/ollama:latest
+    volumes: ["ollama:/root/.ollama"]
+    environment:
+      OLLAMA_KEEP_ALIVE: "-1"        # el modelo queda cargado siempre (sin recarga en frío)
+      OLLAMA_NUM_PARALLEL: "1"       # VM de 6 GB: una respuesta a la vez, contexto acotado
+      OLLAMA_MAX_LOADED_MODELS: "1"
+      OLLAMA_CONTEXT_LENGTH: "4096"
+    restart: unless-stopped
+    networks: [jarvis]
+    # Con GPU pasada a la VM (PCIe passthrough), descomentar:
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices: [{driver: nvidia, count: all, capabilities: [gpu]}]
+
+  caddy:                          # TLS interno en 443, solo LAN/VPN
+    image: caddy:2
+    ports: ["443:443"]
+    volumes: ["./deploy/proxmox/Caddyfile:/etc/caddy/Caddyfile:ro", "caddy:/data"]
+    depends_on: [api]
+    restart: unless-stopped
+    networks: [jarvis]
+
+networks:
+  jarvis: {}
+volumes:
+  ollama: {}
+  caddy: {}

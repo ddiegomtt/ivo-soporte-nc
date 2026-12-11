@@ -1,0 +1,10 @@
+.env
+data/
+__pycache__/
+*.bak
+target/
+node_modules/
+*.tar.gz
+*.db
+*.db-*
+.pytest_cache/

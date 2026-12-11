@@ -1,0 +1,9 @@
+nombre,tipo,regex,prefijo,digitos_desde,activo,evidencia
+af_com,af,COM\d{12},COM,3,1,"2035 registros en Maestro_Equipos_v3 + NOTEBOOK NC"
+af_ntc,af,NTC\d{12},NTC,3,1,"50 registros"
+af_oc,af,OC\d{5}-\d{2,3}NC,,,1,"15 registros (etiquetas de OC sin COM)"
+af_num,af,32\d{8},,,1,"120 registros (codigo AF numerico nuevo)"
+sn_hp,serial,(?:[1-9]C[A-Z0-9]|MXL|2MQ|CND)[0-9A-Z]{7},,,1,"HP 10 caracteres: 5CG 5CD MXL 8CG 2MQ 2CE 5CQ 4CE 1CZ"
+sn_lenovo,serial,(?:PF|MP|PC|R9|PW)[0-9A-Z]{6},,,1,"Lenovo 8 caracteres: PF2 PF3 PF4 PC1 PC2 MP2"
+sn_apple,serial,C02[0-9A-Z]{9},,,1,"1 registro"
+hostname_nc,hostname,NCR[A-Z0-9]{6,12},,,1,"Hostname NCR...: nunca es serie (guia AF). Confirmar formato exacto"

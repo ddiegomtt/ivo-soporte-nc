@@ -1,0 +1,192 @@
+# IVO · Soporte TI NC: núcleo local + Teams + OCR de etiquetas
+
+Versión 0.8. Instalación: `deploy/proxmox/README.md` (servidor) y `deploy/windows/` (PC; instalador en GitHub Actions › «Instalador Windows»).
+
+Prototipo v0.1 · Estado: para revisión. Sin repositorio todavía.
+
+## 1. Arquitectura
+
+```
+ Teams (chat 1:1/grupal)      Burbuja Windows 11 (Tauri)      App móvil (PWA iPhone/Android)
+        │  Graph polling saliente       │  HTTPS 443 LAN/VPN            │  HTTPS 443 vía Tailscale
+        ▼                               ▼                               ▼
+┌──────────────────────── VM Ubuntu 24.04 en Proxmox (docker compose) ────────────────────────┐
+│ caddy :443 (tls internal, solo IP LAN/VPN) → api :8000 (FastAPI, X-API-Key por usuario)     │
+│   ├─ ocr/pipeline   zxing-cpp (barras/QR) → RapidOCR PP-OCRv5 ONNX → regex → VLM Ollama*    │
+│   ├─ matching       SQLite + FTS5 (espejo inventario) + rapidfuzz (colaboradores)          │
+│   ├─ approvals      needs_clarification | pending_approval (payload_hash SHA-256)           │
+│   └─ executors      cola JSONL: excel_ops / tickets / borradores                            │
+│ teams (perfil)      graph_poller: lee chats, baja imágenes, responde                        │
+│ ollama              qwen3.5:4b (texto, CPU) · VLM opcional                                       │
+└─────────────────────────────────────────────────────────────────────────────────────────────┘
+        ▲ GET /agent/excel-ops (X-API-Key windows-agent)
+┌──────── Nodo Windows 11 ────────┐
+│ excel_agent.py: .bak → verifica fila (COM/serie) → escribe → ack │
+│ OneDrive sincroniza Excel oficial                                │
+└──────────────────────────────────┘
+ * VLM solo como fallback, nunca decide solo.
+```
+
+### Decisión Teams: polling por Graph vs bot Bot Framework
+
+| Opción | Exposición | Imágenes | 1:1 / grupal | Veredicto |
+|---|---|---|---|---|
+| **Chat consigo mismo + cuenta del PC (elegido)** | Ninguna; agente en Windows con WAM, salida a graph.microsoft.com | `hostedContents` → núcleo local | Chat propio de cada técnico | Sin cuenta de servicio; respuestas marcadas `✦ IVO:`; ver `deploy/entra/README.md` |
+| Graph polling con cuenta de servicio (`app/teams/graph_poller.py`) | Ninguna entrante | Sí | Chats grupales | Requiere cuenta y consentimiento admin |
+| Bot Framework (Azure Bot) | Endpoint HTTPS alcanzable por Microsoft (o túnel) | Sí | Sí | Tarjetas con botones, pero exige registro Azure + exposición |
+| Outgoing Webhook | Endpoint HTTPS público, respuesta < 10 s | Limitado | Solo canales | Descartado |
+
+Nota: Teams en sí es nube M365; "100% local" aplica a procesamiento (OCR, LLM, datos). Ninguna imagen sale a servicios de terceros.
+
+## 2. Flujo de asignación urgente
+
+```
+mensaje/foto ─► extract() ─► normalizar ─► cruzar ─► reglas ─► solicitud ─► aprobación ─► ejecución
+                 barras        O→0, I→1    AF↔serie   guía AF    hash        hash8 +       JSONL / .bak
+                 OCR           hostname≠SN  colaborador          SHA-256     aprobador
+                 VLM*                       estado
+```
+
+| Paso | Regla | Si falla |
+|---|---|---|
+| Lectura | ≥1 AF o serie; prioridad barras > OCR > VLM; corrección O/0 penaliza ×0.85; dos motores coinciden +0.1 | `needs_clarification`: "envía foto más cercana o escribe COM/serie" |
+| Confianza | `≥ MIN_AUTO_CONFIDENCE` (0.90) | Pregunta "¿confirmas X?" |
+| Unicidad | Un solo AF y una sola serie distintos | Lista candidatos y pregunta |
+| Cruce | AF y serie deben caer en la MISMA fila | Bloquea: "COM y serie no corresponden" |
+| Existencia | Equipo en inventario importado | Pregunta si es equipo nuevo (OC/factura) |
+| Colaborador | Correo exacto o nombre fuzzy ≥85 sin empate (<5 pts) | Pide correo institucional |
+| Guía AF | Equipo asignado a otro → exige devolución (proc. 4) en la misma operación; estados BAJA/FUERA DE POLITICA/DAÑADO bloquean | Problema visible antes de aprobar |
+| Aprobación | Solo `JARVIS_APPROVERS`; debe escribir los 8 primeros caracteres del hash; hash recalculado debe coincidir | 409 / mensaje en chat |
+| Escritura Excel | `.bak` con timestamp + verificación de COM/serie en la fila antes de escribir | `failed` + motivo, no escribe |
+| Aclaración | Nunca edita: rechaza la solicitud y crea otra con nuevo hash | — |
+
+Comandos Teams: `jarvis asignar a <correo>` (+foto) · `jarvis aprobar <id> <hash8>` · `jarvis rechazar <id> <hash8> <motivo>` · `jarvis aclarar <id> <dato>`.
+
+Burbuja/móvil: misma API (`POST /v1/solicitudes`, `POST /v1/ocr`), cámara en móvil, Ctrl+V de captura en Windows.
+
+## 3. Esquemas
+
+### Extracción OCR (`Extraccion`)
+```json
+{
+  "image_sha256": "9f2c…",
+  "ids": [
+    {"value": "COM133582010003", "kind": "af", "pattern": "af_com", "corrected": false,
+     "sources": ["barcode", "ocr"], "confidence": 1.0},
+    {"value": "5CG013FYFS", "kind": "serial", "pattern": "sn_hp", "corrected": false,
+     "sources": ["ocr"], "confidence": 0.97}
+  ],
+  "nombres": ["Raul Andres Lagos Guzman"],
+  "texto_usuario": "a raul.lagos@aiep.cl urgente",
+  "warnings": []
+}
+```
+
+### Payload firmado (lo que se hashea)
+```json
+{
+  "v": 1, "canal": "teams", "solicitante": "jean.soto@aiep.cl", "generado_en": "2026-12-11T17:10:00+00:00",
+  "propuesta": {
+    "accion": "asignacion",
+    "equipo": {"af": "COM133582010003", "serie": "5CG013FYFS", "marca": "HP", "modelo": "EliteBook 830 G6",
+               "estado": "DISPONIBLE", "fuente": "INVENTARIO GENERAL SOPORTE NC.xlsx|NOTEBOOK NC", "fila": 10},
+    "colaborador": {"nombre": "Raul Andres Lagos Guzman", "correo": "raul.lagos@aiep.cl", "score": 1.0},
+    "operaciones": [
+      {"tipo": "excel_update", "destino": "INVENTARIO GENERAL SOPORTE NC.xlsx|NOTEBOOK NC#fila10",
+       "datos": {"ESTADO": "EN USO", "COLABORADOR": "RAUL ANDRES LAGOS GUZMAN", "CORREO": "raul.lagos@aiep.cl"},
+       "verificar": {"COM": "COM133582010003", "N° SERIE": "5CG013FYFS"}},
+      {"tipo": "ticket_handoff", "destino": "aranda", "datos": {"categoria": "Administración / Guía de despacho", "…": "…"}},
+      {"tipo": "borrador_correo", "destino": "plantilla:gd", "datos": {"para": "raul.lagos@aiep.cl"}}
+    ],
+    "evidencia": {"…": "Extraccion"}, "problemas": [], "preguntas": []
+  }
+}
+```
+`payload_hash = SHA-256(json.dumps(payload, sort_keys=True, separators=(",",":"), ensure_ascii=False))`
+
+### Estados
+`needs_clarification` → (aclarar = nueva solicitud) · `pending_approval` → `approved` → `executed` | `failed` · `rejected`
+
+## 4. Módulos
+
+```
+app/
+  main.py               API: /v1/chat, /v1/ocr, /v1/solicitudes, /decision, /v1/equipos,
+                        /v1/plantillas, /v1/borradores, /agent/borradores, /agent/excel-ops
+  casos.py              registro de lo hecho y por hacer (casos + bitácora), ticket de respaldo con compuerta
+  classifier.py         correo → cuenta | ticket | cambio | asignacion | devolucion | prestamo | baja | otro
+  notify.py             avisos: /v1/stream (burbuja Windows) + Web Push (celular, sin datos personales)
+  assistant.py          chat Ollama con tools (buscar_equipo, crear_solicitud, generar_borrador, analizar_archivo)
+  mail_templates.py     plantillas de la guía AF (CC fijo, respuesta en hilo, bloqueo RUT/clave)
+  drafts.py             borradores por usuario (pending → created/error)
+  files.py              Excel/CSV/PDF/DOCX/TXT locales: describir, filtrar, contar_por, duplicados, buscar
+  config.py             variables de entorno
+  security.py           X-API-Key por usuario + scopes (crear, aprobar, borradores, chat, agente), sanitize()
+  db.py                 SQLite WAL + FTS5, auditoría
+  schemas.py            Extraccion, Propuesta, Operacion, SolicitudOut
+  nomenclature.py       carga Reglas_Nomenclatura_AIEP.csv (sobrescribe patrones)
+  ocr/patterns.py       patrones AF/serie observados + corrección O/0
+  ocr/pipeline.py       barras → OCR → regex → VLM
+  matching.py           cruce inventario + reglas de la guía + operaciones propuestas
+  approvals.py          compuerta, hash, aclaración
+  executors/            colas JSONL (excel, tickets, borradores)
+  teams/graph_poller.py conector Teams
+  importers/            Excel/CSV → SQLite
+  web/                  PWA (móvil y burbuja)
+deploy/proxmox/         Caddyfile, dimensionamiento
+deploy/windows/         excel_agent.py, outlook_agent.py (borradores COM, nunca envía),
+                        teams_agent.py, bubble/tauri.conf.json
+deploy/windows/bubble/  app Tauri de bandeja (src-tauri): aviso flotante con globo, Ctrl+Alt+J abre el chat
+tests/                  50 tests
+```
+
+## 5. Uso local
+
+```bash
+cp .env.example .env            # completar claves
+docker compose up -d --build
+docker compose exec ollama ollama pull qwen3.5:4b
+docker compose exec api python -m app.importers.inventory_import "/data/INVENTARIO GENERAL SOPORTE NC.xlsx" --hoja "NOTEBOOK NC"
+docker compose exec api python -m app.importers.inventory_import /data/dotacion.xlsx --colaboradores
+docker compose --profile teams up -d   # cuando exista la cuenta de servicio
+```
+
+En cada PC Windows (con la cuenta M365 del usuario): instalar `IVO_x.y.z_x64-setup.exe` (bandeja, arranca con
+Windows y evita la suspensión) y luego, como administrador, `deploy\windows\instalar-ivo.ps1` (tareas programadas
+que mantienen vivos los agentes y energía sin suspensión). Manual, para pruebas:
+
+```powershell
+pip install pywin32 httpx
+$env:JARVIS_URL="https://jarvis.lan"; $env:JARVIS_KEY="<clave del usuario>"
+python deploy\windows\outlook_agent.py      # Bandeja en tiempo real → casos + borradores (nunca envía)
+python deploy\windows\teams_agent.py        # chat consigo mismo en Teams
+```
+
+## 5b. Comandos, recordatorios y primer uso (v0.8)
+- **Primer uso** (PC y celular): presentación de IVO → diseño (tema, cara, modo) → cómo te llamo → funciones y
+  comandos → listo. Se repite desde Configuración › «Ver presentación y comandos».
+- **Comandos** (`app/comandos.py`, sin pasar por el modelo; escribe `/` en el chat para la lista):
+  `/asignar`, `/devolucion`, `/cambio`, `/prestamo … hasta <fecha>`, `/buscar`, `/pendientes`, `/ticket <caso>`,
+  `/cerrar <caso>`, `/recordar <cuándo> <qué>`, `/agendar <fecha> [hora] <qué> [#caso]`, `/recordatorios`,
+  `/cancelar <id>`, `/aprobar <solicitud> <hash8>`. Lo que toca inventario o Aranda sigue naciendo en `pending_approval`.
+- **Fechas en español** (`app/fechas.py`): «mañana 9:00», «pasado mañana», «el lunes en la tarde», «15/12 10:00»,
+  «20 de diciembre», «en 2 horas». Zona America/Santiago.
+- **Recordatorios** (`app/recordatorios.py`, hilo cada 60 s en la API):
+  - agenda: día anterior a `rec_manana` (09:00) y `rec_tarde` (15:30), y el mismo día en la mañana (`rec_mismo_dia`);
+  - pendientes olvidados: casos abiertos sin movimiento y solicitudes sin aprobar tras `olvido_horas` (24/48/72; 0 = nunca),
+    un aviso por día, lunes a viernes 8-19 h;
+  - salen como globo en Windows y push en el celular (tipos `recordatorio` y `olvido`).
+- Endpoints: `GET /v1/comandos`, `GET|POST /v1/recordatorios`, `DELETE /v1/recordatorios/{id}`, `POST /v1/eventos`.
+
+## 6. Supuestos y pendientes
+
+| # | Supuesto / pendiente | Impacto |
+|---|---|---|
+| 1 | Specs Proxmox recibidas: i7-9700, 40 GB, sin GPU útil. Falta IP libre y decidir RAM de GNS3-VM | Ver `deploy/proxmox/README.md` |
+| 2 | `Reglas_Nomenclatura_AIEP.csv` no existe: borrador generado desde 2.400 registros reales en `deploy/Reglas_Nomenclatura_AIEP.borrador.csv` | Validar con Soporte/AF |
+| 3 | Cuenta de servicio M365 + app registrada en Entra ID con permisos delegados `Chat.ReadWrite`, `ChatMessage.Send` | Sin esto no hay Teams |
+| 4 | Aranda: API desconocida → handoff `tickets.jsonl` | Conector real cuando se confirme API o correo |
+| 5 | Excel oficial de asignaciones (INVENTARIO GENERAL vs Maestro_Equipos_v3) | Define `fuente` y columnas a escribir |
+| 6 | Intune / OCS: no integrados aún; importables como CSV | Cruce de "último usuario conectado" |
+| 7 | OCR probado solo con texto; falta set de 20-30 fotos reales de etiquetas | Ajustar umbrales y patrones |
+| 8 | Tag exacto del VLM en Ollama sin verificar | Fallback desactivado por defecto |

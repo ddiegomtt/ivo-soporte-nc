@@ -1,0 +1,8 @@
+# Certificado de la CA interna de Caddy (instalar root.crt en Windows y celulares)
+jarvis.lan {
+    tls internal
+    request_body max_size 15MB
+    @nolan not remote_ip 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10
+    respond @nolan 403
+    reverse_proxy api:8000
+}

@@ -1,0 +1,35 @@
+# Instalador de Windows (NSIS) de la app IVO + paquete de agentes. Se ejecuta a mano o al crear un tag v*.
+name: Instalador Windows
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+jobs:
+  nsis:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: deploy/windows/bubble
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: deploy/windows/bubble/src-tauri
+      - name: Compilar instalador
+        run: npx --yes @tauri-apps/cli@2 build --bundles nsis
+      - name: Paquete de agentes (Outlook, Teams, Excel + instalar-ivo.ps1)
+        shell: pwsh
+        working-directory: deploy/windows
+        run: Compress-Archive -Path outlook_agent.py,teams_agent.py,excel_agent.py,instalar-ivo.ps1 -DestinationPath IVO-agentes.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: IVO-Windows
+          path: |
+            deploy/windows/bubble/src-tauri/target/release/bundle/nsis/*.exe
+            deploy/windows/IVO-agentes.zip

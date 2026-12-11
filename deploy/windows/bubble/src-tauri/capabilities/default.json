@@ -1,0 +1,8 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "jarvis-remote",
+  "description": "La PWA servida por el servidor interno puede cambiar el modo de la ventana. Nada más.",
+  "windows": ["bubble"],
+  "remote": { "urls": ["https://jarvis.lan/*"] },
+  "permissions": ["core:event:default", "allow-modo", "allow-nombre-equipo", "allow-contador", "core:window:allow-start-dragging"]
+}

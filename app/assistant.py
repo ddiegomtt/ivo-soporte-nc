@@ -1,0 +1,273 @@
+"""Chat con el asistente: Ollama local + tool calling. El modelo decide QUÉ herramienta usar;
+el código calcula y valida (no inventa cifras). Nada se ejecuta: las solicitudes quedan en
+pending_approval y los correos como borradores."""
+from __future__ import annotations
+
+import json
+import logging
+import os
+import sqlite3
+
+import httpx
+
+from app import approvals, casos, drafts, files, prefs
+from app.config import settings
+from app.mail_templates import PLANTILLAS
+from app.matching import build_propuesta
+from app.ocr.pipeline import extract
+from app.schemas import Extraccion, IdLeido
+
+log = logging.getLogger("jarvis.chat")
+NAME = os.getenv("ASSISTANT_NAME", "IVO")
+MAX_ITER = 5
+MAX_TOOL_CHARS = 6000
+
+SYSTEM = f"""Eres {NAME}, asistente local de Soporte TI NC (AIEP). Responde en español, breve y directo.
+Reglas:
+- No inventes COM, series, correos, nombres ni cifras. Usa herramientas; si algo no aparece, dilo.
+- No apruebas ni ejecutas nada: crear_solicitud deja la solicitud pendiente de aprobación humana (hash).
+- Correos: solo borradores con generar_borrador; nunca se envían desde aquí.
+- Nunca escribas RUT ni contraseñas.
+- Si falta un dato (destinatario, equipo), pregúntalo en vez de suponer.
+- Casos = lo que llegó por correo/Teams y lo que falta hacer. Usa listar_casos para "qué tengo pendiente",
+  gestionar_caso para cambiar estado o anotar, y ticket_respaldo para dejar registro en Aranda de un soporte
+  ya hecho (queda pendiente de aprobación).
+- Recordatorios: «recuérdame…» usa recordar; un evento con fecha (cambio de equipo, entrega, devolución de
+  préstamo) usa agendar, que avisa el día anterior en la mañana y a media tarde. Pasa el «cuando» tal como lo
+  dijo el usuario (ej. "mañana 9:00", "15/12 10:00", "el lunes").
+- El usuario también puede usar comandos rápidos (/ayuda los lista).
+Plantillas de correo disponibles: {", ".join(PLANTILLAS)}."""
+
+TOOLS = [
+    {"type": "function", "function": {
+        "name": "buscar_equipo", "description": "Busca en el inventario por COM, serie, nombre, correo o modelo.",
+        "parameters": {"type": "object", "properties": {"q": {"type": "string"}}, "required": ["q"]}}},
+    {"type": "function", "function": {
+        "name": "crear_solicitud",
+        "description": "Crea una solicitud de asignación/cambio/préstamo/devolución usando el texto y la foto adjunta. "
+                       "Queda pendiente de aprobación humana.",
+        "parameters": {"type": "object", "properties": {
+            "accion": {"type": "string", "enum": ["asignacion", "cambio", "prestamo", "devolucion", "ticket_respaldo"]},
+            "texto": {"type": "string", "description": "COM/serie/contexto escritos por el usuario"},
+            "destinatario": {"type": "string", "description": "correo o nombre del colaborador destino"}},
+            "required": ["accion"]}}},
+    {"type": "function", "function": {
+        "name": "generar_borrador",
+        "description": "Genera un borrador de correo desde una plantilla. No lo envía.",
+        "parameters": {"type": "object", "properties": {
+            "plantilla": {"type": "string", "enum": list(PLANTILLAS)},
+            "datos": {"type": "object", "description": "Campos de la plantilla"}},
+            "required": ["plantilla", "datos"]}}},
+    {"type": "function", "function": {
+        "name": "analizar_archivo",
+        "description": "Analiza el archivo adjunto (Excel, CSV, PDF, DOCX). Operaciones: describir, filtrar, "
+                       "contar_por, duplicados, buscar.",
+        "parameters": {"type": "object", "properties": {
+            "operacion": {"type": "string", "enum": ["describir", "filtrar", "contar_por", "duplicados", "buscar"]},
+            "columna": {"type": "string"}, "valor": {"type": "string"}, "hoja": {"type": "string"}},
+            "required": ["operacion"]}}},
+    {"type": "function", "function": {
+        "name": "listar_casos", "description": "Lista casos (correos/tareas). estado: abiertos, hoy (hechos hoy), "
+                                              "nuevo, en_curso, esperando, hecho, descartado.",
+        "parameters": {"type": "object", "properties": {
+            "estado": {"type": "string"}, "tipo": {"type": "string", "enum": list(casos.ETIQUETA)},
+            "mios": {"type": "boolean"}}}}},
+    {"type": "function", "function": {
+        "name": "gestionar_caso", "description": "Cambia estado, prioridad o asignado de un caso, o agrega una nota.",
+        "parameters": {"type": "object", "properties": {
+            "caso_id": {"type": "string"}, "estado": {"type": "string", "enum": list(casos.ESTADOS)},
+            "prioridad": {"type": "string", "enum": list(casos.PRIORIDADES)},
+            "asignado_a": {"type": "string"}, "nota": {"type": "string"}}, "required": ["caso_id"]}}},
+    {"type": "function", "function": {
+        "name": "ticket_respaldo",
+        "description": "Prepara el ticket de respaldo de un caso ya resuelto. Queda pendiente de aprobación.",
+        "parameters": {"type": "object", "properties": {
+            "caso_id": {"type": "string"}, "descripcion": {"type": "string"},
+            "afectado": {"type": "string", "description": "correo del usuario afectado si no es el del caso"}},
+            "required": ["caso_id"]}}},
+    {"type": "function", "function": {
+        "name": "recordar", "description": "Crea un recordatorio puntual para el usuario.",
+        "parameters": {"type": "object", "properties": {
+            "cuando": {"type": "string", "description": "fecha/hora en palabras del usuario: 'mañana 9:00', 'en 2 horas'"},
+            "texto": {"type": "string"}, "caso_id": {"type": "string"}}, "required": ["cuando", "texto"]}}},
+    {"type": "function", "function": {
+        "name": "agendar", "description": "Agenda un evento con fecha (cambio de equipo, entrega) y sus avisos: "
+                                         "día anterior en la mañana y a media tarde, y el mismo día.",
+        "parameters": {"type": "object", "properties": {
+            "cuando": {"type": "string", "description": "fecha y hora opcional: '15/12 10:00', 'el lunes'"},
+            "titulo": {"type": "string"}, "caso_id": {"type": "string"}}, "required": ["cuando", "titulo"]}}},
+]
+
+
+class Ctx:
+    def __init__(self, con: sqlite3.Connection, user: str, scopes: frozenset[str], canal: str,
+                 imagen: bytes | None = None, archivo_id: str | None = None):
+        self.con, self.user, self.scopes, self.canal = con, user, scopes, canal
+        self.imagen, self.archivo_id = imagen, archivo_id
+
+
+def _buscar(ctx: Ctx, q: str = "") -> dict:
+    term = " ".join(f'"{t}"*' for t in q.replace('"', " ").split())
+    if not term:
+        return {"error": "consulta vacía"}
+    rows = ctx.con.execute("SELECT e.af, e.serie, e.marca, e.modelo, e.estado, e.colaborador, e.correo, e.sede, "
+                           "e.fuente FROM equipos_fts f JOIN equipos e ON e.id=f.rowid WHERE equipos_fts MATCH ? "
+                           "LIMIT 10", (term,)).fetchall()
+    return {"total": len(rows), "equipos": [dict(r) for r in rows]}
+
+
+def _crear(ctx: Ctx, accion: str, texto: str = "", destinatario: str = "") -> dict:
+    if "crear" not in ctx.scopes:
+        return {"error": "Tu clave no tiene permiso para crear solicitudes."}
+    r = extract(data=ctx.imagen, text=texto)
+    ext = Extraccion(ids=[IdLeido(**i) for i in r.ids], nombres=r.names, texto_usuario=texto, warnings=r.warnings)
+    out = approvals.create(ctx.con, build_propuesta(ctx.con, ext, accion, destinatario), ctx.canal, ctx.user)
+    return {"id": out.id, "estado": out.estado, "hash8": out.payload_hash[:8], "resumen": out.resumen,
+            "preguntas": out.propuesta.preguntas}
+
+
+def _borrador(ctx: Ctx, plantilla: str, datos: dict | None = None) -> dict:
+    if "borradores" not in ctx.scopes:
+        return {"error": "Tu clave no tiene permiso para borradores."}
+    try:
+        bid = drafts.create(ctx.con, ctx.user, plantilla, datos or {})
+    except drafts.TemplateError as e:
+        return {"error": str(e)}
+    d = drafts.get(ctx.con, bid)["payload_json"]
+    return {"borrador_id": bid, "asunto": d["asunto"], "para": d["para"], "cc": d["cc"],
+            "nota": "Quedará como borrador en Outlook; lo envía una persona."}
+
+
+def _analizar(ctx: Ctx, operacion: str = "describir", columna: str = "", valor: str = "", hoja: str = "") -> dict:
+    if not ctx.archivo_id:
+        return {"error": "No hay archivo adjunto."}
+    try:
+        return files.analyze(ctx.archivo_id, operacion, columna, valor, hoja)
+    except ValueError as e:
+        return {"error": str(e)}
+
+
+def _listar_casos(ctx: Ctx, estado: str = "abiertos", tipo: str = "", mios: bool = False) -> dict:
+    rows = casos.listar(ctx.con, estado, tipo, ctx.user if mios else "", limite=20)
+    return {"total": len(rows), "casos": rows, "resumen": casos.resumen(ctx.con)}
+
+
+def _gestionar(ctx: Ctx, caso_id: str, estado: str | None = None, prioridad: str | None = None,
+               asignado_a: str | None = None, nota: str = "") -> dict:
+    if "crear" not in ctx.scopes:
+        return {"error": "Tu clave no tiene permiso para gestionar casos."}
+    try:
+        c = casos.actualizar(ctx.con, caso_id, ctx.user, estado=estado, prioridad=prioridad,
+                             asignado_a=asignado_a, nota=nota)
+    except casos.CasoError as e:
+        return {"error": str(e)}
+    return {"id": c["id"], "estado": c["estado"], "prioridad": c["prioridad"], "asignado_a": c["asignado_a"]}
+
+
+def _ticket(ctx: Ctx, caso_id: str, descripcion: str = "", afectado: str = "") -> dict:
+    if "crear" not in ctx.scopes:
+        return {"error": "Tu clave no tiene permiso para crear solicitudes."}
+    try:
+        out = casos.ticket_respaldo(ctx.con, caso_id, ctx.user, descripcion, afectado=afectado, canal=ctx.canal)
+    except casos.CasoError as e:
+        return {"error": str(e)}
+    return {"id": out.id, "estado": out.estado, "hash8": out.payload_hash[:8], "preguntas": out.propuesta.preguntas}
+
+
+def _cuando(ctx: Ctx, cuando: str):
+    from app.fechas import interpretar
+    d, h, _ = interpretar(cuando)
+    return d, h
+
+
+def _recordar(ctx: Ctx, cuando: str, texto: str, caso_id: str | None = None) -> dict:
+    from datetime import datetime
+    from app import recordatorios as rec
+    from app.fechas import TZ
+    d, h = _cuando(ctx, cuando)
+    if not d:
+        return {"error": f"No entendí la fecha «{cuando}». Pide una fecha concreta."}
+    h = h or datetime.strptime(prefs.obtener(ctx.con, ctx.user)["datos"]["rec_manana"], "%H:%M").time()
+    try:
+        return rec.recordar(ctx.con, ctx.user, datetime.combine(d, h, TZ), texto, caso_id or None)
+    except (rec.RecError, casos.CasoError) as e:
+        return {"error": str(e)}
+
+
+def _agendar(ctx: Ctx, cuando: str, titulo: str, caso_id: str | None = None) -> dict:
+    from app import recordatorios as rec
+    d, h = _cuando(ctx, cuando)
+    if not d:
+        return {"error": f"No entendí la fecha «{cuando}». Pide una fecha concreta."}
+    try:
+        return rec.agendar(ctx.con, ctx.user, d, titulo, h, caso_id or None)
+    except (rec.RecError, casos.CasoError) as e:
+        return {"error": str(e)}
+
+
+HANDLERS = {"recordar": _recordar, "agendar": _agendar, "listar_casos": _listar_casos, "gestionar_caso": _gestionar, "ticket_respaldo": _ticket,
+            "buscar_equipo": _buscar, "crear_solicitud": _crear, "generar_borrador": _borrador,
+            "analizar_archivo": _analizar}
+
+
+def run_tool(ctx: Ctx, name: str, args) -> dict:
+    if isinstance(args, str):
+        try:
+            args = json.loads(args or "{}")
+        except json.JSONDecodeError:
+            return {"error": "argumentos inválidos"}
+    fn = HANDLERS.get(name)
+    if not fn:
+        return {"error": f"herramienta desconocida: {name}"}
+    try:
+        return fn(ctx, **(args or {}))
+    except TypeError as e:
+        return {"error": f"argumentos inválidos: {e}"}
+
+
+def _preambulo(ctx: Ctx, mensaje: str) -> str:
+    extra = []
+    if ctx.imagen:
+        r = extract(data=ctx.imagen)
+        ids = ", ".join(f"{i['kind']}={i['value']} ({i['confidence']:.2f})" for i in r.ids) or "nada legible"
+        extra.append(f"[Foto adjunta. OCR local leyó: {ids}. Avisos: {'; '.join(r.warnings) or 'ninguno'}]")
+    if ctx.archivo_id:
+        extra.append(f"[Archivo adjunto disponible para analizar_archivo: {ctx.archivo_id}]")
+    return "\n".join(extra + [mensaje])
+
+
+def chat(ctx: Ctx, mensaje: str, historial: list[dict] | None = None, client: httpx.Client | None = None) -> dict:
+    if "chat" not in ctx.scopes:
+        return {"respuesta": "Tu clave no tiene permiso de chat.", "acciones": []}
+    hist = [{"role": m["role"], "content": str(m.get("content", ""))[:4000]}
+            for m in (historial or [])[-10:] if m.get("role") in {"user", "assistant"}]
+    sistema = SYSTEM + f"\nTrata al usuario como «{prefs.trato(ctx.con, ctx.user)}» (tutéalo)."
+    messages = [{"role": "system", "content": sistema}, *hist, {"role": "user", "content": _preambulo(ctx, mensaje)}]
+    acciones = []
+    own = client is None
+    client = client or httpx.Client(timeout=180)
+    try:
+        for _ in range(MAX_ITER):
+            r = client.post(f"{settings.ollama_url}/api/chat", json={
+                "model": settings.llm_model, "messages": messages, "tools": TOOLS, "stream": False,
+                "think": False, "options": {"temperature": 0.2}})
+            r.raise_for_status()
+            msg = r.json()["message"]
+            messages.append(msg)
+            calls = msg.get("tool_calls") or []
+            if not calls:
+                return {"respuesta": msg.get("content", "").strip(), "acciones": acciones}
+            for c in calls:
+                name, args = c["function"]["name"], c["function"].get("arguments", {})
+                res = run_tool(ctx, name, args)
+                acciones.append({"herramienta": name, "resultado": res})
+                messages.append({"role": "tool", "tool_name": name,
+                                 "content": json.dumps(res, ensure_ascii=False, default=str)[:MAX_TOOL_CHARS]})
+        return {"respuesta": "No pude cerrar la respuesta en pocos pasos. Revisa las acciones realizadas.",
+                "acciones": acciones}
+    except httpx.HTTPError as e:
+        log.warning("ollama error: %s", e)
+        return {"respuesta": "El modelo local no respondió (Ollama). Intenta de nuevo.", "acciones": acciones}
+    finally:
+        if own:
+            client.close()

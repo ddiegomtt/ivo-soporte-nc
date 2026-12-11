@@ -1,0 +1,245 @@
+"""Agente Outlook (PC Windows del usuario): crea BORRADORES en su propio Outlook. NUNCA envía.
+
+- Usa el Outlook de escritorio ya iniciado con la cuenta M365 del PC (COM, sin Entra ni Graph).
+- Pide al servidor sus borradores pendientes (GET /agent/borradores, X-API-Key del usuario).
+- Si la plantilla responde en hilo (respuesta AF, datos GD): busca el último correo de la
+  Bandeja con ese asunto y hace "Responder a todos", sin cambiar el asunto (regla de la guía).
+- Conserva la firma (abre el Inspector antes de insertar el cuerpo) y guarda en Borradores.
+- Informa el resultado (POST /agent/borradores/{id}/ack).
+- Tiempo real: escucha el evento ItemAdd de la Bandeja de entrada y envía cada correo nuevo al
+  servidor local (POST /agent/correos), que lo clasifica (cuenta, ticket, cambio...) y avisa.
+  Al iniciar, recupera lo que llegó mientras el PC estuvo apagado (desde la última marca).
+  Solo lee: no mueve, no marca como leído, no borra.
+
+Uso:  set JARVIS_URL=https://jarvis.lan & set JARVIS_KEY=<clave de diego>
+      python outlook_agent.py            (tiempo real + borradores)
+      python outlook_agent.py --once     (una pasada, p.ej. tarea programada)
+      python outlook_agent.py --no-inbox (solo borradores)
+Requisitos: pip install pywin32 httpx
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import sys
+import time
+from datetime import datetime, timedelta
+from pathlib import Path
+
+import httpx
+
+SERVER = os.getenv("JARVIS_URL", "https://jarvis.lan")
+VERIFY = os.getenv("JARVIS_CA", True)
+POLL = int(os.getenv("OUTLOOK_POLL_SECONDS", "30"))
+OL_MAIL, OL_INBOX, OL_MAILITEM_CLASS = 0, 6, 43
+PR_INTERNET_MESSAGE_ID = "http://schemas.microsoft.com/mapi/proptag/0x1035001F"
+STATE = Path(os.getenv("LOCALAPPDATA", ".")) / "IVO" / "outlook_state.json"
+CATCHUP_MAX = timedelta(days=int(os.getenv("OUTLOOK_CATCHUP_DAYS", "2")))
+BODY_MAX = 4000
+_BODY = re.compile(r"<body[^>]*>", re.I)
+
+
+def _insert_html(original: str, cuerpo: str) -> str:
+    """Inserta el cuerpo al inicio del <body>, antes de la firma / hilo citado."""
+    m = _BODY.search(original or "")
+    if not m:
+        return cuerpo + (original or "")
+    return original[:m.end()] + cuerpo + original[m.end():]
+
+
+def _find_thread(ns, asunto: str):
+    inbox = ns.GetDefaultFolder(OL_INBOX)
+    base = re.sub(r"^\s*((RE|RV|FW|FWD)\s*:\s*)+", "", asunto, flags=re.I).replace("'", "''")
+    items = inbox.Items.Restrict(f"@SQL=\"urn:schemas:httpmail:subject\" like '%{base}%'")
+    items.Sort("[ReceivedTime]", True)
+    return items.GetFirst() if items.Count else None
+
+
+def _add_missing(mail, field: str, addrs: list[str]) -> None:
+    actual = (getattr(mail, field) or "").lower()
+    faltan = [a for a in addrs if a.lower() not in actual]
+    if faltan:
+        setattr(mail, field, "; ".join(filter(None, [getattr(mail, field)] + faltan)))
+
+
+def create_draft(outlook, d: dict) -> str:
+    """Crea el borrador y lo guarda. No existe ninguna ruta que llame al envío."""
+    ns = outlook.GetNamespace("MAPI")
+    mail = None
+    if d.get("responder_en_hilo"):
+        if not d.get("hilo_asunto"):
+            if not d.get("asunto"):
+                raise ValueError("La plantilla responde en hilo y no se indicó el asunto del hilo")
+        else:
+            original = _find_thread(ns, d["hilo_asunto"])
+            if original is None:
+                raise ValueError(f"No encontré en la Bandeja un correo con asunto '{d['hilo_asunto']}'")
+            mail = original.ReplyAll()
+            _add_missing(mail, "CC", d.get("cc", []))
+    if mail is None:
+        mail = outlook.CreateItem(OL_MAIL)
+        mail.To = "; ".join(d.get("para", []))
+        mail.CC = "; ".join(d.get("cc", []))
+        mail.Subject = d.get("asunto", "")
+    mail.GetInspector                      # fuerza a Outlook a cargar la firma predeterminada
+    mail.HTMLBody = _insert_html(mail.HTMLBody, d["cuerpo_html"])
+    mail.Save()                            # queda en Borradores; el envío lo hace una persona
+    return f"borrador guardado ({'respuesta' if d.get('responder_en_hilo') and d.get('hilo_asunto') else 'nuevo'})"
+
+
+# --- Lectura de la Bandeja (solo lectura) -------------------------------------------
+def _smtp(item) -> str:
+    try:
+        if item.SenderEmailType == "EX":
+            u = item.Sender.GetExchangeUser()
+            if u is not None:
+                return u.PrimarySmtpAddress
+    except Exception:  # noqa: BLE001
+        pass
+    return item.SenderEmailAddress or ""
+
+
+def mail_to_dict(item) -> dict | None:
+    if getattr(item, "Class", None) != OL_MAILITEM_CLASS:
+        return None                                   # invitaciones, informes de entrega, etc.
+    try:
+        mid = item.PropertyAccessor.GetProperty(PR_INTERNET_MESSAGE_ID)
+    except Exception:  # noqa: BLE001
+        mid = ""
+    return {"message_id": mid or f"entry:{item.EntryID}", "asunto": item.Subject or "",
+            "remitente": _smtp(item), "cuerpo": (item.Body or "")[:BODY_MAX],
+            "conversacion": getattr(item, "ConversationID", "") or "", "recibido": str(item.ReceivedTime)}
+
+
+def _load_state() -> dict:
+    try:
+        return json.loads(STATE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def _save_state(st: dict) -> None:
+    STATE.parent.mkdir(parents=True, exist_ok=True)
+    STATE.write_text(json.dumps(st), encoding="utf-8")
+
+
+def send_mail(client: httpx.Client, item) -> dict | None:
+    d = mail_to_dict(item)
+    if not d:
+        return None
+    r = client.post("/agent/correos", json=d).raise_for_status().json()
+    if r.get("accion") in ("creado", "actualizado"):
+        print(f"{r['accion'].upper():11} {r.get('tipo', ''):10} {d['asunto'][:60]}")
+    return r
+
+
+def catch_up(client: httpx.Client, ns, desde: datetime) -> int:
+    """Correos que llegaron mientras el agente no corría (el servidor deduplica por Message-ID)."""
+    items = ns.GetDefaultFolder(OL_INBOX).Items
+    items.Sort("[ReceivedTime]", False)
+    found = items.Restrict(f"[ReceivedTime] >= '{desde:%d/%m/%Y %H:%M}'")
+    n = 0
+    for it in list(found):
+        if send_mail(client, it):
+            n += 1
+    return n
+
+
+class InboxEvents:
+    """Handler COM: Outlook llama OnItemAdd en cuanto un correo entra a la Bandeja."""
+    queue: list = []
+
+    def OnItemAdd(self, item):  # noqa: N802  (nombre del evento COM)
+        try:
+            InboxEvents.queue.append(item.EntryID)
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def run_once(client: httpx.Client, outlook) -> int:
+    pend = client.get("/agent/borradores").raise_for_status().json()
+    for d in pend:
+        try:
+            ok, detalle = True, create_draft(outlook, d)
+        except Exception as e:  # noqa: BLE001  se informa al servidor y sigue con el resto
+            ok, detalle = False, str(e)[:300]
+        client.post(f"/agent/borradores/{d['id']}/ack", json={"ok": ok, "detalle": detalle}).raise_for_status()
+        print(("OK  " if ok else "ERR ") + d["id"], detalle)
+    return len(pend)
+
+
+def _run() -> None:
+    import pythoncom
+    import win32com.client
+
+    pythoncom.CoInitialize()
+    outlook = win32com.client.Dispatch("Outlook.Application")
+    ns = outlook.GetNamespace("MAPI")
+    inbox_on = "--no-inbox" not in sys.argv
+    st = _load_state()
+    with httpx.Client(base_url=SERVER, headers={"X-API-Key": os.environ["JARVIS_KEY"]},
+                      verify=VERIFY, timeout=30) as client:
+        events = None
+        if inbox_on:
+            desde = max(datetime.fromisoformat(st["ultimo"]) - timedelta(minutes=10) if st.get("ultimo") else datetime.now() - timedelta(hours=8),
+                        datetime.now() - CATCHUP_MAX)
+            try:
+                print("recuperados:", catch_up(client, ns, desde))
+            except httpx.HTTPError as e:
+                print("servidor no disponible:", e)
+            inbox_items = ns.GetDefaultFolder(OL_INBOX).Items          # mantener la referencia viva
+            events = win32com.client.DispatchWithEvents(inbox_items, InboxEvents)
+        next_poll = 0.0
+        while True:
+            pythoncom.PumpWaitingMessages()                             # entrega los eventos ItemAdd
+            while InboxEvents.queue:
+                eid = InboxEvents.queue.pop(0)
+                try:
+                    send_mail(client, ns.GetItemFromID(eid))
+                    st["ultimo"] = datetime.now().isoformat(timespec="seconds")
+                    _save_state(st)
+                except httpx.HTTPError as e:
+                    print("servidor no disponible, se reintenta:", e)
+                    InboxEvents.queue.insert(0, eid)
+                    time.sleep(5)
+                    break
+                except Exception as e:  # noqa: BLE001
+                    print("correo omitido:", e)
+            if time.monotonic() >= next_poll:
+                try:
+                    run_once(client, outlook)
+                    if inbox_on:
+                        st["ultimo"] = datetime.now().isoformat(timespec="seconds")
+                        _save_state(st)
+                except httpx.HTTPError as e:
+                    print("servidor no disponible:", e)
+                next_poll = time.monotonic() + POLL
+            if "--once" in sys.argv:
+                break
+            time.sleep(0.5)
+        del events
+
+
+def main() -> None:
+    """Siempre vivo: si Outlook se cierra, se reinicia o COM se desconecta, vuelve a conectarse solo.
+    (Dispatch abre Outlook en segundo plano si no está abierto.) La tarea programada lo relanza si el
+    proceso muere; esto cubre las caídas dentro del proceso."""
+    espera = 10
+    while True:
+        try:
+            _run()
+            if "--once" in sys.argv:
+                return
+        except KeyboardInterrupt:
+            return
+        except Exception as e:  # noqa: BLE001  (pywintypes.com_error, Outlook cerrado, etc.)
+            print(f"conexión con Outlook perdida ({type(e).__name__}); reintento en {espera} s")
+            time.sleep(espera)
+            espera = min(espera * 2, 300)
+        else:
+            espera = 10
+
+
+if __name__ == "__main__":
+    main()
