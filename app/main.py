@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
@@ -15,16 +15,17 @@ import asyncio
 
 from app import approvals, assistant, casos, comandos, db, drafts, executors, files, notify, prefs
 from app import recordatorios as rec
+from app import ms_login, security, usuarios
 from app.fechas import TZ
 from app.config import settings
 from app.matching import build_propuesta
 from app.ocr.pipeline import extract
 from app.schemas import Accion, Canal, Extraccion, IdLeido, SolicitudOut
 from app.mail_templates import catalogo
-from app.security import is_approver, require_principal, require_scope, require_user, setup_logging
+from app.security import is_approver, require_admin, require_principal, require_scope, require_user, setup_logging
 
 setup_logging()
-app = FastAPI(title="IVO · Soporte TI", version="0.8.0", docs_url="/docs")
+app = FastAPI(title="IVO · Soporte TI", version="0.9.0", docs_url="/docs")
 con = db.connect()
 User = Annotated[str, Depends(require_user)]
 Creador = Annotated[str, Depends(require_scope("crear"))]
@@ -34,6 +35,12 @@ Agente = Annotated[str, Depends(require_scope("agente"))]
 Lector = Annotated[str, Depends(require_scope("correos"))]
 Chat = Annotated[str, Depends(require_scope("chat"))]
 Principal = Annotated[tuple, Depends(require_principal)]
+Admin = Annotated[str, Depends(require_admin)]
+# Usuarios en la base: al primer arranque se migran las claves del .env; desde ahí manda el panel.
+USUARIOS = usuarios.Store(con)
+USUARIOS.migrar_env(settings.api_keys_raw, settings.approvers,
+                    [x.strip().lower() for x in __import__("os").getenv("JARVIS_ADMINS", "").split(",") if x.strip()])
+security.usar_store(USUARIOS)
 MAX_IMG = 12 * 1024 * 1024
 WEB = Path(__file__).parent / "web"
 
@@ -69,7 +76,170 @@ def health():
 
 @app.get("/v1/yo")
 def yo(p: Principal):
-    return {"usuario": p[0], "scopes": sorted(p[1]), "aprobador": is_approver(p[0])}
+    return {"usuario": p[0], "scopes": sorted(p[1]), "aprobador": is_approver(p[0]),
+            "admin": USUARIOS.activo() and USUARIOS.es_admin(p[0])}
+
+
+# --- Usuarios, claves y vinculación ----------------------------------------------
+class UsuarioIn(BaseModel):
+    upn: str
+    nombre: str = ""
+    scopes: list[str] | None = None
+    rol: str = "usuario"
+
+
+class UsuarioPatch(BaseModel):
+    nombre: str | None = None
+    scopes: list[str] | None = None
+    rol: str | None = None
+    activo: bool | None = None
+
+
+class ClaveIn(BaseModel):
+    etiqueta: str = ""
+    clave: str | None = None        # vacío = generar una aleatoria (recomendado)
+
+
+class CodigoIn(BaseModel):
+    codigo: str
+    etiqueta: str = ""
+
+
+def _u_err(e: Exception):
+    return HTTPException(404 if "no existe" in str(e) else 429 if "intentos" in str(e) else 422, str(e))
+
+
+NO_CACHE = {"Cache-Control": "no-store"}
+
+
+def _con_clave(datos: dict):
+    from fastapi.responses import JSONResponse
+    return JSONResponse(datos, headers=NO_CACHE)
+
+
+@app.get("/v1/admin/usuarios")
+def admin_usuarios(admin: Admin):
+    from app.security import SCOPES
+    return {"usuarios": USUARIOS.listar(), "permisos": sorted(SCOPES)}
+
+
+@app.post("/v1/admin/usuarios")
+def admin_crear(u: UsuarioIn, admin: Admin):
+    try:
+        return USUARIOS.crear(admin, u.upn, u.nombre, u.scopes, u.rol)
+    except usuarios.UsuarioError as e:
+        raise _u_err(e) from e
+
+
+@app.patch("/v1/admin/usuarios/{upn}")
+def admin_editar(upn: str, u: UsuarioPatch, admin: Admin):
+    try:
+        return USUARIOS.actualizar(admin, upn, **u.model_dump())
+    except usuarios.UsuarioError as e:
+        raise _u_err(e) from e
+
+
+@app.post("/v1/admin/usuarios/{upn}/claves")
+def admin_clave(upn: str, c: ClaveIn, admin: Admin):
+    """Clave nueva para un dispositivo o agente. Se muestra una sola vez."""
+    try:
+        kid, clave = USUARIOS.emitir_clave(admin, upn, c.etiqueta or "Clave manual", c.clave)
+    except usuarios.UsuarioError as e:
+        raise _u_err(e) from e
+    return _con_clave({"id": kid, "clave": clave})
+
+
+@app.post("/v1/admin/claves/{kid}/rotar")
+def admin_rotar(kid: str, c: ClaveIn, admin: Admin):
+    try:
+        return _con_clave({"id": kid, "clave": USUARIOS.rotar(admin, kid, c.clave)})
+    except usuarios.UsuarioError as e:
+        raise _u_err(e) from e
+
+
+@app.delete("/v1/admin/claves/{kid}")
+def admin_revocar(kid: str, admin: Admin):
+    try:
+        USUARIOS.revocar(admin, kid)
+    except usuarios.UsuarioError as e:
+        raise _u_err(e) from e
+    return {"ok": True}
+
+
+@app.post("/v1/admin/usuarios/{upn}/codigo")
+def admin_codigo(upn: str, c: ClaveIn, admin: Admin):
+    """Código de un solo uso (10 min) para vincular un dispositivo sin escribir claves."""
+    try:
+        return USUARIOS.codigo(admin, upn, c.etiqueta)
+    except usuarios.UsuarioError as e:
+        raise _u_err(e) from e
+
+
+@app.get("/v1/admin/bitacora")
+def admin_bitacora(admin: Admin):
+    return USUARIOS.bitacora()
+
+
+@app.get("/v1/yo/claves")
+def mis_claves(user: User):
+    return USUARIOS.claves_de(user)
+
+
+@app.post("/v1/yo/clave")
+def mi_clave(user: User, c: ClaveIn | None = None, x_api_key: Annotated[str, Header()] = ""):
+    """Rota la clave con la que se hizo esta petición (este dispositivo). La anterior deja de servir."""
+    kid = USUARIOS.clave_id(x_api_key)
+    if not kid:
+        raise HTTPException(409, "Esta clave viene del .env: pide al administrador una clave nueva")
+    return _con_clave({"clave": USUARIOS.rotar(user, kid, etiqueta=(c.etiqueta if c else "") or None)})
+
+
+@app.post("/v1/yo/codigo")
+def mi_codigo(user: User, c: ClaveIn):
+    """Código para vincular otro dispositivo propio (ej. el celular) sin escribir la clave."""
+    try:
+        return USUARIOS.codigo(user, user, c.etiqueta)
+    except usuarios.UsuarioError as e:
+        raise _u_err(e) from e
+
+
+@app.post("/v1/vincular")
+def vincular(c: CodigoIn):
+    """Sin clave: canjea el código de un solo uso por la clave propia de este dispositivo."""
+    try:
+        upn, clave = USUARIOS.canjear(c.codigo, c.etiqueta)
+    except usuarios.UsuarioError as e:
+        raise _u_err(e) from e
+    return _con_clave({"usuario": upn, "clave": clave})
+
+
+@app.get("/auth/ms/estado")
+def ms_estado():
+    return {"activo": ms_login.activo()}
+
+
+@app.get("/auth/ms/login")
+def ms_inicio(disp: str = ""):
+    from fastapi.responses import RedirectResponse
+    try:
+        return RedirectResponse(ms_login.url_login(disp))
+    except ms_login.LoginError as e:
+        raise HTTPException(404, str(e)) from e
+
+
+@app.get("/auth/ms/callback")
+def ms_callback(code: str = "", state: str = "", error: str = ""):
+    from fastapi.responses import HTMLResponse
+    if error or not code:
+        raise HTTPException(401, "Inicio de sesión cancelado")
+    try:
+        correo, etq = ms_login.canjear(code, state)
+        if not USUARIOS.es_activo(correo):
+            raise ms_login.LoginError("Tu cuenta no está habilitada en IVO. Pídeselo al administrador.")
+        _, clave = USUARIOS.emitir_clave(correo, correo, "Microsoft · " + (etq or "navegador"))
+    except (ms_login.LoginError, usuarios.UsuarioError) as e:
+        raise HTTPException(403, str(e)) from e
+    return HTMLResponse(ms_login.pagina_ok(clave), headers=NO_CACHE)
 
 
 @app.get("/icon-{n}.png")

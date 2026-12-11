@@ -105,6 +105,19 @@ input[type=range]{padding:0;accent-color:var(--acc2)}
 .funcs{margin:10px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:8px}.funcs li{display:flex;gap:10px;align-items:flex-start;font-size:14px}
 .funcs li b{font-size:18px;line-height:1.1;width:24px;text-align:center}.tip{font-size:12px;color:var(--sub);background:var(--card);border-radius:12px;padding:8px 10px;margin-top:10px}
 .horas{display:grid;grid-template-columns:1fr 1fr;gap:8px}.horas label{font-size:12px;color:var(--sub)}
+/* acceso y administración */
+#acceso .panel{text-align:center}#acceso .vo{margin:6px auto 14px}
+.cod{font:600 26px ui-monospace,"Cascadia Code",Consolas,monospace;letter-spacing:.18em;text-align:center;text-transform:uppercase}
+.btn.ms{display:inline-flex;gap:8px;align-items:center;justify-content:center;width:100%;background:var(--card);border:1px solid var(--line)}
+.sep{display:flex;align-items:center;gap:10px;color:var(--sub);font-size:12px;margin:14px 0}.sep::before,.sep::after{content:"";flex:1;height:1px;background:var(--line)}
+.usr{padding:12px 14px;border-radius:18px;background:var(--card);border:1px solid var(--line);margin:8px 0}
+.usr.off{opacity:.55}.usr .top{display:flex;gap:8px;align-items:center}.usr .top b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.usr .sub{font-size:12px;color:var(--sub)}.perms{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.perm{border:1px solid var(--line);border-radius:999px;padding:4px 10px;font-size:12px;cursor:pointer;background:transparent;color:var(--sub)}
+.perm.on{background:rgba(79,123,255,.25);color:var(--txt);border-color:transparent}
+.kl{display:flex;align-items:center;gap:8px;font-size:12px;padding:6px 0;border-top:1px solid var(--line)}.kl span{flex:1;color:var(--sub)}
+.revela{font:600 15px ui-monospace,"Cascadia Code",Consolas,monospace;word-break:break-all;padding:12px;border-radius:14px;background:var(--card);border:1px dashed var(--acc2);margin:10px 0}
+.bit{font-size:12px;color:var(--sub);border-top:1px solid var(--line);padding:6px 0}
 @media (prefers-reduced-motion:reduce){.globo{animation:none}}
 </style></head><body>
 <div id="alerta"><div id="orbeAviso" class="vo st-idle" data-size="72" data-tauri-drag-region title="Arrastra para mover"></div><div id="pila"></div></div>
@@ -144,7 +157,6 @@ input[type=range]{padding:0;accent-color:var(--acc2)}
   <input id="img" type="file" accept="image/*" capture="environment"><img id="prev" alt="">
   <button class="btn pri" id="go">Analizar y crear solicitud</button> <button class="btn" id="soloocr">Solo leer etiqueta</button>
   <div id="out"></div></details>
- <details id="cfg"><summary>Configuración</summary><input id="key" type="password" placeholder="X-API-Key"></details>
 </section>
 </div>
 
@@ -194,6 +206,35 @@ input[type=range]{padding:0;accent-color:var(--acc2)}
   <div class="fila"><button class="btn" data-ir="4">Atrás</button><button class="btn pri" id="wOk">Empezar a usar IVO</button></div></div>
 </div></div>
 
+<!-- Acceso: vincular este dispositivo (código de un solo uso), Microsoft o clave -->
+<div id="acceso" class="capa"><div class="panel glass">
+ <div class="vo st-listen" data-size="72"></div>
+ <h2>Conecta este dispositivo</h2>
+ <p class="nota" style="margin:0 0 12px">Pide un código en IVO desde otro equipo (⚙︎ › Tu acceso › Vincular otro dispositivo) o al administrador.</p>
+ <form id="fVinc"><input id="vCod" class="cod" placeholder="XXXX-XXXX" maxlength="9" autocomplete="one-time-code" autocapitalize="characters" aria-label="Código de vinculación">
+  <button class="btn pri" style="width:100%;margin-top:6px">Vincular</button></form>
+ <div id="msBox" hidden><div class="sep">o</div><a class="btn ms" id="msBtn" href="/auth/ms/login"><svg width="16" height="16" viewBox="0 0 21 21" aria-hidden="true"><path fill="#f25022" d="M1 1h9v9H1z"/><path fill="#7fba00" d="M11 1h9v9h-9z"/><path fill="#00a4ef" d="M1 11h9v9H1z"/><path fill="#ffb900" d="M11 11h9v9h-9z"/></svg>Iniciar sesión con Microsoft</a></div>
+ <details style="margin-top:12px;text-align:left"><summary>Tengo una clave</summary><input id="key" type="password" placeholder="Clave de IVO" autocomplete="off"><button class="btn sm" id="keyOk">Entrar</button></details>
+ <p id="accMsg" class="nota"></p></div></div>
+
+<!-- Clave recién creada: se muestra una sola vez -->
+<div id="revelar" class="capa" style="z-index:12"><div class="panel glass">
+ <h2 id="rvT">Clave nueva</h2><p class="nota" id="rvN">Cópiala ahora: no se vuelve a mostrar.</p>
+ <div class="revela" id="rvV"></div>
+ <div class="fila"><button class="btn" id="rvCopiar">Copiar</button><button class="btn pri" id="rvOk">Listo</button></div></div></div>
+
+<!-- Panel de administración (solo rol admin) -->
+<div id="admin" class="capa"><div class="panel glass">
+ <div class="fila"><h2>Administración</h2><button class="btn sm" id="adCerrar">Cerrar</button></div>
+ <p class="nota" style="margin:0">Usuarios, permisos y claves. Cada cambio queda en la bitácora; las claves se guardan cifradas y se muestran una sola vez.</p>
+ <h3>Usuarios</h3><div id="adLista"></div>
+ <h3>Agregar usuario</h3>
+ <form id="adNuevo"><input id="adUpn" placeholder="correo (nombre.apellido@aiep.cl)" required><input id="adNom" placeholder="Nombre (opcional)">
+  <div class="perms" id="adPerms"></div><label class="nota"><input type="checkbox" id="adRol" style="width:auto;margin-right:6px">Administrador</label>
+  <button class="btn pri" style="margin-top:6px">Crear usuario</button></form>
+ <h3>Bitácora</h3><div id="adBit"></div>
+ <p id="adMsg" class="nota"></p></div></div>
+
 <!-- Configuración -->
 <div id="ajustes" class="capa"><div class="panel glass">
  <div class="fila"><h2>Configuración</h2><button class="btn sm" id="ajCerrar">Cerrar</button></div>
@@ -230,7 +271,12 @@ input[type=range]{padding:0;accent-color:var(--acc2)}
  <div class="fila" style="margin-top:10px"><span>Avisar pendientes sin movimiento</span></div>
  <div class="seg" id="ajOlv"><button data-v="0">Nunca</button><button data-v="24">1 día</button><button data-v="48">2 días</button><button data-v="72">3 días</button></div>
  <p class="nota">Casos abiertos y solicitudes sin aprobar; un aviso por día, de lunes a viernes de 8 a 19 h.</p>
- <h3>Conexión</h3><input id="key2" type="password" placeholder="X-API-Key">
+ <h3>Tu acceso</h3>
+ <p class="nota" style="margin:0 0 8px" id="ajYo"></p>
+ <div class="fila" style="flex-wrap:wrap;justify-content:flex-start"><button class="btn sm" id="ajCodigo">Vincular otro dispositivo</button>
+  <button class="btn sm" id="ajRotar">Cambiar la clave de este dispositivo</button><button class="btn sm" id="ajSalir">Desconectar</button></div>
+ <div id="ajCodV"></div><div id="ajClaves"></div>
+ <button class="btn sm pri" id="ajAdmin" style="margin-top:10px" hidden>Panel de administración</button>
  <h3>Privacidad</h3><p class="nota" style="margin:0">Todo se procesa en el servidor local de Soporte. Los correos solo se leen; IVO nunca envía, borra ni mueve nada. Los avisos al celular no incluyen asuntos ni nombres.</p>
  <h3>Acerca de IVO</h3><p class="nota" style="margin:0" id="ajVer">IVO · Soporte TI NC</p>
  <button class="btn sm" id="ajIntro" style="margin-top:8px">Ver presentación y comandos</button>
@@ -277,8 +323,21 @@ function aplicar(){ document.documentElement.dataset.modo=modoEf();
   pintarVos(); localStorage.prefs=JSON.stringify(P) }
 oscuroSO.addEventListener('change',aplicar); aplicar();
 const H=()=>({'X-API-Key':localStorage.k||''});
-$('key').value=localStorage.k||''; $('key').onchange=e=>{localStorage.k=e.target.value;arrancar()};
-if(!localStorage.k){$('cfg').open=true;tab('aprobar')}
+// ---------- acceso ----------
+const etiquetaDisp=()=>TRAY?'App Windows':MOBILE?(/iPhone|iPad/.test(navigator.userAgent)?'iPhone':'Android'):'Navegador';
+function pedirAcceso(msg){ $('acceso').classList.add('on'); $('accMsg').textContent=msg||''; if(TRAY) modo('chat');
+  fetch('/auth/ms/estado').then(r=>r.json()).then(j=>{ $('msBox').hidden=!j.activo; $('msBtn').href='/auth/ms/login?disp='+encodeURIComponent(etiquetaDisp()) }).catch(()=>{}) }
+function entrar(k){ localStorage.k=k; $('acceso').classList.remove('on'); arrancar() }
+$('fVinc').onsubmit=async e=>{ e.preventDefault(); $('accMsg').textContent='';
+  try{ const r=await fetch('/v1/vincular',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({codigo:$('vCod').value,etiqueta:etiquetaDisp()})});
+    const j=await r.json(); if(!r.ok) throw new Error(j.detail||r.status); $('vCod').value=''; entrar(j.clave) }
+  catch(err){ $('accMsg').textContent='⚠ '+err.message } };
+$('keyOk').onclick=()=>{ const k=$('key').value.trim(); if(k){ $('key').value=''; entrar(k) } };
+$('vCod').oninput=e=>{ let v=e.target.value.toUpperCase().replace(/[^A-Z0-9]/g,''); if(v.length>4) v=v.slice(0,4)+'-'+v.slice(4,8); e.target.value=v };
+function revelar(titulo,valor,nota){ $('rvT').textContent=titulo; $('rvV').textContent=valor; $('rvN').textContent=nota||'Cópiala ahora: no se vuelve a mostrar.'; $('revelar').classList.add('on') }
+$('rvCopiar').onclick=()=>navigator.clipboard?.writeText($('rvV').textContent).then(()=>$('rvCopiar').textContent='Copiada ✓');
+$('rvOk').onclick=()=>{ $('revelar').classList.remove('on'); $('rvV').textContent=''; $('rvCopiar').textContent='Copiar' };
+if(!localStorage.k) pedirAcceso();
 fetch('/health').then(r=>r.json()).then(j=>{if(j.nombre){$('nombre').textContent=j.nombre;document.title=j.nombre}});
 
 // ---------- pestañas ----------
@@ -392,7 +451,8 @@ document.addEventListener('paste',e=>{for(const i of e.clipboardData.items) if(i
 const ETQ={cuenta:'Cuenta',ticket:'Ticket',cambio:'Cambio',asignacion:'Asignación',devolucion:'Devolución',prestamo:'Préstamo',baja:'Baja',otro:'Otro'};
 $('fEstado').onchange=()=>cargarCasos();
 async function api(path,opt={}){const r=await fetch(path,{...opt,headers:{...H(),'Content-Type':'application/json',...(opt.headers||{})}});
-  const j=await r.json().catch(()=>({})); if(!r.ok) throw new Error(j.detail||r.status); return j}
+  const j=await r.json().catch(()=>({})); if(r.status===401&&localStorage.k){ delete localStorage.k; pedirAcceso('Tu clave ya no es válida. Vuelve a vincular este dispositivo.') }
+  if(!r.ok) throw new Error(j.detail||r.status); return j}
 async function cargarCasos(){ if(!localStorage.k) return;
   try{ const [lista,res]=await Promise.all([api('/v1/casos?estado='+$('fEstado').value),api('/v1/casos/resumen')]);
     const ab=['nuevo','en_curso','esperando'].reduce((s,k)=>s+(res.por_estado[k]||0),0);
@@ -516,7 +576,7 @@ function pintarAjustes(){ nombres();
   $('ajRecM').value=P.rec_manana; $('ajRecT').value=P.rec_tarde;
   for(const b of $('ajRecD').children) b.classList.toggle('on',(b.dataset.v==='1')===!!P.rec_mismo_dia);
   for(const b of $('ajOlv').children) b.classList.toggle('on',+b.dataset.v===+P.olvido_horas);
-  for(const e of document.querySelectorAll('.soloPC')) e.hidden=MOBILE; $('key2').value=localStorage.k||'' }
+  for(const e of document.querySelectorAll('.soloPC')) e.hidden=MOBILE; $('ajCodV').replaceChildren(); pintarAcceso() }
 $('gear').onclick=()=>{ pintarAjustes(); $('ajustes').classList.add('on') }; $('ajCerrar').onclick=()=>$('ajustes').classList.remove('on');
 for(const b of $('ajModo').children) b.onclick=()=>guardarPrefs({modo:b.dataset.v},$('ajMsg')).then(pintarAjustes);
 for(const b of $('ajTrato').children) b.onclick=()=>{ if(b.dataset.t==='apodo'&&!P.apodo){ P.trato='apodo'; marcarTrato($('ajTrato'),$('ajApodo')); $('ajApodo').focus(); return }
@@ -533,13 +593,71 @@ $('ajRecT').onchange=e=>guardarPrefs({rec_tarde:e.target.value},$('ajMsg')).then
 for(const b of $('ajRecD').children) b.onclick=()=>guardarPrefs({rec_mismo_dia:b.dataset.v==='1'},$('ajMsg')).then(pintarAjustes);
 for(const b of $('ajOlv').children) b.onclick=()=>guardarPrefs({olvido_horas:+b.dataset.v},$('ajMsg')).then(pintarAjustes);
 $('ajIntro').onclick=()=>{ $('ajustes').classList.remove('on'); abrirWizard() };
-$('key2').onchange=e=>{localStorage.k=e.target.value;$('key').value=e.target.value;arrancar()};
+// Tu acceso
+let YO={};
+async function pintarAcceso(){ try{ YO=await api('/v1/yo'); $('ajYo').textContent=`Conectado como ${YO.usuario}${YO.admin?' · administrador':''}${YO.aprobador?' · aprueba solicitudes':''}.`;
+    $('ajAdmin').hidden=!YO.admin; const ks=await api('/v1/yo/claves');
+    $('ajClaves').replaceChildren(...ks.map(k=>{ const d=document.createElement('div'); d.className='kl';
+      d.append(Object.assign(document.createElement('span'),{textContent:`${k.etiqueta} · …${k.fin} · ${k.ultimo_uso?'usada '+k.ultimo_uso.slice(5,16):'sin uso'}`})); return d })) }catch(e){} }
+$('ajCodigo').onclick=async()=>{ try{ const j=await api('/v1/yo/codigo',{method:'POST',body:JSON.stringify({etiqueta:''})});
+    $('ajCodV').replaceChildren(Object.assign(document.createElement('div'),{className:'revela cod',textContent:j.codigo}),
+      Object.assign(document.createElement('p'),{className:'nota',textContent:`Escríbelo en el otro dispositivo (vence en ${j.minutos} min, sirve una vez).`})) }
+  catch(e){ $('ajMsg').textContent='⚠ '+e.message } };
+$('ajRotar').onclick=async()=>{ if(!confirm('¿Cambiar la clave de este dispositivo? La actual deja de funcionar al instante.')) return;
+  try{ const j=await api('/v1/yo/clave',{method:'POST',body:JSON.stringify({etiqueta:etiquetaDisp()})}); localStorage.k=j.clave;
+    revelar('Clave nueva de este dispositivo',j.clave,'Este dispositivo ya la guardó. Cópiala solo si la usas en otro lado (por ejemplo, en instalar-ivo.ps1 para los agentes).'); pintarAcceso() }
+  catch(e){ $('ajMsg').textContent='⚠ '+e.message } };
+$('ajSalir').onclick=()=>{ if(!confirm('¿Desconectar este dispositivo? Necesitarás un código para volver a entrar.')) return; delete localStorage.k; location.reload() };
+$('ajAdmin').onclick=()=>{ $('ajustes').classList.remove('on'); abrirAdmin() };
+// Panel de administración
+const PERM={chat:'Chat',crear:'Crear',aprobar:'Aprobar',borradores:'Borradores',correos:'Correos',agente:'Agente'};
+let PERMISOS=[];
+function chipsPerm(box,sel,cb){ box.replaceChildren(...PERMISOS.map(p=>{ const b=document.createElement('button'); b.type='button'; b.className='perm'+(sel.includes(p)?' on':'');
+  b.textContent=PERM[p]||p; b.title=p; b.onclick=()=>{ b.classList.toggle('on'); cb&&cb([...box.querySelectorAll('.perm.on')].map(x=>x.title)) }; return b })) }
+async function abrirAdmin(){ $('admin').classList.add('on'); if(TRAY) modo('chat'); await pintarAdmin() }
+async function pintarAdmin(){ try{ const j=await api('/v1/admin/usuarios'); PERMISOS=j.permisos;
+    $('adLista').replaceChildren(...j.usuarios.map(tarjetaUsr)); chipsPerm($('adPerms'),['chat','crear','borradores','correos']);
+    const b=await api('/v1/admin/bitacora'); $('adBit').replaceChildren(...b.slice(0,30).map(x=>Object.assign(document.createElement('div'),{className:'bit',
+      textContent:`${x.ts.slice(5,16)} · ${x.usuario} · ${x.evento.replace('admin:','')} · ${x.detalle||''}`}))) }
+  catch(e){ $('adMsg').textContent='⚠ '+e.message } }
+function tarjetaUsr(u){ const d=document.createElement('div'); d.className='usr'+(u.activo?'':' off');
+  const top=document.createElement('div'); top.className='top';
+  top.append(Object.assign(document.createElement('b'),{textContent:u.nombre||u.upn}),Object.assign(document.createElement('span'),{className:'pill',textContent:u.rol==='admin'?'admin':u.activo?'activo':'desactivado'}));
+  const sub=Object.assign(document.createElement('div'),{className:'sub',textContent:u.nombre?u.upn:''});
+  const perms=document.createElement('div'); perms.className='perms';
+  const patch=async body=>{ try{ await api('/v1/admin/usuarios/'+encodeURIComponent(u.upn),{method:'PATCH',body:JSON.stringify(body)}); $('adMsg').textContent='' }catch(e){ $('adMsg').textContent='⚠ '+e.message } pintarAdmin() };
+  chipsPerm(perms,u.scopes,sc=>patch({scopes:sc}));
+  const ks=document.createElement('div');
+  for(const k of u.claves){ const r=document.createElement('div'); r.className='kl';
+    r.append(Object.assign(document.createElement('span'),{textContent:`🔑 ${k.etiqueta} · …${k.fin} · ${k.ultimo_uso?'usada '+k.ultimo_uso.slice(5,16):'sin uso'}`}));
+    const bt=(t,fn)=>Object.assign(document.createElement('button'),{className:'btn sm',textContent:t,onclick:fn});
+    r.append(bt('Rotar',async()=>{ if(!confirm(`¿Rotar «${k.etiqueta}»? La clave actual deja de funcionar.`)) return;
+        try{ const j=await api(`/v1/admin/claves/${k.id}/rotar`,{method:'POST',body:'{}'}); revelar(`Clave nueva · ${k.etiqueta}`,j.clave); pintarAdmin() }catch(e){ $('adMsg').textContent='⚠ '+e.message } }),
+      bt('Revocar',async()=>{ if(!confirm(`¿Revocar «${k.etiqueta}»?`)) return; try{ await api('/v1/admin/claves/'+k.id,{method:'DELETE'}); pintarAdmin() }catch(e){ $('adMsg').textContent='⚠ '+e.message } }));
+    ks.append(r) }
+  const acc=document.createElement('div'); acc.className='fila'; acc.style.cssText='flex-wrap:wrap;justify-content:flex-start;margin-top:8px';
+  const b=(t,fn,cls='')=>Object.assign(document.createElement('button'),{className:'btn sm '+cls,textContent:t,onclick:fn});
+  acc.append(b('Código para vincular',async()=>{ try{ const j=await api(`/v1/admin/usuarios/${encodeURIComponent(u.upn)}/codigo`,{method:'POST',body:'{}'});
+        revelar('Código de vinculación',j.codigo,`Para ${u.upn}. Vence en ${j.minutos} min y sirve una sola vez.`) }catch(e){ $('adMsg').textContent='⚠ '+e.message } }),
+    b('Clave para agente',async()=>{ const etq=prompt('¿Para qué es la clave? (ej. Agentes PC Diego)','Agentes de Windows'); if(!etq) return;
+        try{ const j=await api(`/v1/admin/usuarios/${encodeURIComponent(u.upn)}/claves`,{method:'POST',body:JSON.stringify({etiqueta:etq})}); revelar('Clave nueva · '+etq,j.clave); pintarAdmin() }catch(e){ $('adMsg').textContent='⚠ '+e.message } }),
+    b(u.rol==='admin'?'Quitar admin':'Hacer admin',()=>patch({rol:u.rol==='admin'?'usuario':'admin'})),
+    b(u.activo?'Desactivar':'Activar',()=>{ if(!u.activo||confirm(`¿Desactivar a ${u.upn}? Todas sus claves dejan de funcionar.`)) patch({activo:!u.activo}) }));
+  d.append(top,sub,perms,ks,acc); return d }
+$('adNuevo').onsubmit=async e=>{ e.preventDefault();
+  try{ await api('/v1/admin/usuarios',{method:'POST',body:JSON.stringify({upn:$('adUpn').value,nombre:$('adNom').value,rol:$('adRol').checked?'admin':'usuario',
+      scopes:[...$('adPerms').querySelectorAll('.perm.on')].map(x=>x.title)})});
+    const upn=$('adUpn').value.trim().toLowerCase(); $('adUpn').value=''; $('adNom').value=''; $('adRol').checked=false;
+    const j=await api(`/v1/admin/usuarios/${encodeURIComponent(upn)}/codigo`,{method:'POST',body:'{}'});
+    revelar('Usuario creado',j.codigo,`Código de vinculación para ${upn}: vence en ${j.minutos} min y sirve una vez.`); pintarAdmin() }
+  catch(err){ $('adMsg').textContent='⚠ '+err.message } };
+$('adCerrar').onclick=()=>$('admin').classList.remove('on');
 $('ajProbar').onclick=()=>{ $('ajustes').classList.remove('on'); if(!TRAY) document.body.classList.add('demo');
   mostrarAlerta({tipo:'ticket',titulo:'Ticket',cuerpo:'Así se verán tus avisos.',caso_id:null});
   if(!TRAY) setTimeout(()=>{document.body.classList.remove('demo');sinRevisar--},100) };
 fetch('/health').then(r=>r.json()).then(j=>$('ajVer').textContent=`${j.nombre||'IVO'} · Soporte TI NC · servidor en línea`).catch(()=>{});
 
-function arrancar(){ cargarPrefs(); stream(); cargarCasos(); cargarPend(); cargarProx(); cargarCmds(); initPush(); fetch('/v1/yo',{headers:H()}).then(r=>r.ok&&r.json()).then(j=>{if(j)localStorage.u=j.usuario}) }
+function arrancar(){ cargarPrefs(); stream(); cargarCasos(); cargarPend(); cargarProx(); cargarCmds(); initPush(); fetch('/v1/yo',{headers:H()}).then(r=>r.ok&&r.json()).then(j=>{if(j){localStorage.u=j.usuario;YO=j}}) }
 arrancar(); if(qs.get('caso')){tab('casos');abrirCaso(qs.get('caso'))}
 setInterval(()=>{if(!document.hidden){cargarPend()}},60000);
 </script></body></html>

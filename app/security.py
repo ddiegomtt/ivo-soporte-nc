@@ -20,9 +20,9 @@ SCOPES = {"crear", "aprobar", "borradores", "chat", "correos", "agente"}
 DEFAULT_SCOPES = frozenset(SCOPES - {"agente"})   # "agente" solo si se declara explícito
 
 
-def _parse_keys(raw: str) -> dict[str, tuple[str, frozenset[str]]]:
-    """Formato: "usuario:clave[:scope1|scope2]" separados por coma."""
-    out = {}
+def _parse_keys_raw(raw: str) -> list[tuple[str, str, frozenset[str]]]:
+    """Formato: "usuario:clave[:scope1|scope2]" separados por coma -> [(usuario, clave, scopes)]."""
+    out = []
     for entry in filter(None, (p.strip() for p in raw.split(","))):
         parts = entry.split(":")
         if len(parts) < 2 or not parts[0] or not parts[1]:
@@ -30,11 +30,16 @@ def _parse_keys(raw: str) -> dict[str, tuple[str, frozenset[str]]]:
         scopes = frozenset(s.strip() for s in parts[2].split("|") if s.strip()) if len(parts) > 2 else DEFAULT_SCOPES
         if scopes - SCOPES:
             raise ValueError(f"Scope desconocido en JARVIS_API_KEYS: {sorted(scopes - SCOPES)}")
-        out[_sha(parts[1])] = (parts[0].strip().lower(), scopes)
+        out.append((parts[0].strip().lower(), parts[1], scopes))
     return out
 
 
+def _parse_keys(raw: str) -> dict[str, tuple[str, frozenset[str]]]:
+    return {_sha(k): (u, sc) for u, k, sc in _parse_keys_raw(raw)}
+
+
 _KEYS = _parse_keys(settings.api_keys_raw)
+_STORE = None          # app.usuarios.Store: si tiene usuarios, manda la base y el .env se ignora
 
 
 def reload_keys(raw: str) -> None:
@@ -42,7 +47,21 @@ def reload_keys(raw: str) -> None:
     _KEYS = _parse_keys(raw)
 
 
+def usar_store(store) -> None:
+    global _STORE
+    _STORE = store
+
+
+def _store_activo() -> bool:
+    return _STORE is not None and _STORE.activo()
+
+
 def _lookup(x_api_key: str) -> tuple[str, frozenset[str]]:
+    if _store_activo():
+        r = _STORE.buscar(x_api_key)
+        if r:
+            return r
+        raise HTTPException(status_code=401, detail="X-API-Key inválida")
     h = _sha(x_api_key)
     for known, val in _KEYS.items():
         if hmac.compare_digest(known, h):
@@ -70,7 +89,16 @@ def require_scope(scope: str):
     return dep
 
 
+def require_admin(x_api_key: str = Header(default="")) -> str:
+    user, _ = _lookup(x_api_key)
+    if not (_store_activo() and _STORE.es_admin(user)):
+        raise HTTPException(status_code=403, detail="Solo administradores")
+    return user
+
+
 def is_approver(user: str) -> bool:
+    if _store_activo():
+        return _STORE.es_aprobador(user.lower())
     return user.lower() in settings.approvers
 
 

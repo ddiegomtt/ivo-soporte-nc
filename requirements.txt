@@ -16,3 +16,4 @@ pypdf>=4.0            # lectura de PDF en el chat
 python-docx>=1.1      # lectura de Word en el chat
 pywebpush>=2.0        # avisos push al celular (PWA)
 tzdata
+pyjwt[crypto]>=2.8

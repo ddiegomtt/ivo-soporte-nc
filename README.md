@@ -1,6 +1,6 @@
 # IVO · Soporte TI NC: núcleo local + Teams + OCR de etiquetas
 
-Versión 0.8. Instalación: `deploy/proxmox/README.md` (servidor) y `deploy/windows/` (PC; instalador en GitHub Actions › «Instalador Windows»).
+Versión 0.9. Instalación: `deploy/proxmox/README.md` (servidor) y `deploy/windows/` (PC; instalador en GitHub Actions › «Instalador Windows»).
 
 Prototipo v0.1 · Estado: para revisión. Sin repositorio todavía.
 
@@ -177,6 +177,20 @@ python deploy\windows\teams_agent.py        # chat consigo mismo en Teams
     un aviso por día, lunes a viernes 8-19 h;
   - salen como globo en Windows y push en el celular (tipos `recordatorio` y `olvido`).
 - Endpoints: `GET /v1/comandos`, `GET|POST /v1/recordatorios`, `DELETE /v1/recordatorios/{id}`, `POST /v1/eventos`.
+
+## 5c. Usuarios, claves y acceso (v0.9)
+- Usuarios y permisos en la base (`app/usuarios.py`); panel ⚙︎ › Tu acceso › **Panel de administración** (rol admin):
+  crear/desactivar usuarios, permisos (chat, crear, aprobar, borradores, correos, agente), admin sí/no, claves por
+  dispositivo (rotar/revocar), códigos de vinculación y bitácora. Siempre queda al menos un admin activo.
+- Claves: HMAC-SHA256 con pepper local (`data/secrets/pepper`), nunca en claro; una clave nueva se muestra una vez.
+  Una por dispositivo: rotar la del celular no corta el PC ni los agentes.
+- **Vincular dispositivo**: código de un solo uso (8 caracteres, 10 min) desde el panel o desde «Vincular otro
+  dispositivo»; el equipo nuevo lo canjea por su propia clave en `/v1/vincular` (máx. 10 intentos fallidos/min).
+- **Iniciar sesión con Microsoft** (`app/ms_login.py`, OIDC + PKCE, firma validada con las llaves de Entra):
+  se activa con `MS_TENANT_ID` y `MS_CLIENT_ID`. Solo entra quien ya está activo en el panel.
+- Migración: al primer arranque de v0.9 las claves de `JARVIS_API_KEYS` pasan a la base (etiqueta «Clave del .env
+  (rotar)») y siguen funcionando hasta que se roten. Aprobador = permiso «aprobar».
+- Actualizar sin perder datos: `deploy/proxmox/actualizar.sh` (respaldo SQLite + `.env`, código nuevo, rebuild).
 
 ## 6. Supuestos y pendientes
 

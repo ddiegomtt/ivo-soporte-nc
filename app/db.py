@@ -130,6 +130,19 @@ CREATE TABLE IF NOT EXISTS preferencias (
 
 CREATE TABLE IF NOT EXISTS teams_cursor (chat_id TEXT PRIMARY KEY, last_modified TEXT);
 
+-- Usuarios y claves (app/usuarios.py). Clave = HMAC-SHA256 con pepper local; nunca en claro.
+CREATE TABLE IF NOT EXISTS usuarios (
+    upn TEXT PRIMARY KEY, nombre TEXT, rol TEXT NOT NULL DEFAULT 'usuario' CHECK (rol IN ('admin','usuario')),
+    scopes TEXT NOT NULL, activo INTEGER NOT NULL DEFAULT 1,
+    creado_en TEXT DEFAULT (datetime('now')), actualizado_en TEXT DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS claves (               -- una por dispositivo (PC, celular, agentes)
+    id TEXT PRIMARY KEY, upn TEXT NOT NULL REFERENCES usuarios(upn), hash TEXT NOT NULL UNIQUE, fin TEXT,
+    etiqueta TEXT, activa INTEGER NOT NULL DEFAULT 1, creado_en TEXT DEFAULT (datetime('now')), ultimo_uso TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_claves_upn ON claves(upn);
+CREATE TABLE IF NOT EXISTS codigos (hash TEXT PRIMARY KEY, upn TEXT NOT NULL, etiqueta TEXT, vence TEXT NOT NULL);
+
 -- Agenda y recordatorios (app/recordatorios.py)
 CREATE TABLE IF NOT EXISTS eventos (
     id TEXT PRIMARY KEY, usuario TEXT NOT NULL, caso_id TEXT, titulo TEXT NOT NULL,
