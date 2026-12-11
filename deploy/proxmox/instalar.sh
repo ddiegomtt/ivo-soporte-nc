@@ -4,12 +4,27 @@
 #   o copia el proyecto a /opt/ivo y ejecuta: sudo bash /opt/ivo/deploy/proxmox/instalar.sh
 set -euo pipefail
 DIR=/opt/ivo; MODELO=${MODELO:-qwen3.5:4b}
+# Red AIEP: el firewall bloquea HTTP plano y el DNS del gateway no resuelve -> HTTPS, IPv4 y DNS internos
+DNS=${DNS:-"172.30.10.118 172.30.10.144"}
 # Primer arranque: cloud-init sigue actualizando paquetes. Esperar a que termine y suelte apt.
 if command -v cloud-init >/dev/null; then echo ">> Esperando a cloud-init..."; cloud-init status --wait >/dev/null || true; fi
 export DEBIAN_FRONTEND=noninteractive
+echo 'Acquire::ForceIPv4 "true";' > /etc/apt/apt.conf.d/99ivo-ipv4
+sed -i 's#http://\([a-z.]*\)\(archive\|security\)\.ubuntu\.com#https://\1\2.ubuntu.com#g' \
+  /etc/apt/sources.list.d/ubuntu.sources /etc/apt/sources.list 2>/dev/null || true
 APT="apt-get -o DPkg::Lock::Timeout=600 -q"    # espera hasta 10 min si otro apt tiene el lock
 $APT update
-$APT install -y docker.io docker-compose-v2 qemu-guest-agent git openssl
+$APT install -y docker.io docker-compose-v2 docker-buildx qemu-guest-agent git openssl
+# DNS para los contenedores (build y ejecución)
+mkdir -p /etc/docker
+python3 - "$DNS" <<'PY'
+import json, os, sys
+p = "/etc/docker/daemon.json"
+d = json.load(open(p)) if os.path.exists(p) else {}
+d["dns"] = sys.argv[1].split()
+json.dump(d, open(p, "w"), indent=2)
+PY
+systemctl restart docker
 systemctl enable --now docker qemu-guest-agent
 systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target
 if [ -n "${REPO:-}" ] && [ ! -d "$DIR/.git" ]; then git clone "$REPO" "$DIR"; fi

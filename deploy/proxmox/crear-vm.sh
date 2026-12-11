@@ -5,7 +5,7 @@
 # Opcionales: VMID=104 RAM_MB=6144 CORES=6 DISCO_GB=60 STORAGE=local-lvm SSH_KEY=/root/.ssh/id_ed25519.pub
 set -euo pipefail
 VMID=${VMID:-104}; NAME=${NAME:-IVO}; RAM_MB=${RAM_MB:-6144}; CORES=${CORES:-6}; DISCO_GB=${DISCO_GB:-60}
-STORAGE=${STORAGE:-local-lvm}; BRIDGE=${BRIDGE:-vmbr0}; GW=${GW:-10.45.36.1}; SSH_KEY=${SSH_KEY:-/root/.ssh/authorized_keys}
+STORAGE=${STORAGE:-local-lvm}; BRIDGE=${BRIDGE:-vmbr0}; GW=${GW:-10.45.36.1}; DNS=${DNS:-"172.30.10.118 172.30.10.144"}; SSH_KEY=${SSH_KEY:-/root/.ssh/authorized_keys}
 IMG_URL=https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-amd64.img
 IMG=/var/lib/vz/template/iso/noble-server-cloudimg-amd64.img
 : "${IP:?Define IP=10.45.36.XX/22 (una IP libre)}"
@@ -35,7 +35,7 @@ qm create "$VMID" --name "$NAME" --ostype l26 --cpu host --cores "$CORES" --memo
 qm set "$VMID" --scsi0 "$STORAGE:0,import-from=$IMG,discard=on,iothread=1"
 qm resize "$VMID" scsi0 "${DISCO_GB}G"
 qm set "$VMID" --ide2 "$STORAGE:cloudinit" --boot order=scsi0 \
-  --ciuser ivo --ipconfig0 "ip=$IP,gw=$GW" --nameserver "$GW" --ciupgrade 1
+  --ciuser ivo --ipconfig0 "ip=$IP,gw=$GW" --nameserver "$DNS" --ciupgrade 0   # la VM no actualiza por HTTP en el primer arranque; instalar.sh lo hace por HTTPS
 if [ -s "$SSH_KEY" ]; then
   qm set "$VMID" --sshkeys "$SSH_KEY"
 else                                   # sin llaves SSH en el host: contraseña para el usuario ivo
