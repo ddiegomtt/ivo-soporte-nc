@@ -34,12 +34,12 @@ Rendimiento esperado en i7-9700 (estimado, a medir): OCR de etiqueta 1-3 s; `qwe
 ## Instalación automática
 En el host (no toca otras VMs; se detiene si la IP responde o si no alcanza la RAM):
 ```bash
-IP=10.45.36.XX/22 bash deploy/proxmox/crear-vm.sh      # pendiente: IP libre
+IP=10.45.36.60/22 bash deploy/proxmox/crear-vm.sh      # .60: libre en el arp-scan del 11/12
 ```
 Copiar el paquete a la VM e instalar:
 ```bash
-scp ivo-v0.8.tar.gz ivo@10.45.36.XX:
-ssh ivo@10.45.36.XX 'sudo mkdir -p /opt/ivo && sudo tar xzf ivo-v0.8.tar.gz -C /opt/ivo && sudo bash /opt/ivo/deploy/proxmox/instalar.sh'
+scp ivo-v0.8.tar.gz ivo@10.45.36.60:
+ssh ivo@10.45.36.60 'sudo mkdir -p /opt/ivo && sudo tar xzf ivo-v0.8.tar.gz -C /opt/ivo && sudo bash /opt/ivo/deploy/proxmox/instalar.sh'
 # modelo más liviano: ... sudo MODELO=qwen3.5:2b bash /opt/ivo/deploy/proxmox/instalar.sh
 ```
 Con el repo privado (requiere una deploy key de solo lectura en la VM): `sudo REPO=git@github.com:<usuario>/<repo>.git bash instalar.sh`.

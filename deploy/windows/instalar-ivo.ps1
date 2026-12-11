@@ -2,7 +2,7 @@
 IVO siempre encendido en el PC de soporte (Windows 11). Ejecutar UNA vez en PowerShell **como administrador**:
 
   .\instalar-ivo.ps1 -Url https://jarvis.lan -Clave <tu clave> -ClaveAgente <clave windows-agent> `
-                    -ServidorIP 10.45.36.XX -CertificadoCA .\root.crt
+                    -ServidorIP 10.45.36.60 -CertificadoCA .\root.crt
 
 Qué hace:
   1. Guarda URL y claves como variables de entorno DEL USUARIO (no en archivos del proyecto).
@@ -28,7 +28,7 @@ param(
   [string] $Python = (Get-Command pythonw.exe -ErrorAction SilentlyContinue).Source,
   [string] $Carpeta = $PSScriptRoot,
   [switch] $SinSuspension = $true,
-  [string] $ServidorIP = "",          # ej. 10.45.36.XX: agrega "jarvis.lan" al archivo hosts
+  [string] $ServidorIP = "",          # ej. 10.45.36.60: agrega "jarvis.lan" al archivo hosts
   [string] $CertificadoCA = ""        # root.crt de Caddy (tls internal) para confiar en https://jarvis.lan
 )
 $ErrorActionPreference = "Stop"

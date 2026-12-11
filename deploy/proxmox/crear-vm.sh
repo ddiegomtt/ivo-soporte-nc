@@ -11,7 +11,15 @@ IMG=/var/lib/vz/template/iso/noble-server-cloudimg-amd64.img
 : "${IP:?Define IP=10.45.36.XX/22 (una IP libre)}"
 
 qm status "$VMID" >/dev/null 2>&1 && { echo "La VM $VMID ya existe: no hago nada."; exit 1; }
-ping -c1 -W1 "${IP%/*}" >/dev/null 2>&1 && { echo "La IP ${IP%/*} responde ping: parece ocupada."; exit 1; }
+# IP libre: ping + ARP (un equipo con firewall no responde ping, pero sí ARP)
+ip_ocupada() {
+  ping -c2 -W1 "$1" >/dev/null 2>&1 && return 0
+  if command -v arping >/dev/null; then arping -c2 -w3 -I "$BRIDGE" "$1" >/dev/null 2>&1 && return 0; fi
+  if command -v arp-scan >/dev/null; then arp-scan -q -I "$BRIDGE" "$1" 2>/dev/null | grep -q "^$1[[:space:]]" && return 0; fi
+  ip neigh show "$1" | grep -qE "lladdr" && return 0
+  return 1
+}
+ip_ocupada "${IP%/*}" && { echo "La IP ${IP%/*} responde (ping o ARP): está ocupada. Elige otra."; exit 1; }
 
 # Memoria: no quitar RAM a otras VMs. Avisar si no alcanza.
 LIBRE_MB=$(awk '/MemAvailable/ {print int($2/1024)}' /proc/meminfo)
@@ -27,6 +35,12 @@ qm create "$VMID" --name "$NAME" --ostype l26 --cpu host --cores "$CORES" --memo
 qm set "$VMID" --scsi0 "$STORAGE:0,import-from=$IMG,discard=on,iothread=1"
 qm resize "$VMID" scsi0 "${DISCO_GB}G"
 qm set "$VMID" --ide2 "$STORAGE:cloudinit" --boot order=scsi0 \
-  --ciuser ivo --sshkeys "$SSH_KEY" --ipconfig0 "ip=$IP,gw=$GW" --nameserver "$GW" --ciupgrade 1
+  --ciuser ivo --ipconfig0 "ip=$IP,gw=$GW" --nameserver "$GW" --ciupgrade 1
+if [ -s "$SSH_KEY" ]; then
+  qm set "$VMID" --sshkeys "$SSH_KEY"
+else                                   # sin llaves SSH en el host: contraseña para el usuario ivo
+  read -rsp "Contraseña para el usuario 'ivo' de la VM: " PW; echo
+  qm set "$VMID" --cipassword "$PW"; unset PW
+fi
 qm start "$VMID"
 echo "VM $VMID creada. En ~1 min: ssh ivo@${IP%/*}  y luego:  sudo bash instalar.sh"
