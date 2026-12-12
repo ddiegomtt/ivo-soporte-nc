@@ -27,7 +27,7 @@ from app.mail_templates import render as render_plantilla
 from app.security import is_approver, require_admin, require_principal, require_scope, require_user, setup_logging
 
 setup_logging()
-app = FastAPI(title="IVO · Soporte TI", version="0.12.1", docs_url="/docs")
+app = FastAPI(title="IVO · Soporte TI", version="0.14.0", docs_url="/docs")
 con = db.connect()
 User = Annotated[str, Depends(require_user)]
 Creador = Annotated[str, Depends(require_scope("crear"))]
@@ -843,6 +843,13 @@ def _caso_err(e: casos.CasoError):
 @app.get("/v1/casos")
 def listar_casos(user: Chat, estado: str = "abiertos", tipo: str = "", mios: bool = False):
     return casos.listar(con, estado, tipo, user if mios else "")
+
+
+@app.get("/v1/panel")
+def ver_panel(user: Chat):
+    """Ventana Panel de Windows: pendientes y su tiempo, agenda, equipos por asignar y por aprobar."""
+    from app import panel
+    return panel.resumen(con, user)
 
 
 @app.get("/v1/casos/resumen")

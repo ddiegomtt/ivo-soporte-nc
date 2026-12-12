@@ -39,6 +39,7 @@ public partial class App : Application
     AvisosVentana? avisos;
     ChatVentana? chat;
     ConfigVentana? config;
+    PanelVentana? panel;
     LoginVentana? login;
     Atajos? atajos;
     CancellationTokenSource? escucha;
@@ -171,7 +172,7 @@ public partial class App : Application
         escucha = new CancellationTokenSource();
         _ = Api.Escuchar(n => Dispatcher.BeginInvoke(() => LlegoAviso(n)), si => Dispatcher.BeginInvoke(() => EnLinea(si)), escucha.Token);
         _ = chat!.CargarComandos();
-        _ = chat.ActualizarContadores();
+        _ = RefrescarContadores();
         _ = Agentes();
         revisarVersion.Start();
         _ = Task.Delay(TimeSpan.FromSeconds(20)).ContinueWith(_ => Dispatcher.BeginInvoke(async () => await BuscarVersion()));
@@ -187,7 +188,7 @@ public partial class App : Application
         orbe.MouseRightButtonUp += (_, e) => { var m = Menu(); m.PlacementTarget = orbe; m.IsOpen = true; e.Handled = true; };
         avisos = new AvisosVentana();
         avisos.Recolocar = RecolocarAvisos;
-        avisos.Revisar += a => { AbrirChat(false); chat!.IrA("casos", a.CasoId); };
+        avisos.Revisar += a => AbrirPanel(a.Tipo == "aprobar" ? "aprobar" : "pendientes", a.CasoId);
         avisos.Vacia += () => EstadoOrbe("idle");
         chat = new ChatVentana(this, Api);
         vida.Tick += (_, _) => Vida();
@@ -200,6 +201,7 @@ public partial class App : Application
         var nombre = Prefs.S("nombre_cuenta").Split(' ').FirstOrDefault() ?? "";
         chat!.Mensaje($"Hola{(nombre.Length > 0 ? " " + nombre : "")}, soy IVO, el asistente de Soporte TI. Vivo en el orbe de la esquina: " +
             "clic para abrir este chat, arrástralo para moverlo y clic derecho para el menú. Ctrl+Alt+J me abre donde esté el cursor " +
+            "y el botón de cuadrícula de arriba abre el Panel con tus pendientes, la agenda y los equipos. " +
             "y Ctrl+Alt+K me oculta. Escribe / para ver los comandos (asignar, devolución, préstamo, ticket, recordar…). " +
             "Nada se registra sin que lo apruebes.", false);
         _ = GuardarPref("presentado", true);
@@ -261,39 +263,28 @@ public partial class App : Application
         if (clave == modoAplicado) return;
         modoAplicado = clave;
 #pragma warning disable WPF0001
-        ThemeMode = modo == "sistema" ? ThemeMode.System : claro ? ThemeMode.Light : ThemeMode.Dark;
+        ThemeMode = claro ? ThemeMode.Light : ThemeMode.Dark;   // barra de título, menús y listas del sistema
 #pragma warning restore WPF0001
         void Pon(string k, string c) => Resources[k] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(c));
-        if (claro)
-        {
-            Pon("Tinta", "#1F2023"); Pon("SobreTinta", "#FFFFFF"); Pon("BurbujaIvo", "#ECECEE"); Pon("Tenue", "#6B6C70");
-            Pon("Linea", "#DCDCE0"); Pon("Tarjeta", "#FBFBFC"); Pon("GloboFondo", "#F7FAFAFB"); Pon("GloboBorde", "#22000000");
-        }
-        else
-        {
-            Pon("Tinta", "#E7E7E4"); Pon("SobreTinta", "#1A1B1D"); Pon("BurbujaIvo", "#2C2D30"); Pon("Tenue", "#9C9DA1");
-            Pon("Linea", "#36373B"); Pon("Tarjeta", "#26272A"); Pon("GloboFondo", "#F2222326"); Pon("GloboBorde", "#40FFFFFF");
-        }
-        // Botones sobre el estilo Fluent del sistema (se recrean al cambiar de tema)
-        var baseBoton = TryFindResource("AccentButtonStyle") as Style ?? TryFindResource(typeof(Button)) as Style;
-        var primario = new Style(typeof(Button), baseBoton);
-        if (baseBoton == null || TryFindResource("AccentButtonStyle") == null)
-        {
-            primario.Setters.Add(new Setter(Control.BackgroundProperty, Resources["Tinta"]));
-            primario.Setters.Add(new Setter(Control.ForegroundProperty, Resources["SobreTinta"]));
-        }
-        Resources["BotonPrimario"] = primario;
-        var icono = new Style(typeof(Button), TryFindResource(typeof(Button)) as Style);
-        icono.Setters.Add(new Setter(Control.FontFamilyProperty, Resources["Iconos"]));
-        icono.Setters.Add(new Setter(Control.FontSizeProperty, 15.0));
-        icono.Setters.Add(new Setter(FrameworkElement.WidthProperty, 36.0));
-        icono.Setters.Add(new Setter(FrameworkElement.HeightProperty, 34.0));
-        icono.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(0)));
-        icono.Setters.Add(new Setter(FrameworkElement.MarginProperty, new Thickness(2, 0, 0, 0)));
-        icono.Setters.Add(new Setter(Control.BackgroundProperty, Brushes.Transparent));
-        icono.Setters.Add(new Setter(Control.BorderThicknessProperty, new Thickness(0)));
-        Resources["BotonIcono"] = icono;
+        // Colores del sistema de Apple (claro / oscuro)
+        var paleta = claro
+            ? new (string, string)[] { ("Fondo", "#F5F5F7"), ("Lateral", "#E8E8ED"), ("Tarjeta", "#FFFFFF"), ("Campo", "#FFFFFF"), ("Pista", "#E3E3E8"),
+                ("SegmentoSel", "#FFFFFF"), ("Boton", "#FFFFFF"), ("BotonEncima", "#F2F2F4"), ("Encima", "#0F000000"), ("Presion", "#1F000000"),
+                ("Tinta", "#1D1D1F"), ("SobreTinta", "#FFFFFF"), ("Tenue", "#86868B"), ("Linea", "#D9D9DE"), ("BurbujaIvo", "#E9E9EB"),
+                ("GloboFondo", "#F2FAFAFC"), ("GloboBorde", "#1A000000"), ("Apagado", "#E3E3E8"), ("Acento", "#007AFF"), ("AcentoSuave", "#40007AFF"),
+                ("Bien", "#34C759"), ("Ojo", "#FF9500"), ("Mal", "#FF3B30"), ("Morado", "#AF52DE"), ("Indigo", "#5856D6"), ("Celeste", "#32ADE6"),
+                ("Gris", "#8E8E93"), ("Rosa", "#FF2D55"), ("Amarillo", "#FFCC00") }
+            : new (string, string)[] { ("Fondo", "#1E1E20"), ("Lateral", "#28282B"), ("Tarjeta", "#2C2C2F"), ("Campo", "#1C1C1E"), ("Pista", "#1A1A1C"),
+                ("SegmentoSel", "#5A5A5E"), ("Boton", "#4A4A4D"), ("BotonEncima", "#56565A"), ("Encima", "#14FFFFFF"), ("Presion", "#24FFFFFF"),
+                ("Tinta", "#F2F2F4"), ("SobreTinta", "#FFFFFF"), ("Tenue", "#98989F"), ("Linea", "#3A3A3D"), ("BurbujaIvo", "#3A3A3C"),
+                ("GloboFondo", "#EB2C2C2F"), ("GloboBorde", "#26FFFFFF"), ("Apagado", "#3A3A3E"), ("Acento", "#0A84FF"), ("AcentoSuave", "#550A84FF"),
+                ("Bien", "#30D158"), ("Ojo", "#FF9F0A"), ("Mal", "#FF453A"), ("Morado", "#BF5AF2"), ("Indigo", "#5E5CE6"), ("Celeste", "#64D2FF"),
+                ("Gris", "#8E8E93"), ("Rosa", "#FF375F"), ("Amarillo", "#FFD60A") };
+        foreach (var (k, c) in paleta) Pon(k, c);
+        Claro = claro;
     }
+
+    public bool Claro { get; private set; }
 
     // ---------------- orbe, chat y avisos ----------------
     ContextMenu Menu()
@@ -305,15 +296,16 @@ public partial class App : Application
             i.Click += (_, _) => a();
             return i;
         }
-        m.Items.Add(It("Abrir chat", "Ctrl+Alt+J", "", () => AbrirChat(false)));
-        m.Items.Add(It("Configuración", "", "", AbrirConfig));
+        m.Items.Add(It("Abrir chat", "Ctrl+Alt+J", "\uE8BD", () => AbrirChat(false)));
+        m.Items.Add(It("Abrir Panel", "", "\uE80A", () => AbrirPanel()));
+        m.Items.Add(It("Configuración", "", "\uE713", AbrirConfig));
         m.Opened += (_, _) =>
         {
-            while (m.Items.Count > 2) m.Items.RemoveAt(2);
+            while (m.Items.Count > 3) m.Items.RemoveAt(3);
             if (Api.ConSesion && orbe != null)
-                m.Items.Add(It(Cfg.Minimizado ? "Mostrar orbe" : "Ocultar orbe", "Ctrl+Alt+K", Cfg.Minimizado ? "" : "", AlternarOrbe));
+                m.Items.Add(It(Cfg.Minimizado ? "Mostrar orbe" : "Ocultar orbe", "Ctrl+Alt+K", Cfg.Minimizado ? "\uE7B3" : "\uED1A", AlternarOrbe));
             m.Items.Add(new Separator());
-            m.Items.Add(It("Salir de IVO", "", "", Salir));
+            m.Items.Add(It("Salir de IVO", "", "\uE7E8", Salir));
         };
         return m;
     }
@@ -347,7 +339,7 @@ public partial class App : Application
         }
         chat.Activate();
         Nativo.SetForegroundWindow(Nativo.Hwnd(chat));
-        _ = chat.ActualizarContadores();
+        _ = RefrescarContadores();
     }
 
     public void VolverAlOrbe()
@@ -371,6 +363,35 @@ public partial class App : Application
         if (orbe == null || si == !Cfg.Minimizado) return;
         Cfg.Minimizado = !si; Cfg.Guardar();
         if (si) MostrarOrbe(); else { orbe.Hide(); avisos?.Limpiar(); }
+    }
+
+    /// <summary>Ventana Panel: pendientes, agenda, equipos por asignar y aprobaciones.</summary>
+    public void AbrirPanel(string vista = "hoy", string? caso = null)
+    {
+        if (!Api.ConSesion) { MostrarLogin(); return; }
+        if (panel == null)
+        {
+            panel = new PanelVentana(this);
+            panel.Closed += (_, _) => panel = null;
+            panel.Show();
+        }
+        if (panel.WindowState == WindowState.Minimized) panel.WindowState = WindowState.Normal;
+        panel.Activate();
+        panel.Ir(vista, caso);
+    }
+
+    /// <summary>Insignia del chat: casos abiertos + solicitudes por aprobar.</summary>
+    public async Task RefrescarContadores()
+    {
+        try
+        {
+            var r = await Api.Get("/v1/panel");
+            var n = r?["tiempos"].I("abiertos") ?? 0;
+            var a = r.A("aprobar").Count;
+            chat?.Insignia(n + a);
+            if (bandeja != null) bandeja.ToolTipText = $"IVO · {n} pendiente(s){(a > 0 ? $", {a} por aprobar" : "")}";
+        }
+        catch { }
     }
 
     public void AbrirConfig()
@@ -414,7 +435,8 @@ public partial class App : Application
         var texto = string.IsNullOrEmpty(cuerpo) ? titulo : string.IsNullOrEmpty(titulo) ? cuerpo : titulo + ": " + cuerpo;
         string? caso = n.S("caso_id"); if (caso.Length == 0) caso = null;
         Sonidos.Tocar("aviso");
-        _ = chat?.ActualizarContadores();
+        _ = RefrescarContadores();
+        if (panel?.IsVisible == true) _ = panel.Cargar();
         if (chat?.IsVisible == true) return;   // con el chat abierto bastan el sonido y los contadores
         MostrarAviso(new Aviso(tipo, texto, caso));
     }

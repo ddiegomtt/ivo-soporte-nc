@@ -31,7 +31,8 @@ public sealed class LoginVentana : Window
     public LoginVentana(App app)
     {
         this.app = app;
-        Title = "IVO · Iniciar sesión"; Width = 440; SizeToContent = SizeToContent.Height; ResizeMode = ResizeMode.CanMinimize;
+        Ui.Ventana(this);
+        Title = "IVO · Iniciar sesión"; Width = 400; SizeToContent = SizeToContent.Height; ResizeMode = ResizeMode.CanMinimize;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Icon = BitmapFrame.Create(new Uri("pack://application:,,,/Recursos/ivo.ico"));
         correo.Text = app.Cfg.Usuario; servidor.Text = app.Cfg.Servidor;
@@ -63,8 +64,8 @@ public sealed class LoginVentana : Window
         sp.Children.Add(entrar);
         var otras = new Expander { Header = "Otras formas de entrar", Margin = new Thickness(0, 16, 0, 0) };
         var op = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
-        op.Children.Add(Ui.Boton("Tengo un código de vinculación", () => _ = Vincular(), false, ""));
-        op.Children.Add(Ui.Boton("Tengo el enlace de acceso del correo", () => _ = Invitacion(), false, ""));
+        op.Children.Add(Ui.Boton("Tengo un código de vinculación", () => _ = Vincular(), false, "\uE8EA"));
+        op.Children.Add(Ui.Boton("Tengo el enlace de acceso del correo", () => _ = Invitacion(), false, "\uE71B"));
         op.Children.Add(Ui.Texto("Servidor", 13)); op.Children.Add(servidor);
         op.Children.Add(Ui.Nota("Normalmente https://ivo.lan. Solo cámbialo si soporte te lo indica."));
         otras.Content = op;
@@ -187,6 +188,7 @@ public sealed class DosfaVentana : Window
     public DosfaVentana(App app, bool obligatorio)
     {
         this.app = app;
+        Ui.Ventana(this);
         Title = "IVO · Verificación en dos pasos"; Width = 460; SizeToContent = SizeToContent.Height; ResizeMode = ResizeMode.NoResize;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Icon = BitmapFrame.Create(new Uri("pack://application:,,,/Recursos/ivo.ico"));

@@ -13,7 +13,7 @@
     <Product>IVO</Product>
     <Company>Soporte TI NC</Company>
     <Description>IVO, asistente de Soporte TI</Description>
-    <Version>0.13.0</Version>
+    <Version>0.14.0</Version>
     <ApplicationIcon>Recursos\ivo.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>

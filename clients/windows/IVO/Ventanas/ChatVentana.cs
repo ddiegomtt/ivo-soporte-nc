@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using System.Windows;
@@ -18,33 +17,30 @@ using Ivo.Nucleo;
 
 namespace Ivo.Ventanas;
 
-/// <summary>Ventana del chat: programa normal de Windows (barra de título del sistema, tema Fluent).
-/// Pestañas Chat, Por hacer y Aprobar. Minimizar o cerrar = volver al orbe.</summary>
+/// <summary>Chat: herramienta rápida al estilo de Mensajes (iOS/macOS). Solo conversar; lo demás vive en el Panel.
+/// Minimizar o cerrar = volver al orbe.</summary>
 public sealed class ChatVentana : Window
 {
     readonly App app;
     readonly Api api;
-    readonly Orbe mini = new() { Width = 38, Height = 38 };
-    readonly TextBlock estado = Ui.Texto("conectando…", 12, null, "Tenue", false);
-    readonly Ellipse punto = new() { Width = 7, Height = 7, Fill = Brushes.Gray, Margin = new Thickness(0, 0, 6, 0) };
-    readonly TabControl pestanas = new() { Margin = new Thickness(12, 0, 12, 0) };
-    readonly TabItem tChat = new(), tCasos = new(), tAprobar = new();
-    // chat
-    readonly StackPanel log = new() { Margin = new Thickness(4, 8, 8, 8) };
+    readonly Orbe mini = new() { Width = 30, Height = 30 };
+    readonly TextBlock estado = Ui.Texto("conectando…", 11.5, null, "Tenue", false);
+    readonly StackPanel log = new() { Margin = new Thickness(14, 10, 14, 10) };
     readonly ScrollViewer desliz = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
-    readonly TextBox entrada = new() { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MaxHeight = 140, VerticalContentAlignment = VerticalAlignment.Center, BorderThickness = new Thickness(0), Background = Brushes.Transparent, FontSize = 14.5 };
-    readonly TextBlock pista = Ui.Texto("Escribe o usa / para comandos", 14.5, null, "Tenue", false);
-    readonly TextBlock adjuntoTxt = Ui.Texto("", 12, null, "Tenue", false);
-    readonly Popup sugerencias = new() { StaysOpen = false, AllowsTransparency = true, Placement = PlacementMode.Top };
-    readonly ListBox listaSug = new() { MaxHeight = 260, MinWidth = 340 };
+    readonly TextBox entrada = new() { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MaxHeight = 120, VerticalContentAlignment = VerticalAlignment.Center, FontSize = 14, Padding = new Thickness(2, 6, 2, 6) };
+    readonly TextBlock pista = Ui.Texto("Mensaje", 14, null, "Tenue", false);
+    readonly Border chipAdjunto = new() { CornerRadius = new CornerRadius(10), Padding = new Thickness(10, 4, 6, 4), Margin = new Thickness(14, 0, 14, 6), HorizontalAlignment = HorizontalAlignment.Left, Visibility = Visibility.Collapsed };
+    readonly TextBlock adjuntoTxt = Ui.Texto("", 12, null, null, false);
+    readonly Button enviar;
+    readonly Popup sugerencias = new() { StaysOpen = false, AllowsTransparency = true, Placement = PlacementMode.Top, VerticalOffset = -6 };
+    readonly ListBox listaSug = new() { MaxHeight = 260, MinWidth = 300, BorderThickness = new Thickness(0), Background = Brushes.Transparent };
+    readonly TextBlock insignia = new() { FontSize = 10, FontWeight = FontWeights.Bold, Foreground = Brushes.White };
+    readonly Border marcaInsignia = new() { CornerRadius = new CornerRadius(8), MinWidth = 16, Height = 16, Padding = new Thickness(4, 0, 4, 0), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, -2, -2, 0), IsHitTestVisible = false, Visibility = Visibility.Collapsed };
     readonly List<JsonObject> historial = new();
     List<(string cmd, string uso, string desc)> comandos = new();
     string? archivoId, adjunto;
     int esperando;
-    // por hacer / aprobar
-    readonly StackPanel listaCasos = new(), listaPend = new(), listaRec = new(), chips = new() { Orientation = Orientation.Horizontal };
-    readonly ComboBox filtro = new() { Width = 170, Margin = new Thickness(0, 0, 0, 8) };
-    // minimizar solo
+    StackPanel? bienvenida;
     DateTime ultimoUso = DateTime.Now;
     readonly DispatcherTimer inactivo = new() { Interval = TimeSpan.FromSeconds(1) };
     public int SegundosMinimizar { get; set; } = 15;
@@ -52,20 +48,18 @@ public sealed class ChatVentana : Window
     public ChatVentana(App app, Api api)
     {
         this.app = app; this.api = api;
-        Title = "IVO"; Width = 420; Height = 680; MinWidth = 360; MinHeight = 460;
-        Icon = BitmapFrame.Create(new Uri("pack://application:,,,/Recursos/ivo.ico"));
+        Title = "IVO"; Width = 380; Height = 600; MinWidth = 320; MinHeight = 420;
+        Ui.Ventana(this);
         ShowInTaskbar = true;
-        var raiz = new Grid();
-        raiz.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        raiz.RowDefinitions.Add(new RowDefinition());
-        raiz.Children.Add(Cabecera());
-        pestanas.Items.Add(Pestana(tChat, "Chat", PanelChat()));
-        pestanas.Items.Add(Pestana(tCasos, "Por hacer", PanelCasos()));
-        pestanas.Items.Add(Pestana(tAprobar, "Aprobar", PanelAprobar()));
-        pestanas.SelectionChanged += async (_, e) => { if (e.Source != pestanas) return; if (pestanas.SelectedItem == tCasos) await CargarCasos(); if (pestanas.SelectedItem == tAprobar) await CargarPendientes(); };
-        Grid.SetRow(pestanas, 1); raiz.Children.Add(pestanas);
+        enviar = new Button { Content = "\uE74A", Width = 28, Height = 28, Style = (Style)Application.Current.Resources["BotonCirculo"], ToolTip = "Enviar (Enter)", IsEnabled = false };
+        enviar.Click += async (_, _) => await Enviar();
+        var raiz = new DockPanel();
+        var cab = Cabecera(); DockPanel.SetDock(cab, Dock.Top); raiz.Children.Add(cab);
+        var pie = Pie(); DockPanel.SetDock(pie, Dock.Bottom); raiz.Children.Add(pie);
+        desliz.Content = log;
+        raiz.Children.Add(desliz);
         Content = raiz;
-        // minimizar o cerrar = volver al orbe (IVO sigue escuchando avisos)
+        Bienvenida();
         StateChanged += (_, _) => { if (WindowState == WindowState.Minimized) { WindowState = WindowState.Normal; app.VolverAlOrbe(); } };
         Closing += (_, e) => { if (!app.Saliendo) { e.Cancel = true; app.VolverAlOrbe(); } };
         PreviewKeyDown += (_, e) => { Tocar(); if (e.Key == Key.Escape && !sugerencias.IsOpen) app.VolverAlOrbe(); };
@@ -76,63 +70,69 @@ public sealed class ChatVentana : Window
         Drop += (_, e) => { if (e.Data.GetData(DataFormats.FileDrop) is string[] f && f.Length > 0) Adjuntar(f[0]); };
     }
 
-    static TabItem Pestana(TabItem t, string titulo, UIElement contenido) { t.Header = titulo; t.Content = contenido; return t; }
-
     UIElement Cabecera()
     {
-        var d = new DockPanel { Margin = new Thickness(16, 10, 10, 6), LastChildFill = true };
+        var d = new DockPanel { Margin = new Thickness(14, 10, 8, 8) };
         var der = new StackPanel { Orientation = Orientation.Horizontal };
-        der.Children.Add(Ui.Icono("", "Configuración", () => app.AbrirConfig()));
-        der.Children.Add(Ui.Icono("", "Minimizar al orbe (Ctrl+Alt+K)", () => app.VolverAlOrbe()));
+        var panel = Ui.Icono("\uE80A", "Abrir el Panel: pendientes, agenda, equipos y aprobaciones", () => app.AbrirPanel());
+        marcaInsignia.SetResourceReference(Border.BackgroundProperty, "Mal");
+        marcaInsignia.Child = insignia;
+        var g = new Grid(); g.Children.Add(panel); g.Children.Add(marcaInsignia);
+        der.Children.Add(g);
+        der.Children.Add(Ui.Icono("\uE713", "Configuración", () => app.AbrirConfig()));
+        der.Children.Add(Ui.Icono("\uE921", "Volver al orbe (Ctrl+Alt+K)", () => app.VolverAlOrbe()));
         DockPanel.SetDock(der, Dock.Right); d.Children.Add(der);
         DockPanel.SetDock(mini, Dock.Left); d.Children.Add(mini);
-        var txt = new StackPanel { Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
-        txt.Children.Add(Ui.Texto("IVO", 19, FontWeights.SemiBold));
-        var est = new StackPanel { Orientation = Orientation.Horizontal };
-        est.Children.Add(punto); est.Children.Add(estado);
-        txt.Children.Add(est);
+        var txt = new StackPanel { Margin = new Thickness(9, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        txt.Children.Add(Ui.Texto("IVO", 14, FontWeights.SemiBold, null, false));
+        txt.Children.Add(estado);
         d.Children.Add(txt);
-        return d;
+        var b = new Border { Child = d, BorderThickness = new Thickness(0, 0, 0, 1) };
+        b.SetResourceReference(Border.BorderBrushProperty, "Linea");
+        return b;
     }
 
-    public void EnLinea(bool si)
+    UIElement Pie()
     {
-        estado.Text = si ? "en línea" : "reconectando…";
-        punto.Fill = si ? Ui.R("Bien") : Ui.R("Mal");
-    }
-
-    public string EstadoOrbe { set => mini.Estado = value; }
-
-    // ---------------- chat ----------------
-    UIElement PanelChat()
-    {
-        var g = new Grid();
-        g.RowDefinitions.Add(new RowDefinition());
-        g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        desliz.Content = log;
-        g.Children.Add(desliz);
-        adjuntoTxt.Margin = new Thickness(8, 0, 0, 4);
-        Grid.SetRow(adjuntoTxt, 1); g.Children.Add(adjuntoTxt);
-        // barra de escritura (cápsula)
-        var barra = new Border { CornerRadius = new CornerRadius(22), Background = Ui.R("Tarjeta"), BorderBrush = Ui.R("Linea"), BorderThickness = new Thickness(1), Padding = new Thickness(4), Margin = new Thickness(0, 4, 0, 12) };
-        var bg = new Grid();
-        bg.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        bg.ColumnDefinitions.Add(new ColumnDefinition());
-        bg.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var clip = Ui.Icono("", "Adjuntar foto, Excel, CSV, PDF o Word", ElegirArchivo);
-        bg.Children.Add(clip);
-        var capa = new Grid();
-        pista.Margin = new Thickness(6, 0, 0, 0); pista.VerticalAlignment = VerticalAlignment.Center; pista.IsHitTestVisible = false;
-        capa.Children.Add(entrada); capa.Children.Add(pista);
-        Grid.SetColumn(capa, 1); bg.Children.Add(capa);
-        var enviar = new Button { Content = "", FontFamily = Ui.Iconos, FontSize = 14, Width = 36, Height = 36, Padding = new Thickness(0), Style = (Style)Application.Current.Resources["BotonPrimario"], ToolTip = "Enviar (Enter)" };
-        enviar.Resources.Add(typeof(Border), new Style(typeof(Border)) { Setters = { new Setter(Border.CornerRadiusProperty, new CornerRadius(18)) } });
-        enviar.Click += async (_, _) => await Enviar();
-        Grid.SetColumn(enviar, 2); bg.Children.Add(enviar);
-        barra.Child = bg;
-        Grid.SetRow(barra, 2); g.Children.Add(barra);
-        entrada.TextChanged += (_, _) => { pista.Visibility = entrada.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed; Sugerir(); };
+        var sp = new StackPanel();
+        var ch = new StackPanel { Orientation = Orientation.Horizontal };
+        ch.Children.Add(Ui.Glifo("\uE723", 11, "Tenue"));
+        adjuntoTxt.Margin = new Thickness(6, 0, 4, 0); adjuntoTxt.MaxWidth = 240; adjuntoTxt.VerticalAlignment = VerticalAlignment.Center;
+        ch.Children.Add(adjuntoTxt);
+        var quitar = Ui.Icono("\uE711", "Quitar adjunto", () => { archivoId = null; Adjuntar(null); });
+        quitar.Width = 20; quitar.Height = 20; quitar.FontSize = 9;
+        ch.Children.Add(quitar);
+        chipAdjunto.Child = ch;
+        chipAdjunto.SetResourceReference(Border.BackgroundProperty, "Tarjeta");
+        sp.Children.Add(chipAdjunto);
+        // barra estilo Mensajes: [+]  ( Mensaje            (↑) )
+        var g = new Grid { Margin = new Thickness(10, 0, 10, 12) };
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        g.ColumnDefinitions.Add(new ColumnDefinition());
+        var mas = new Button { Content = "\uE710", Style = (Style)Application.Current.Resources["BotonCirculo"], ToolTip = "Adjuntar foto, Excel, CSV, PDF o Word", Margin = new Thickness(0, 0, 8, 3), VerticalAlignment = VerticalAlignment.Bottom };
+        mas.SetResourceReference(Control.BackgroundProperty, "Tarjeta");
+        mas.SetResourceReference(Control.ForegroundProperty, "Tenue");
+        mas.Click += (_, _) => ElegirArchivo();
+        g.Children.Add(mas);
+        var capsula = new Border { CornerRadius = new CornerRadius(18), BorderThickness = new Thickness(1), Padding = new Thickness(12, 1, 2, 1), MinHeight = 36 };
+        capsula.SetResourceReference(Border.BorderBrushProperty, "Linea");
+        capsula.SetResourceReference(Border.BackgroundProperty, "Campo");
+        var cg = new Grid();
+        cg.ColumnDefinitions.Add(new ColumnDefinition()); cg.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        entrada.Style = (Style)Application.Current.Resources["CampoLimpio"];
+        pista.IsHitTestVisible = false; pista.VerticalAlignment = VerticalAlignment.Center; pista.Margin = new Thickness(3, 0, 0, 0);
+        cg.Children.Add(entrada); cg.Children.Add(pista);
+        enviar.VerticalAlignment = VerticalAlignment.Bottom; enviar.Margin = new Thickness(6, 0, 1, 2);
+        Grid.SetColumn(enviar, 1); cg.Children.Add(enviar);
+        capsula.Child = cg;
+        Grid.SetColumn(capsula, 1); g.Children.Add(capsula);
+        sp.Children.Add(g);
+        entrada.TextChanged += (_, _) =>
+        {
+            pista.Visibility = entrada.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+            enviar.IsEnabled = entrada.Text.Trim().Length > 0 || adjunto != null;
+            Sugerir();
+        };
         entrada.PreviewKeyDown += async (_, e) =>
         {
             if (sugerencias.IsOpen && (e.Key is Key.Down or Key.Up))
@@ -141,9 +141,51 @@ public sealed class ChatVentana : Window
             if (e.Key == Key.Enter && Keyboard.Modifiers != ModifierKeys.Shift) { e.Handled = true; await Enviar(); }
             if (e.Key == Key.V && Keyboard.Modifiers == ModifierKeys.Control && Clipboard.ContainsImage()) { e.Handled = true; PegarImagen(); }
         };
-        sugerencias.PlacementTarget = barra; sugerencias.Child = new Border { CornerRadius = new CornerRadius(10), Background = Ui.R("Tarjeta"), BorderBrush = Ui.R("Linea"), BorderThickness = new Thickness(1), Padding = new Thickness(4), Child = listaSug };
+        var caja = new Border { CornerRadius = new CornerRadius(12), Padding = new Thickness(4), BorderThickness = new Thickness(.5), Effect = Ui.Sombra(18, .25), Child = listaSug, Margin = new Thickness(8) };
+        caja.SetResourceReference(Border.BackgroundProperty, "Tarjeta");
+        caja.SetResourceReference(Border.BorderBrushProperty, "Linea");
+        sugerencias.PlacementTarget = capsula; sugerencias.Child = caja;
         listaSug.MouseUp += (_, _) => { if (listaSug.SelectedItem is ListBoxItem li) ElegirComando((string)li.Tag); };
-        return g;
+        return sp;
+    }
+
+    /// <summary>Pantalla vacía: el orbe, un saludo y tres atajos (como las sugerencias de Siri).</summary>
+    void Bienvenida()
+    {
+        bienvenida = new StackPanel { Margin = new Thickness(0, 60, 0, 0), HorizontalAlignment = HorizontalAlignment.Center };
+        bienvenida.Children.Add(new Orbe { Width = 72, Height = 72, HorizontalAlignment = HorizontalAlignment.Center });
+        var t = Ui.Texto("¿En qué te ayudo?", 19, FontWeights.SemiBold); t.TextAlignment = TextAlignment.Center; t.Margin = new Thickness(0, 14, 0, 4);
+        bienvenida.Children.Add(t);
+        var n = Ui.Nota("Escribe, arrastra un archivo o usa / para comandos."); n.TextAlignment = TextAlignment.Center;
+        bienvenida.Children.Add(n);
+        var ops = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 18, 0, 0), MaxWidth = 320 };
+        foreach (var (txt, msg) in new[] { ("¿Qué tengo pendiente hoy?", "¿Qué tengo pendiente hoy?"), ("Buscar un equipo", "/buscar "), ("Recordarme algo", "/recordar ") })
+        {
+            var b = Ui.Pildora(txt, () =>
+            {
+                if (msg.StartsWith('/')) { entrada.Text = msg; entrada.CaretIndex = msg.Length; entrada.Focus(); }
+                else _ = Enviar(msg);
+            });
+            b.Margin = new Thickness(3);
+            ops.Children.Add(b);
+        }
+        bienvenida.Children.Add(ops);
+        log.Children.Add(bienvenida);
+    }
+
+    public void EnLinea(bool si)
+    {
+        estado.Text = si ? "En línea" : "Reconectando…";
+        estado.SetResourceReference(TextBlock.ForegroundProperty, si ? "Tenue" : "Mal");
+    }
+
+    public string EstadoOrbe { set => mini.Estado = value; }
+
+    /// <summary>Insignia roja en el botón del Panel (pendientes + por aprobar), como en iOS.</summary>
+    public void Insignia(int n)
+    {
+        marcaInsignia.Visibility = n > 0 ? Visibility.Visible : Visibility.Collapsed;
+        insignia.Text = n > 99 ? "99+" : n.ToString();
     }
 
     void Tocar() => ultimoUso = DateTime.Now;
@@ -165,8 +207,9 @@ public sealed class ChatVentana : Window
     void Adjuntar(string? ruta)
     {
         adjunto = ruta;
-        adjuntoTxt.Text = ruta != null ? "  " + System.IO.Path.GetFileName(ruta) : archivoId != null ? "Archivo activo para analizar" : "";
-        adjuntoTxt.FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI, " + Ui.Iconos.Source);
+        adjuntoTxt.Text = ruta != null ? System.IO.Path.GetFileName(ruta) : archivoId != null ? "Archivo activo para analizar" : "";
+        chipAdjunto.Visibility = adjuntoTxt.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        enviar.IsEnabled = entrada.Text.Trim().Length > 0 || adjunto != null;
         entrada.Focus();
     }
 
@@ -181,30 +224,35 @@ public sealed class ChatVentana : Window
 
     Border Burbuja(string texto, bool usuario)
     {
-        var tb = new TextBlock { Text = texto, TextWrapping = TextWrapping.Wrap, FontSize = 14.5, LineHeight = 20, Foreground = usuario ? Ui.R("SobreTinta") : null };
+        var tb = new TextBlock { Text = texto, TextWrapping = TextWrapping.Wrap, FontSize = 14, LineHeight = 19.5 };
+        if (usuario) tb.Foreground = Brushes.White; else tb.SetResourceReference(TextBlock.ForegroundProperty, "Tinta");
         var menu = new ContextMenu();
-        var copiar = new MenuItem { Header = "Copiar", Icon = Ui.Glifo("", 13) };
+        var copiar = new MenuItem { Header = "Copiar", Icon = Ui.Glifo("\uE8C8", 13) };
         copiar.Click += (_, _) => Clipboard.SetText(texto);
         menu.Items.Add(copiar);
         var b = new Border
         {
-            Child = tb, Padding = new Thickness(13, 8, 13, 9), MaxWidth = 300, Margin = new Thickness(0, 3, 0, 3), ContextMenu = menu,
-            CornerRadius = usuario ? new CornerRadius(18, 18, 6, 18) : new CornerRadius(18, 18, 18, 6),
-            Background = usuario ? Ui.R("Tinta") : Ui.R("BurbujaIvo"),
+            Child = tb, Padding = new Thickness(12, 7, 12, 8), MaxWidth = 280, Margin = new Thickness(usuario ? 40 : 0, 2, usuario ? 0 : 40, 2), ContextMenu = menu,
+            CornerRadius = usuario ? new CornerRadius(18, 18, 5, 18) : new CornerRadius(18, 18, 18, 5),
             HorizontalAlignment = usuario ? HorizontalAlignment.Right : HorizontalAlignment.Left,
         };
+        b.SetResourceReference(Border.BackgroundProperty, usuario ? "Acento" : "BurbujaIvo");
         return b;
     }
 
-    void Agregar(FrameworkElement e) { log.Children.Add(e); Ui.Entrar(e); desliz.ScrollToEnd(); }
+    void Agregar(FrameworkElement e)
+    {
+        if (bienvenida != null) { log.Children.Remove(bienvenida); bienvenida = null; }
+        log.Children.Add(e); Ui.Entrar(e, 8); desliz.ScrollToEnd();
+    }
+
     public void Mensaje(string texto, bool usuario) => Agregar(Burbuja(texto, usuario));
 
     void LineaAccion(string texto)
     {
-        var sp = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(6, 2, 0, 2) };
-        sp.Children.Add(Ui.Glifo("", 12, "Tenue"));
-        sp.Children.Add(new TextBlock { Text = texto, FontSize = 12, Foreground = Ui.R("Tenue"), Margin = new Thickness(6, 0, 0, 0), TextWrapping = TextWrapping.Wrap, MaxWidth = 320 });
-        Agregar(sp);
+        var t = Ui.Texto(texto, 11.5, null, "Tenue");
+        t.TextAlignment = TextAlignment.Center; t.Margin = new Thickness(20, 6, 20, 2);
+        Agregar(t);
     }
 
     Border Escribiendo()
@@ -212,15 +260,18 @@ public sealed class ChatVentana : Window
         var sp = new StackPanel { Orientation = Orientation.Horizontal };
         for (int i = 0; i < 3; i++)
         {
-            var p = new Ellipse { Width = 7, Height = 7, Fill = Ui.R("Tenue"), Margin = new Thickness(2, 0, 2, 0), RenderTransform = new TranslateTransform() };
-            var a = new DoubleAnimationUsingKeyFrames { RepeatBehavior = RepeatBehavior.Forever, BeginTime = TimeSpan.FromMilliseconds(150 * i), Duration = TimeSpan.FromSeconds(1.2) };
-            a.KeyFrames.Add(new EasingDoubleKeyFrame(0, KeyTime.FromPercent(0)));
-            a.KeyFrames.Add(new EasingDoubleKeyFrame(-4, KeyTime.FromPercent(.35), new SineEase()));
-            a.KeyFrames.Add(new EasingDoubleKeyFrame(0, KeyTime.FromPercent(.7), new SineEase()));
-            p.RenderTransform.BeginAnimation(TranslateTransform.YProperty, a);
+            var p = new Ellipse { Width = 7, Height = 7, Margin = new Thickness(2, 0, 2, 0), Opacity = .4 };
+            p.SetResourceReference(Shape.FillProperty, "Tenue");
+            var a = new DoubleAnimationUsingKeyFrames { RepeatBehavior = RepeatBehavior.Forever, BeginTime = TimeSpan.FromMilliseconds(180 * i), Duration = TimeSpan.FromSeconds(1.2) };
+            a.KeyFrames.Add(new EasingDoubleKeyFrame(.35, KeyTime.FromPercent(0)));
+            a.KeyFrames.Add(new EasingDoubleKeyFrame(1, KeyTime.FromPercent(.3), new SineEase()));
+            a.KeyFrames.Add(new EasingDoubleKeyFrame(.35, KeyTime.FromPercent(.6), new SineEase()));
+            p.BeginAnimation(OpacityProperty, a);
             sp.Children.Add(p);
         }
-        return new Border { Child = sp, Padding = new Thickness(14, 12, 14, 12), CornerRadius = new CornerRadius(18, 18, 18, 6), Background = Ui.R("BurbujaIvo"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 3, 0, 3), ToolTip = "IVO está escribiendo" };
+        var b = new Border { Child = sp, Padding = new Thickness(13, 11, 13, 11), CornerRadius = new CornerRadius(18, 18, 18, 5), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 2, 0, 2), ToolTip = "IVO está escribiendo" };
+        b.SetResourceReference(Border.BackgroundProperty, "BurbujaIvo");
+        return b;
     }
 
     static string Resumen(JsonNode? a)
@@ -229,15 +280,15 @@ public sealed class ChatVentana : Window
         if (r?["error"] != null) return $"{h} falló: {r.S("error")}";
         return h switch
         {
-            "crear_solicitud" or "ticket_respaldo" => $"Solicitud {r.S("id")}, {r.S("estado")}, hash {r.S("hash8")}",
-            "generar_borrador" => $"Borrador: {r.S("asunto")}",
-            "buscar_equipo" => $"Inventario: {r.S("total")} resultado(s)",
-            "listar_casos" => $"Casos: {r.S("total")}",
+            "crear_solicitud" or "ticket_respaldo" => $"Solicitud {r.S("id")} creada, espera aprobación",
+            "generar_borrador" => $"Borrador en Outlook: {r.S("asunto")}",
+            "buscar_equipo" => $"Busqué en el inventario: {r.S("total")} resultado(s)",
+            "listar_casos" => $"Revisé {r.S("total")} caso(s)",
             "gestionar_caso" => $"Caso {r.S("id")}: {r.S("estado")}",
             "recordar" => $"Recordatorio: {r.S("legible")}",
             "agendar" => $"Agendado {r.S("fecha")} {r.S("hora")}",
-            "importar_inventario" => $"Importación {r.S("id")}: {r.S("nuevos")} nuevos, {r.S("cambios")} cambios",
-            _ => $"{h}: hecho",
+            "importar_inventario" => $"Importación lista para revisar",
+            _ => "",
         };
     }
 
@@ -248,7 +299,7 @@ public sealed class ChatVentana : Window
         if (t.Length == 0) t = "¿Qué ves en el adjunto?";
         sugerencias.IsOpen = false;
         var adj = adjunto;
-        Mensaje(t + (adj != null ? "\nAdjunto: " + System.IO.Path.GetFileName(adj) : ""), true);
+        Mensaje(t + (adj != null ? "\n" + System.IO.Path.GetFileName(adj) : ""), true);
         Sonidos.Tocar("envio");
         entrada.Clear(); Adjuntar(null);
         app.EstadoOrbe("thinking");
@@ -257,7 +308,7 @@ public sealed class ChatVentana : Window
         {
             var j = await api.Chat(t, new JsonArray(historial.Select(x => (JsonNode)x.DeepClone()).ToArray()).ToJsonString(), archivoId, adj);
             log.Children.Remove(esc);
-            if (!j.B("comando")) foreach (var a in j.A("acciones")) LineaAccion(Resumen(a));
+            if (!j.B("comando")) foreach (var a in j.A("acciones")) { var r = Resumen(a); if (r.Length > 0) LineaAccion(r); }
             Mensaje(j.S("respuesta", "(sin respuesta)"), false);
             Sonidos.Tocar("recibe");
             foreach (var a in j.A("acciones"))
@@ -268,7 +319,7 @@ public sealed class ChatVentana : Window
             if (!string.IsNullOrEmpty(j.S("archivo_id"))) { archivoId = j.S("archivo_id"); Adjuntar(null); }
             app.EstadoOrbe("ok");
             _ = Task.Delay(2500).ContinueWith(_ => Dispatcher.Invoke(() => app.EstadoOrbe("idle")));
-            _ = ActualizarContadores();
+            _ = app.RefrescarContadores();
         }
         catch (Exception ex)
         {
@@ -282,8 +333,12 @@ public sealed class ChatVentana : Window
     void TarjetaImportacion(JsonNode r)
     {
         var sp = new StackPanel();
-        sp.Children.Add(Ui.Texto("Actualizar base de equipos", 14, FontWeights.SemiBold));
-        sp.Children.Add(Ui.Nota($"{r.S("nuevos")} nuevos, {r.S("cambios")} cambios, {r.S("sin_cambios")} iguales. Hoja «{r.S("hoja")}»."));
+        var cab = new StackPanel { Orientation = Orientation.Horizontal };
+        cab.Children.Add(Ui.Cuadro("\uE8F1", "Bien", 22));
+        cab.Children.Add(new TextBlock { Text = "  Actualizar base de equipos", FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+        sp.Children.Add(cab);
+        var n = Ui.Nota($"{r.S("nuevos")} nuevos, {r.S("cambios")} cambios y {r.S("sin_cambios")} iguales, hoja «{r.S("hoja")}». No se escribe nada hasta que apruebes."); n.Margin = new Thickness(0, 6, 0, 0);
+        sp.Children.Add(n);
         var fila = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
         async Task Decidir(string dec)
         {
@@ -297,11 +352,11 @@ public sealed class ChatVentana : Window
             }
             catch (Exception ex) { foreach (Button b in fila.Children) b.IsEnabled = true; Mensaje("No se aplicó: " + ex.Message, false); }
         }
-        fila.Children.Add(Ui.Boton("Aplicar", () => _ = Decidir("aplicar"), true, ""));
+        fila.Children.Add(Ui.Boton("Aplicar", () => _ = Decidir("aplicar"), true));
         fila.Children.Add(Ui.Boton("Descartar", () => _ = Decidir("rechazar")));
         sp.Children.Add(fila);
-        var b = Ui.Tarjeta(sp, 14); b.MaxWidth = 330; b.HorizontalAlignment = HorizontalAlignment.Left; b.CornerRadius = new CornerRadius(14);
-        Agregar(b);
+        var c = Ui.Tarjeta(sp, 12); c.MaxWidth = 300; c.HorizontalAlignment = HorizontalAlignment.Left; c.CornerRadius = new CornerRadius(16); c.Margin = new Thickness(0, 4, 0, 4);
+        Agregar(c);
     }
 
     // comandos «/»
@@ -321,228 +376,18 @@ public sealed class ChatVentana : Window
         if (!v.StartsWith('/') || v.Contains(' ') || comandos.Count == 0) { sugerencias.IsOpen = false; return; }
         var q = v[1..].ToLowerInvariant();
         listaSug.Items.Clear();
+        var estilo = (Style)Application.Current.Resources["ItemSugerencia"];
         foreach (var c in comandos.Where(c => c.cmd.StartsWith(q)))
         {
             var sp = new StackPanel();
-            sp.Children.Add(new TextBlock { Text = c.uso, FontFamily = new FontFamily("Cascadia Mono, Consolas"), FontSize = 13 });
-            sp.Children.Add(Ui.Nota(c.desc));
-            listaSug.Items.Add(new ListBoxItem { Content = sp, Tag = c.cmd, Padding = new Thickness(8, 5, 8, 5) });
+            sp.Children.Add(new TextBlock { Text = "/" + c.cmd, FontWeight = FontWeights.SemiBold, FontSize = 13 });
+            sp.Children.Add(new TextBlock { Text = c.desc, FontSize = 12, Opacity = .7, TextTrimming = TextTrimming.CharacterEllipsis });
+            listaSug.Items.Add(new ListBoxItem { Content = sp, Tag = c.cmd, Style = estilo });
         }
         listaSug.SelectedIndex = 0;
         sugerencias.IsOpen = listaSug.Items.Count > 0;
-        sugerencias.Width = Math.Max(340, ((FrameworkElement)sugerencias.PlacementTarget).ActualWidth);
+        sugerencias.Width = Math.Max(300, ((FrameworkElement)sugerencias.PlacementTarget).ActualWidth + 16);
     }
 
     void ElegirComando(string cmd) { entrada.Text = "/" + cmd + " "; entrada.CaretIndex = entrada.Text.Length; sugerencias.IsOpen = false; entrada.Focus(); }
-
-    // ---------------- por hacer ----------------
-    static readonly (string v, string t)[] Filtros = [("abiertos", "Abiertos"), ("hoy", "Hechos hoy"), ("esperando", "Esperando"), ("hecho", "Hechos"), ("descartado", "Descartados")];
-    static readonly Dictionary<string, string> Etiquetas = new()
-    {
-        ["ticket"] = "Ticket", ["cuenta"] = "Cuenta", ["cambio"] = "Cambio", ["asignacion"] = "Asignación", ["devolucion"] = "Devolución",
-        ["prestamo"] = "Préstamo", ["baja"] = "Baja", ["respuesta"] = "Respuesta", ["otro"] = "Otro",
-    };
-
-    UIElement PanelCasos()
-    {
-        var sp = new StackPanel { Margin = new Thickness(2, 10, 8, 10) };
-        sp.Children.Add(chips);
-        // recordatorios
-        var rec = new Expander { Header = "Próximos recordatorios", IsExpanded = true, Margin = new Thickness(0, 10, 0, 8) };
-        var rsp = new StackPanel();
-        rsp.Children.Add(listaRec);
-        var nuevo = new Grid { Margin = new Thickness(0, 6, 0, 0) };
-        nuevo.ColumnDefinitions.Add(new ColumnDefinition()); nuevo.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var txt = new TextBox { ToolTip = "Ej.: mañana 9:00 llamar a Jean, o 15/12 cambio sala 204" };
-        var nota = Ui.Nota("Ej.: «mañana 9:00 llamar a Jean» o «15/12 cambio sala 204».");
-        async Task AgregarRec()
-        {
-            if (txt.Text.Trim().Length == 0) return;
-            try { var r = await api.Post("/v1/recordatorios", new { cuando = txt.Text.Trim() }); txt.Clear(); nota.Text = "Te aviso " + r.S("legible") + "."; await CargarRecordatorios(); }
-            catch (Exception ex) { nota.Text = ex.Message; }
-        }
-        txt.KeyDown += async (_, e) => { if (e.Key == Key.Enter) await AgregarRec(); };
-        nuevo.Children.Add(txt);
-        var bAg = Ui.Boton("Agregar", () => _ = AgregarRec()); bAg.Margin = new Thickness(8, 0, 0, 0);
-        Grid.SetColumn(bAg, 1); nuevo.Children.Add(bAg);
-        rsp.Children.Add(nuevo); rsp.Children.Add(nota);
-        rec.Content = rsp; sp.Children.Add(rec);
-        foreach (var (v, t) in Filtros) filtro.Items.Add(new ComboBoxItem { Content = t, Tag = v });
-        filtro.SelectedIndex = 0;
-        filtro.SelectionChanged += async (_, _) => await CargarCasos();
-        sp.Children.Add(filtro);
-        sp.Children.Add(listaCasos);
-        return new ScrollViewer { Content = sp, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-    }
-
-    Border Chip(string n, string t)
-    {
-        var sp = new StackPanel { Orientation = Orientation.Horizontal };
-        sp.Children.Add(Ui.Texto(n, 14, FontWeights.SemiBold)); sp.Children.Add(Ui.Texto(" " + t, 13, null, "Tenue"));
-        return new Border { Child = sp, CornerRadius = new CornerRadius(14), Background = Ui.R("Tarjeta"), BorderBrush = Ui.R("Linea"), BorderThickness = new Thickness(1), Padding = new Thickness(11, 4, 11, 4), Margin = new Thickness(0, 0, 6, 0) };
-    }
-
-    public async Task ActualizarContadores()
-    {
-        try
-        {
-            var res = await api.Get("/v1/casos/resumen");
-            int ab = new[] { "nuevo", "en_curso", "esperando" }.Sum(k => res?["por_estado"].I(k) ?? 0);
-            tCasos.Header = ab > 0 ? $"Por hacer ({ab})" : "Por hacer";
-            chips.Children.Clear();
-            chips.Children.Add(Chip(ab.ToString(), "abiertos")); chips.Children.Add(Chip(res.I("urgentes_abiertos").ToString(), "urgentes")); chips.Children.Add(Chip(res.I("hechos_hoy").ToString(), "hechos hoy"));
-            var p = await api.Get("/v1/solicitudes") as JsonArray;
-            tAprobar.Header = p is { Count: > 0 } ? $"Aprobar ({p.Count})" : "Aprobar";
-        }
-        catch { }
-    }
-
-    async Task CargarRecordatorios()
-    {
-        try
-        {
-            var l = await api.Get("/v1/recordatorios") as JsonArray ?? new JsonArray();
-            listaRec.Children.Clear();
-            if (l.Count == 0) listaRec.Children.Add(Ui.Nota("Nada agendado."));
-            foreach (var r in l)
-            {
-                var g = new DockPanel { Margin = new Thickness(0, 2, 0, 2) };
-                var x = Ui.Icono("", "Cancelar recordatorio", async () => { try { await api.Delete("/v1/recordatorios/" + r.S("id")); await CargarRecordatorios(); } catch { } });
-                x.Padding = new Thickness(6); x.FontSize = 10;
-                DockPanel.SetDock(x, Dock.Right); g.Children.Add(x);
-                var t = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
-                t.Inlines.Add(new System.Windows.Documents.Run(r.S("legible") + "  ") { FontWeight = FontWeights.SemiBold });
-                t.Inlines.Add(new System.Windows.Documents.Run(r.S("texto")));
-                g.Children.Add(t);
-                listaRec.Children.Add(g);
-            }
-        }
-        catch { }
-    }
-
-    public async Task CargarCasos(string? abrir = null)
-    {
-        _ = CargarRecordatorios(); _ = ActualizarContadores();
-        try
-        {
-            var est = (string)((ComboBoxItem)filtro.SelectedItem).Tag;
-            var l = await api.Get("/v1/casos?estado=" + est) as JsonArray ?? new JsonArray();
-            listaCasos.Children.Clear();
-            if (l.Count == 0) listaCasos.Children.Add(Ui.Tarjeta(Ui.Nota("Nada por aquí.")));
-            foreach (var c in l) listaCasos.Children.Add(TarjetaCaso(c!, c.S("id") == abrir));
-        }
-        catch (Exception ex) { listaCasos.Children.Clear(); listaCasos.Children.Add(Ui.Nota(ex.Message)); }
-    }
-
-    UIElement TarjetaCaso(JsonNode c, bool abierto)
-    {
-        var cab = new StackPanel();
-        var l1 = new StackPanel { Orientation = Orientation.Horizontal };
-        l1.Children.Add(Pildora(Etiquetas.GetValueOrDefault(c.S("tipo"), c.S("tipo"))));
-        var pr = c.S("prioridad");
-        l1.Children.Add(Pildora(pr, pr is "urgente" or "alta" ? "Mal" : null));
-        l1.Children.Add(Ui.Texto($"  {c.S("estado").Replace('_', ' ')}, {Corto(c.S("creado_en"))}{(c.S("asignado_a") != "" ? ", " + c.S("asignado_a").Split('@')[0] : "")}", 12, null, "Tenue", false));
-        cab.Children.Add(l1);
-        cab.Children.Add(new TextBlock { Text = c.S("titulo"), FontSize = 14, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) });
-        if (c.S("solicitante") != "") cab.Children.Add(Ui.Nota(c.S("solicitante")));
-        var cuerpo = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
-        var res = Ui.Nota("");
-        var ex = new Expander { Header = cab, IsExpanded = abierto, Content = cuerpo };
-        string id = c.S("id");
-        async Task Accion(Func<Task> f) { try { await f(); await CargarCasos(); } catch (Exception e) { res.Text = e.Message; } }
-        Task Patch(object b) => api.Patch("/v1/casos/" + id, b);
-        cuerpo.Children.Add(Ui.Fila(
-            Ui.Boton("Lo tomo", () => _ = Accion(() => Patch(new { estado = "en_curso", asignado_a = app.Usuario })), false, ""),
-            Ui.Boton("Esperando", () => _ = Accion(() => Patch(new { estado = "esperando" })), false, ""),
-            Ui.Boton("Hecho", () => _ = Accion(() => Patch(new { estado = "hecho" })), true, ""),
-            Ui.Boton("Ticket de respaldo", () => _ = Accion(async () =>
-            {
-                var r = await api.Post($"/v1/casos/{id}/ticket-respaldo");
-                Dialogo.Mostrar(this, "Ticket de respaldo", $"Solicitud {r.S("id")}  ·  hash {r.S("payload_hash")[..Math.Min(8, r.S("payload_hash").Length)]}", "Queda pendiente de aprobación en la pestaña Aprobar.");
-            }), false, ""),
-            Ui.Boton("Nota", () => { var n = Dialogo.Pedir(this, "Nota", "Nota para el registro del caso"); if (!string.IsNullOrWhiteSpace(n)) _ = Accion(() => Patch(new { nota = n })); }, false, "")));
-        cuerpo.Children.Add(res);
-        var eventos = new StackPanel();
-        cuerpo.Children.Add(eventos);
-        ex.Expanded += async (_, _) =>
-        {
-            try
-            {
-                var d = await api.Get("/v1/casos/" + id);
-                eventos.Children.Clear();
-                foreach (var e in d.A("eventos").TakeLast(6))
-                    eventos.Children.Add(Ui.Nota($"{Corto(e.S("ts"))}  {e.S("usuario").Split('@')[0]}: {e.S("tipo")} {e.S("detalle")}".Trim()));
-            }
-            catch { }
-        };
-        return Ui.Tarjeta(ex, 10);
-    }
-
-    static string Corto(string ts) => ts.Length >= 16 ? ts.Substring(5, 11).Replace('T', ' ') : ts;
-
-    static Border Pildora(string t, string? color = null) => new()
-    {
-        Child = new TextBlock { Text = t, FontSize = 11.5, Foreground = color == null ? null : Ui.R(color) },
-        CornerRadius = new CornerRadius(9), BorderBrush = color == null ? Ui.R("Linea") : Ui.R(color), BorderThickness = new Thickness(1), Padding = new Thickness(7, 1, 7, 1), Margin = new Thickness(0, 0, 5, 0),
-    };
-
-    // ---------------- aprobar ----------------
-    UIElement PanelAprobar()
-    {
-        var sp = new StackPanel { Margin = new Thickness(2, 10, 8, 10) };
-        sp.Children.Add(Ui.Nota("Nada se ejecuta sin tu aprobación. Para aprobar escribe los 8 primeros caracteres del hash: así confirmas que es la solicitud correcta."));
-        listaPend.Margin = new Thickness(0, 10, 0, 0);
-        sp.Children.Add(listaPend);
-        return new ScrollViewer { Content = sp, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-    }
-
-    public async Task CargarPendientes()
-    {
-        try
-        {
-            var l = await api.Get("/v1/solicitudes") as JsonArray ?? new JsonArray();
-            listaPend.Children.Clear();
-            tAprobar.Header = l.Count > 0 ? $"Aprobar ({l.Count})" : "Aprobar";
-            if (l.Count == 0) listaPend.Children.Add(Ui.Tarjeta(Ui.Nota("No hay solicitudes pendientes.")));
-            foreach (var s in l)
-            {
-                var sp = new StackPanel();
-                var hash = s.S("payload_hash");
-                sp.Children.Add(Ui.Texto($"{Etiquetas.GetValueOrDefault(s.S("accion"), s.S("accion"))} · {s.S("solicitante")}", 14, FontWeights.SemiBold));
-                sp.Children.Add(Ui.Nota($"{s.S("id")}  ·  {Corto(s.S("creado_en"))}  ·  hash {hash[..Math.Min(8, hash.Length)]}"));
-                var res = Ui.Nota("");
-                var id = s.S("id");
-                sp.Children.Add(new WrapPanel
-                {
-                    Margin = new Thickness(0, 8, 0, 0),
-                    Children =
-                    {
-                        Ui.Boton("Aprobar", async () =>
-                        {
-                            var h = Dialogo.Pedir(this, "Aprobar solicitud", "Escribe los 8 primeros caracteres del hash para confirmar");
-                            if (string.IsNullOrWhiteSpace(h)) return;
-                            try { var y = await api.Post($"/v1/solicitudes/{id}/decision", new { aprobar = true, hash_prefix = h.Trim() }); res.Text = "Aprobada."; Sonidos.Tocar("ok"); await CargarPendientes(); }
-                            catch (Exception ex) { res.Text = ex.Message; Sonidos.Tocar("error"); }
-                        }, true, ""),
-                        Ui.Boton("Rechazar", async () =>
-                        {
-                            var m = Dialogo.Pedir(this, "Rechazar solicitud", "Motivo del rechazo");
-                            if (m == null) return;
-                            try { await api.Post($"/v1/solicitudes/{id}/decision", new { aprobar = false, hash_prefix = hash[..8], motivo = m }); await CargarPendientes(); }
-                            catch (Exception ex) { res.Text = ex.Message; }
-                        }, false, ""),
-                    },
-                });
-                sp.Children.Add(res);
-                listaPend.Children.Add(Ui.Tarjeta(sp, 14));
-            }
-        }
-        catch (Exception ex) { listaPend.Children.Clear(); listaPend.Children.Add(Ui.Nota(ex.Message)); }
-    }
-
-    public void IrA(string pestana, string? caso = null)
-    {
-        pestanas.SelectedItem = pestana == "aprobar" ? tAprobar : pestana == "casos" ? tCasos : tChat;
-        if (pestana == "casos") _ = CargarCasos(caso);
-    }
 }
