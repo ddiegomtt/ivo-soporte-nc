@@ -22,7 +22,7 @@ from app.schemas import Extraccion, IdLeido
 log = logging.getLogger("jarvis.chat")
 NAME = os.getenv("ASSISTANT_NAME", "IVO")
 MAX_ITER = 5
-MAX_TOOL_CHARS = 6000
+MAX_TOOL_CHARS = 3500   # el modelo corre en CPU con contexto 4096: resultados largos lo dejan sin responder
 _CHARLA = __import__("re").compile(
     r"(?i)^\W*(hola|wena|buen[oa]s|hey|oe|oye|qu[eé] tal|c[oó]mo (est[aá]s|andas|va|te va)|gracias|vale|ok|dale|"
     r"jaja\w*|xd|chao|ad[ií]os|nos vemos|qui[eé]n eres|qu[eé] eres|qu[eé] (sabes|puedes) hacer|cu[eé]ntame un chiste|"
@@ -360,6 +360,30 @@ def _charla(ctx: Ctx, messages: list[dict], client: httpx.Client | None) -> dict
             client.close()
 
 
+def para_modelo(nombre: str, res: dict) -> str:
+    """Lo que ve el modelo de un resultado: correos en una línea cada uno (fecha, remitente, asunto, inicio del
+    texto); el resto en JSON recortado."""
+    if nombre == "buscar_correos" and "correos" in res:
+        lineas = [f"Periodo: {res.get('periodo')} · búsqueda: {res.get('busqueda')} · {res.get('total')} correo(s)"]
+        for c in res["correos"][:12]:
+            de = (c.get("de") or "").split("<")[0].strip() or c.get("de", "")
+            lineas.append(f"- {c.get('fecha', '')[5:16]} | {de[:40]} | {c.get('asunto', '')[:90]} | {c.get('extracto', '')[:150]}")
+        return "\n".join(lineas)[:MAX_TOOL_CHARS]
+    return json.dumps(res, ensure_ascii=False, default=str)[:MAX_TOOL_CHARS]
+
+
+def lista_correos(res: dict, n: int = 10) -> str:
+    """Respuesta sin modelo (si Ollama no alcanza a responder): los correos encontrados, uno por línea."""
+    cs = res.get("correos") or []
+    if not cs:
+        return f"No encontré correos ({res.get('periodo', '')})."
+    out = [f"Encontré {res.get('total')} correo(s) ({res.get('periodo')}):"]
+    for c in cs[:n]:
+        de = (c.get("de") or "").split("<")[0].strip()
+        out.append(f"• {c.get('fecha', '')[5:16]} · {de} · {c.get('asunto', '')}")
+    return "\n".join(out)
+
+
 def _consulta_directa(ctx: Ctx, mensaje: str, acciones: list) -> str:
     """El modelo local (4B) a veces no llama la herramienta y dice que no tiene acceso: si el mensaje pide revisar
     correos o las apps del PC, se consulta antes y el resultado va con la pregunta."""
@@ -369,12 +393,45 @@ def _consulta_directa(ctx: Ctx, mensaje: str, acciones: list) -> str:
         carpeta = "enviados" if __import__("re").search(r"(?i)\b(envi[eé]|mand[eé]|enviados)\b", m) else "todos"
         res = _correos(ctx, buzon.terminos(m), cuando, carpeta)
         acciones.append({"herramienta": "buscar_correos", "resultado": res})
-        return "[Resultado de buscar_correos en su Outlook: " + json.dumps(res, ensure_ascii=False, default=str)[:MAX_TOOL_CHARS] + "]\n"
+        return "[Resultado de buscar_correos en su Outlook]\n" + para_modelo("buscar_correos", res) + "\n"
     if _PIDE_APPS.search(m):
         res = _apps(ctx)
         acciones.append({"herramienta": "apps_m365", "resultado": res})
         return "[Resultado de apps_m365: " + json.dumps(res, ensure_ascii=False, default=str)[:MAX_TOOL_CHARS] + "]\n"
     return ""
+
+
+def _resumir_correos(ctx: Ctx, sistema: str, hist: list, mensaje: str, previo: str, acciones: list,
+                     client: httpx.Client, own: bool) -> dict:
+    """Pedido de correos: ya se buscó; el modelo solo resume (sin herramientas, una llamada corta). Si no hay
+    correos, si falló la búsqueda o si el modelo no alcanza, se responde igual sin él."""
+    res = acciones[0]["resultado"]
+    try:
+        if res.get("error"):
+            return {"respuesta": res["error"], "acciones": acciones}
+        if not res.get("correos"):
+            return {"respuesta": f"No encontré correos para eso ({res.get('periodo', '')}). "
+                                 "Si quieres, dime otro periodo o una palabra clave (COM, nombre, asignación…).",
+                    "acciones": acciones}
+        t0 = time.monotonic()
+        r = client.post(f"{settings.ollama_url}/api/chat", json={
+            "model": settings.llm_model, "stream": False, "think": False,
+            "options": {"temperature": 0.2, "num_predict": 350},
+            "messages": [{"role": "system", "content": sistema}, *hist[-4:],
+                         {"role": "user", "content": previo + "\nPedido: " + mensaje +
+                          "\nResponde breve: agrupa por tipo de solicitud (asignación, devolución, cambio, préstamo, "
+                          "cuenta, ticket u otro) con fecha, remitente y asunto. No inventes nada que no esté arriba."}]})
+        r.raise_for_status()
+        maquina.registrar_latencia(time.monotonic() - t0)
+        texto = r.json()["message"].get("content", "").strip()
+        return {"respuesta": texto or lista_correos(res), "acciones": acciones}
+    except httpx.HTTPError as e:
+        log.warning("ollama error al resumir correos: %s", e)
+        return {"respuesta": lista_correos(res) + "\n\n(El modelo local tardó demasiado en resumir; te dejo la lista.)",
+                "acciones": acciones}
+    finally:
+        if own:
+            client.close()
 
 
 def chat(ctx: Ctx, mensaje: str, historial: list[dict] | None = None, client: httpx.Client | None = None) -> dict:
@@ -402,10 +459,12 @@ def chat(ctx: Ctx, mensaje: str, historial: list[dict] | None = None, client: ht
     sistema = SYSTEM + "\n" + trato
     acciones = []
     previo = _consulta_directa(ctx, mensaje, acciones)
+    own = client is None
+    client = client or httpx.Client(timeout=300)
+    if acciones and acciones[0]["herramienta"] == "buscar_correos":
+        return _resumir_correos(ctx, sistema, hist, mensaje, previo, acciones, client, own)
     messages = [{"role": "system", "content": sistema}, *hist,
                 {"role": "user", "content": previo + _preambulo(ctx, mensaje)}]
-    own = client is None
-    client = client or httpx.Client(timeout=180)
     try:
         for _ in range(MAX_ITER):
             t0 = time.monotonic()
@@ -423,8 +482,7 @@ def chat(ctx: Ctx, mensaje: str, historial: list[dict] | None = None, client: ht
                 name, args = c["function"]["name"], c["function"].get("arguments", {})
                 res = run_tool(ctx, name, args)
                 acciones.append({"herramienta": name, "resultado": res})
-                messages.append({"role": "tool", "tool_name": name,
-                                 "content": json.dumps(res, ensure_ascii=False, default=str)[:MAX_TOOL_CHARS]})
+                messages.append({"role": "tool", "tool_name": name, "content": para_modelo(name, res)})
         return {"respuesta": "No pude cerrar la respuesta en pocos pasos. Revisa las acciones realizadas.",
                 "acciones": acciones}
     except httpx.HTTPError as e:

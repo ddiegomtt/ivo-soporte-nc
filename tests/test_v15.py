@@ -58,7 +58,10 @@ def test_otro_usuario_no_responde_mi_busqueda(con):  # noqa: F811
 def test_chat_revisa_correos_aunque_el_modelo_no_llame(con, monkeypatch):  # noqa: F811
     visto = {}
     monkeypatch.setattr(assistant, "_correos", lambda ctx, texto="", cuando="", carpeta="todos":
-                        visto.update(texto=texto, cuando=cuando, carpeta=carpeta) or {"total": 2, "correos": []})
+                        visto.update(texto=texto, cuando=cuando, carpeta=carpeta) or {
+                            "total": 2, "periodo": "11/12", "busqueda": "(todo)", "correos": [
+                                {"fecha": "2026-12-11 09:10", "de": "Ana <ana@aiep.cl>", "asunto": "Devolución COM 1", "extracto": "x" * 900},
+                                {"fecha": "2026-12-11 10:00", "de": "Luis <l@aiep.cl>", "asunto": "Préstamo", "extracto": "y"}]})
 
     class R:
         def raise_for_status(self): pass
@@ -72,7 +75,14 @@ def test_chat_revisa_correos_aunque_el_modelo_no_llame(con, monkeypatch):  # noq
     ctx = assistant.Ctx(con, YO, frozenset({"chat"}), "windows")
     r = assistant.chat(ctx, "revisa los correos de outlook de ayer", [], client=C())
     assert r["acciones"][0]["herramienta"] == "buscar_correos" and visto["cuando"] and visto["texto"] == ""
-    assert "buscar_correos" in visto["prompt"]
+    assert "buscar_correos" in visto["prompt"] and "Devolución COM 1" in visto["prompt"] and "x" * 200 not in visto["prompt"]
+
+    class Caido:
+        def post(self, url, json):
+            raise __import__("httpx").ReadTimeout("lento")
+
+    r = assistant.chat(ctx, "revisa los correos de ayer", [], client=Caido())
+    assert "Devolución COM 1" in r["respuesta"] and "Préstamo" in r["respuesta"]
 
 
 def test_apps_m365(con):  # noqa: F811
