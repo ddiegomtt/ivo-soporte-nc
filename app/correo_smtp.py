@@ -60,8 +60,8 @@ def guardar(con, fernet, quien: str, host: str, puerto: int, usuario: str, passw
     host, usuario, remitente = host.strip(), usuario.strip(), (remitente or usuario).strip()
     if not re.fullmatch(r"[A-Za-z0-9.-]+", host or ""):
         raise SmtpError("Servidor SMTP inválido")
-    if int(puerto) not in (465, 587):
-        raise SmtpError("Usa el puerto 587 (STARTTLS) o 465 (SSL)")
+    if int(puerto) not in (465, 587, 2525):
+        raise SmtpError("Usa el puerto 587 o 2525 (STARTTLS) o 465 (SSL)")
     if not _CORREO.match(remitente) or remitente.lower().endswith("@smtp-brevo.com"):
         raise SmtpError("Indica el correo remitente verificado (en Brevo el usuario SMTP no sirve como remitente)")
     previa = leer(con, fernet)
@@ -85,7 +85,7 @@ def borrar(con, quien: str) -> None:
         db.audit(con, quien, "admin:smtp_borrado")
 
 
-def enviar(cfg: dict, para: str, asunto: str, html: str, timeout: int = 20) -> None:
+def enviar(cfg: dict, para: str, asunto: str, html: str, timeout: int = 8) -> None:
     """Un destinatario, TLS obligatorio con certificado verificado. Lanza SmtpError con un motivo legible."""
     if not _CORREO.match(para or ""):
         raise SmtpError("Destinatario inválido")

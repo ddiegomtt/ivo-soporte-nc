@@ -394,7 +394,7 @@ def test_smtp_configurar_cifrado_y_envio(store, con, monkeypatch):  # noqa: F811
     monkeypatch.setattr(correo_smtp.smtplib, "SMTP", _FakeSMTP)
     monkeypatch.delenv("SMTP_HOST", raising=False)
     assert correo_smtp.publica(con, store._f) == {"configurado": False}
-    for kw in ({"puerto": 25}, {"host": "smtp gmail"}, {"usuario": "no-es-correo"}, {"password": ""}):
+    for kw in ({"puerto": 25}, {"puerto": 2526}, {"host": "smtp gmail"}, {"usuario": "no-es-correo"}, {"password": ""}):
         a = {"host": "smtp.gmail.com", "puerto": 587, "usuario": "ivo.nc@gmail.com", "password": "abcd efgh ijkl mnop", **kw}
         with pytest.raises(correo_smtp.SmtpError):
             correo_smtp.guardar(con, store._f, ADM, a["host"], a["puerto"], a["usuario"], a["password"])

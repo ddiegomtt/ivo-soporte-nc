@@ -275,7 +275,7 @@ input[type=range]{padding:0;accent-color:var(--acc2)}
  <p class="nota" style="margin:0 0 6px" id="smEst">Sin casilla configurada: los correos de acceso salen desde tu Outlook (agente de IVO en tu PC).</p>
  <details id="smBox"><summary>Configurar casilla de envío (Brevo u otro SMTP)</summary><form id="fSmtp">
   <div class="fila" style="gap:6px"><input id="smHost" placeholder="smtp-relay.brevo.com" value="smtp-relay.brevo.com" aria-label="Servidor SMTP">
-   <select id="smPort" aria-label="Puerto" style="width:auto"><option value="587">587 STARTTLS</option><option value="465">465 SSL</option></select></div>
+   <select id="smPort" aria-label="Puerto" style="width:auto"><option value="587">587 STARTTLS</option><option value="2525">2525 STARTTLS</option><option value="465">465 SSL</option></select></div>
   <input id="smUsr" placeholder="Usuario SMTP (en Brevo: …@smtp-brevo.com)" autocomplete="off" aria-label="Usuario SMTP">
   <input id="smPw" type="password" placeholder="Clave SMTP (xsmtpsib-…)" autocomplete="new-password" aria-label="Clave SMTP">
   <input id="smDe" type="email" placeholder="Remitente verificado (ivo.soporte.nc@gmail.com)" autocomplete="off" aria-label="Correo remitente">
