@@ -1,5 +1,5 @@
-# Instalador de Windows (NSIS) de IVO, autocontenido: app + agente de Outlook (sin Python) + configuración del
-# servidor (hosts y certificado). Se ejecuta a mano o al crear un tag v*.
+# Instalador de Windows de IVO: programa nativo WPF (.NET 10, autocontenido) + agente de Outlook sin Python +
+# configuración del servidor (hosts y certificado), empaquetado con Inno Setup. Manual o al crear un tag v*.
 name: Instalador Windows
 on:
   workflow_dispatch:
@@ -8,16 +8,16 @@ on:
 permissions:
   contents: read
 jobs:
-  nsis:
+  instalador:
     runs-on: windows-latest
-    defaults:
-      run:
-        working-directory: deploy/windows/bubble
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
       - name: Agentes sin Python (PyInstaller)
         shell: pwsh
         working-directory: deploy/windows
@@ -26,18 +26,32 @@ jobs:
           python -m PyInstaller --noconfirm --clean --onedir --noconsole --name ivo-agentes `
             --hidden-import outlook_agent --hidden-import teams_agent --hidden-import excel_agent `
             --hidden-import win32com.client --hidden-import pythoncom ivo_agentes.py
-          New-Item -ItemType Directory -Force bubble/src-tauri/agentes | Out-Null
-          Copy-Item -Recurse -Force dist/ivo-agentes/* bubble/src-tauri/agentes/
-          Get-ChildItem bubble/src-tauri/agentes | Select-Object -First 5
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: deploy/windows/bubble/src-tauri
-      - name: Compilar instalador
-        run: npx --yes @tauri-apps/cli@2 build --bundles nsis
+          New-Item -ItemType Directory -Force ../../clients/windows/instalador/agentes | Out-Null
+          Copy-Item -Recurse -Force dist/ivo-agentes/* ../../clients/windows/instalador/agentes/
+      - name: Versión
+        id: ver
+        shell: pwsh
+        run: |
+          $v = ([xml](Get-Content clients/windows/IVO/IVO.csproj)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+          "version=$v" >> $env:GITHUB_OUTPUT
+          Write-Host "IVO $v"
+      - name: Programa nativo (un solo IVO.exe con .NET incluido)
+        shell: pwsh
+        working-directory: clients/windows/IVO
+        run: |
+          dotnet publish IVO.csproj -c Release -r win-x64 --self-contained true -o publicado `
+            -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true `
+            -p:DebugType=none
+          Get-ChildItem publicado
+      - name: Instalador (Inno Setup)
+        shell: pwsh
+        working-directory: clients/windows/instalador
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
+          & $iscc /Qp "/DAppVer=${{ steps.ver.outputs.version }}" IVO.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Get-ChildItem salida
       - name: Paquete de agentes para instalación manual (opcional)
         shell: pwsh
         working-directory: deploy/windows
@@ -46,5 +60,5 @@ jobs:
         with:
           name: IVO-Windows
           path: |
-            deploy/windows/bubble/src-tauri/target/release/bundle/nsis/*.exe
+            clients/windows/instalador/salida/*.exe
             deploy/windows/IVO-agentes.zip

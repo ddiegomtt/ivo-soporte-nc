@@ -1,0 +1,556 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json.Nodes;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using H.NotifyIcon;
+using Ivo.Nucleo;
+using Ivo.Ventanas;
+using Microsoft.Win32;
+
+namespace Ivo;
+
+/// <summary>Controlador del programa: bandeja, orbe flotante, avisos, atajos, sesión, agentes y actualizaciones.</summary>
+public partial class App : Application
+{
+    const string Exclusivo = @"Local\IVO-SoporteTI";
+    Mutex? unico;
+    EventWaitHandle? senal;
+
+    public Config Cfg { get; private set; } = null!;
+    public Api Api { get; private set; } = null!;
+    public Escritorio Esc { get; private set; } = null!;
+    public JsonObject Prefs { get; private set; } = new();
+    public string Usuario { get; private set; } = "";
+    public bool EsAdmin { get; private set; }
+    public bool Saliendo { get; private set; }
+
+    TaskbarIcon? bandeja;
+    OrbeVentana? orbe;
+    AvisosVentana? avisos;
+    ChatVentana? chat;
+    ConfigVentana? config;
+    LoginVentana? login;
+    Atajos? atajos;
+    CancellationTokenSource? escucha;
+    readonly DispatcherTimer vida = new() { Interval = TimeSpan.FromMilliseconds(150) };
+    readonly DispatcherTimer revisarVersion = new() { Interval = TimeSpan.FromHours(6) };
+    readonly Random azar = new();
+    (double X, double Y) ultimoCursor;
+    DateTime cursorQuieto = DateTime.Now, proximoGesto = DateTime.Now.AddSeconds(40);
+    bool enLinea, actualizando;
+    string? versionAvisada;
+
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+        unico = new Mutex(true, Exclusivo, out var primero);
+        senal = new EventWaitHandle(false, EventResetMode.AutoReset, Exclusivo + "-abrir");
+        if (!primero) { senal.Set(); Shutdown(); return; }
+        new Thread(() => { while (senal.WaitOne()) Dispatcher.BeginInvoke(() => AbrirChat(true)); }) { IsBackground = true }.Start();
+        DispatcherUnhandledException += (_, ex) => { Registro("error: " + ex.Exception); ex.Handled = true; };
+
+        Cfg = Config.Cargar();
+        LeerServidorInstalado();
+        Api = new Api(Cfg) { PedirCodigo = PedirCodigo };
+        Api.SesionInvalida += () => Dispatcher.BeginInvoke(SesionVencida);
+        Esc = new Escritorio(Cfg);
+        AplicarTema("oscuro");
+        Nativo.SinSuspension();
+
+        bandeja = new TaskbarIcon
+        {
+            IconSource = new BitmapImage(new Uri("pack://application:,,,/Recursos/ivo.ico")),
+            ToolTipText = "IVO · Soporte TI", ContextMenu = Menu(), NoLeftClickDelay = true,
+        };
+        bandeja.TrayLeftMouseUp += (_, _) => { if (chat?.IsVisible == true) VolverAlOrbe(); else AbrirChat(false); };
+        bandeja.ForceCreate(false);
+
+        revisarVersion.Tick += async (_, _) => await BuscarVersion();
+        atajos = new Atajos();
+        atajos.Registrar(1, 'J', () => AbrirChat(true));
+        atajos.Registrar(2, 'K', AlternarOrbe);
+
+        if (Api.ConSesion) _ = Iniciar();
+        else MostrarLogin();
+    }
+
+    /// <summary>El instalador deja recursos\servidor.json con el nombre del servidor de esta red.</summary>
+    void LeerServidorInstalado()
+    {
+        try
+        {
+            var f = Path.Combine(AppContext.BaseDirectory, "recursos", "servidor.json");
+            if (!File.Exists(f) || !string.IsNullOrEmpty(Cfg.Clave)) return;
+            var n = JsonNode.Parse(File.ReadAllText(f)).S("nombre");
+            if (!string.IsNullOrWhiteSpace(n)) Cfg.Servidor = "https://" + n.Trim();
+        }
+        catch { }
+    }
+
+    public static void Registro(string t)
+    {
+        try
+        {
+            var d = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "IVO");
+            Directory.CreateDirectory(d);
+            var f = Path.Combine(d, "ivo.log");
+            if (File.Exists(f) && new FileInfo(f).Length > 512_000) File.Delete(f);
+            File.AppendAllText(f, $"{DateTime.Now:s}  {t}{Environment.NewLine}");
+        }
+        catch { }
+    }
+
+    // ---------------- sesión ----------------
+    void MostrarLogin()
+    {
+        orbe?.Hide(); chat?.Hide(); avisos?.Limpiar();
+        if (login == null)
+        {
+            login = new LoginVentana(this);
+            login.Closed += (_, _) => { var ok = login.Listo; login = null; if (ok) _ = Iniciar(); else if (!Api.ConSesion) Salir(); };
+        }
+        login.Show(); login.Activate();
+    }
+
+    void SesionVencida()
+    {
+        if (login != null || !Api.ConSesion) return;
+        escucha?.Cancel();
+        Cfg.Clave = ""; Cfg.Guardar();
+        MostrarLogin();
+        login?.Aviso("Tu sesión en este PC se cerró (clave revocada o vencida). Vuelve a entrar.");
+    }
+
+    public void SesionNueva(string usuario, string clave)
+    {
+        Cfg.Usuario = usuario; Cfg.Clave = clave; Cfg.AgentesHuella = ""; Cfg.Guardar();
+    }
+
+    async Task<string?> PedirCodigo()
+    {
+        return await Dispatcher.InvokeAsync(() =>
+        {
+            Window? duenio = config?.IsVisible == true ? config : chat?.IsVisible == true ? chat : null;
+            return Dialogo.Pedir(duenio, "Verificación en dos pasos", "Escribe los 6 dígitos de tu app autenticadora (o un código de respaldo).", "", false, "Verificar")?.Replace(" ", "");
+        });
+    }
+
+    async Task Iniciar()
+    {
+        try
+        {
+            var yo = await Api.Get("/v1/yo");
+            Usuario = yo.S("usuario"); EsAdmin = yo.B("admin");
+            if (yo.B("configurar_2fa"))
+            {
+                var d = new DosfaVentana(this, true);
+                d.ShowDialog();
+                if (!d.Activado) { Cfg.Clave = ""; Cfg.Guardar(); MostrarLogin(); return; }
+            }
+        }
+        catch (ApiError ex) when (ex.Estado == 401) { return; }
+        catch (Exception ex)
+        {
+            Registro("sin servidor al iniciar: " + ex.Message);
+            Usuario = Cfg.Usuario;
+            bandeja!.ShowNotification("IVO", "No pude conectar con el servidor. Sigo intentando.");
+        }
+        await CargarPrefs();
+        CrearVentanas();
+        MostrarOrbe();
+        escucha = new CancellationTokenSource();
+        _ = Api.Escuchar(n => Dispatcher.BeginInvoke(() => LlegoAviso(n)), si => Dispatcher.BeginInvoke(() => EnLinea(si)), escucha.Token);
+        _ = chat!.CargarComandos();
+        _ = chat.ActualizarContadores();
+        _ = Agentes();
+        revisarVersion.Start();
+        _ = Task.Delay(TimeSpan.FromSeconds(20)).ContinueWith(_ => Dispatcher.BeginInvoke(async () => await BuscarVersion()));
+        if (!P("presentado", false)) Presentar();
+    }
+
+    void CrearVentanas()
+    {
+        if (orbe != null) return;
+        orbe = new OrbeVentana();
+        orbe.Clic += () => AbrirChat(false);
+        orbe.Movido += () => { Esc.TomarAncla(orbe); Esc.ColocarOrbe(orbe); RecolocarAvisos(); };
+        orbe.MouseRightButtonUp += (_, e) => { var m = Menu(); m.PlacementTarget = orbe; m.IsOpen = true; e.Handled = true; };
+        avisos = new AvisosVentana();
+        avisos.Recolocar = RecolocarAvisos;
+        avisos.Revisar += a => { AbrirChat(false); chat!.IrA("casos", a.CasoId); };
+        avisos.Vacia += () => EstadoOrbe("idle");
+        chat = new ChatVentana(this, Api);
+        vida.Tick += (_, _) => Vida();
+        AplicarPrefs();
+    }
+
+    void Presentar()
+    {
+        AbrirChat(false);
+        var nombre = Prefs.S("nombre_cuenta").Split(' ').FirstOrDefault() ?? "";
+        chat!.Mensaje($"Hola{(nombre.Length > 0 ? " " + nombre : "")}, soy IVO, el asistente de Soporte TI. Vivo en el orbe de la esquina: " +
+            "clic para abrir este chat, arrástralo para moverlo y clic derecho para el menú. Ctrl+Alt+J me abre donde esté el cursor " +
+            "y Ctrl+Alt+K me oculta. Escribe / para ver los comandos (asignar, devolución, préstamo, ticket, recordar…). " +
+            "Nada se registra sin que lo apruebes.", false);
+        _ = GuardarPref("presentado", true);
+    }
+
+    // ---------------- preferencias y tema ----------------
+    public async Task CargarPrefs()
+    {
+        try { if ((await Api.Get("/v1/preferencias"))?["datos"] is JsonObject d) Prefs = (JsonObject)d.DeepClone(); } catch { }
+    }
+
+    public T P<T>(string k, T def)
+    {
+        try { return Prefs[k] is JsonNode n ? n.GetValue<T>() : def; } catch { return def; }
+    }
+
+    public async Task GuardarPref(string k, object v)
+    {
+        Prefs[k] = JsonValue.Create(v);
+        AplicarPrefs();
+        try
+        {
+            var r = await Api.Put("/v1/preferencias", new System.Collections.Generic.Dictionary<string, object> { [k] = v });
+            if (r?["datos"] is JsonObject d) Prefs = (JsonObject)d.DeepClone();
+        }
+        catch (Exception ex) { Registro("pref " + k + ": " + ex.Message); throw; }
+    }
+
+    public void AplicarPrefs()
+    {
+        AplicarTema(Prefs.S("modo", "oscuro"));
+        Sonidos.Activos = P("sonidos", true);
+        Esc.TamOrbe = Math.Clamp(P("orbe_tam", 72.0), 48, 112);
+        Esc.Esquina = Prefs.S("posicion", "abajo-derecha");
+        if (avisos != null)
+        {
+            avisos.Segundos = P("aviso_seg", 15);
+            avisos.AnchoGlobo = Prefs.S("globo_tam", "m") switch { "s" => 300, "l" => 420, _ => 360 };
+        }
+        if (chat != null) chat.SegundosMinimizar = P("auto_min", 15);
+        if (orbe != null)
+        {
+            if (orbe.IsVisible) Esc.ColocarOrbe(orbe);
+            if (P("vida", true)) vida.Start(); else { vida.Stop(); orbe.Orbe.Despertar(false); orbe.Orbe.Mirar(0, 0, false); }
+        }
+    }
+
+    static bool SistemaClaro()
+    {
+        try { return Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 0) is int v && v == 1; }
+        catch { return false; }
+    }
+
+    string modoAplicado = "";
+    public void AplicarTema(string modo)
+    {
+        bool claro = modo == "claro" || (modo == "sistema" && SistemaClaro());
+        var clave = modo + claro;
+        if (clave == modoAplicado) return;
+        modoAplicado = clave;
+#pragma warning disable WPF0001
+        ThemeMode = modo == "sistema" ? ThemeMode.System : claro ? ThemeMode.Light : ThemeMode.Dark;
+#pragma warning restore WPF0001
+        void Pon(string k, string c) => Resources[k] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(c));
+        if (claro)
+        {
+            Pon("Tinta", "#1F2023"); Pon("SobreTinta", "#FFFFFF"); Pon("BurbujaIvo", "#ECECEE"); Pon("Tenue", "#6B6C70");
+            Pon("Linea", "#DCDCE0"); Pon("Tarjeta", "#FBFBFC"); Pon("GloboFondo", "#F7FAFAFB"); Pon("GloboBorde", "#22000000");
+        }
+        else
+        {
+            Pon("Tinta", "#E7E7E4"); Pon("SobreTinta", "#1A1B1D"); Pon("BurbujaIvo", "#2C2D30"); Pon("Tenue", "#9C9DA1");
+            Pon("Linea", "#36373B"); Pon("Tarjeta", "#26272A"); Pon("GloboFondo", "#F2222326"); Pon("GloboBorde", "#40FFFFFF");
+        }
+        // Botones sobre el estilo Fluent del sistema (se recrean al cambiar de tema)
+        var baseBoton = TryFindResource("AccentButtonStyle") as Style ?? TryFindResource(typeof(Button)) as Style;
+        var primario = new Style(typeof(Button), baseBoton);
+        if (baseBoton == null || TryFindResource("AccentButtonStyle") == null)
+        {
+            primario.Setters.Add(new Setter(Control.BackgroundProperty, Resources["Tinta"]));
+            primario.Setters.Add(new Setter(Control.ForegroundProperty, Resources["SobreTinta"]));
+        }
+        Resources["BotonPrimario"] = primario;
+        var icono = new Style(typeof(Button), TryFindResource(typeof(Button)) as Style);
+        icono.Setters.Add(new Setter(Control.FontFamilyProperty, Resources["Iconos"]));
+        icono.Setters.Add(new Setter(Control.FontSizeProperty, 15.0));
+        icono.Setters.Add(new Setter(FrameworkElement.WidthProperty, 36.0));
+        icono.Setters.Add(new Setter(FrameworkElement.HeightProperty, 34.0));
+        icono.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(0)));
+        icono.Setters.Add(new Setter(FrameworkElement.MarginProperty, new Thickness(2, 0, 0, 0)));
+        icono.Setters.Add(new Setter(Control.BackgroundProperty, Brushes.Transparent));
+        icono.Setters.Add(new Setter(Control.BorderThicknessProperty, new Thickness(0)));
+        Resources["BotonIcono"] = icono;
+    }
+
+    // ---------------- orbe, chat y avisos ----------------
+    ContextMenu Menu()
+    {
+        var m = new ContextMenu();
+        MenuItem It(string t, string gesto, string glifo, Action a)
+        {
+            var i = new MenuItem { Header = t, InputGestureText = gesto, Icon = Ui.Glifo(glifo, 14) };
+            i.Click += (_, _) => a();
+            return i;
+        }
+        m.Items.Add(It("Abrir chat", "Ctrl+Alt+J", "", () => AbrirChat(false)));
+        m.Items.Add(It("Configuración", "", "", AbrirConfig));
+        m.Opened += (_, _) =>
+        {
+            while (m.Items.Count > 2) m.Items.RemoveAt(2);
+            if (Api.ConSesion && orbe != null)
+                m.Items.Add(It(Cfg.Minimizado ? "Mostrar orbe" : "Ocultar orbe", "Ctrl+Alt+K", Cfg.Minimizado ? "" : "", AlternarOrbe));
+            m.Items.Add(new Separator());
+            m.Items.Add(It("Salir de IVO", "", "", Salir));
+        };
+        return m;
+    }
+
+    void MostrarOrbe()
+    {
+        if (orbe == null || Cfg.Minimizado || chat?.IsVisible == true) return;
+        Esc.ColocarOrbe(orbe);
+        if (!orbe.IsVisible) { orbe.Show(); Esc.ColocarOrbe(orbe); }
+    }
+
+    public void AbrirChat(bool enCursor)
+    {
+        if (!Api.ConSesion) { MostrarLogin(); return; }
+        if (chat == null) return;
+        if (enCursor)
+        {   // Ctrl+Alt+J: el orbe y el chat se mudan a la pantalla donde está el cursor
+            var (cx, cy) = Nativo.Cursor();
+            var destino = Nativo.PantallaEn(cx, cy);
+            var actual = Esc.PantallaActual();
+            if (destino.Nombre != actual.Nombre) Esc.Trasladar(actual, destino);
+        }
+        if (Cfg.Minimizado) { Cfg.Minimizado = false; Cfg.Guardar(); }
+        avisos?.Limpiar();
+        orbe?.Hide();
+        if (!chat.IsVisible)
+        {
+            chat.Show();
+            Esc.ColocarJunto(chat, chat.Width, chat.Height, false);
+            Ui.Entrar((FrameworkElement)chat.Content, 14);
+        }
+        chat.Activate();
+        Nativo.SetForegroundWindow(Nativo.Hwnd(chat));
+        _ = chat.ActualizarContadores();
+    }
+
+    public void VolverAlOrbe()
+    {
+        chat?.Hide();
+        MostrarOrbe();
+    }
+
+    void AlternarOrbe()
+    {
+        if (!Api.ConSesion || orbe == null) return;
+        if (chat?.IsVisible == true) { VolverAlOrbe(); return; }
+        Cfg.Minimizado = !Cfg.Minimizado; Cfg.Guardar();
+        if (Cfg.Minimizado) { orbe.Hide(); avisos?.Limpiar(); bandeja?.ShowNotification("IVO", "El orbe quedó oculto. Ctrl+Alt+K o el ícono de la bandeja lo traen de vuelta."); }
+        else MostrarOrbe();
+    }
+
+    /// <summary>Desde Configuración: mostrar u ocultar el orbe (queda IVO en la bandeja).</summary>
+    public void OrbeVisible(bool si)
+    {
+        if (orbe == null || si == !Cfg.Minimizado) return;
+        Cfg.Minimizado = !si; Cfg.Guardar();
+        if (si) MostrarOrbe(); else { orbe.Hide(); avisos?.Limpiar(); }
+    }
+
+    public void AbrirConfig()
+    {
+        if (!Api.ConSesion) { MostrarLogin(); return; }
+        if (config == null)
+        {
+            config = new ConfigVentana(this);
+            config.Closed += (_, _) => config = null;
+            config.Show();
+        }
+        if (config.WindowState == WindowState.Minimized) config.WindowState = WindowState.Normal;
+        config.Activate();
+    }
+
+    public void EstadoOrbe(string estado)
+    {
+        if (orbe != null) orbe.Orbe.Estado = estado;
+        if (chat != null) chat.EstadoOrbe = estado;
+    }
+
+    void EnLinea(bool si)
+    {
+        if (si == enLinea) return;
+        enLinea = si;
+        chat?.EnLinea(si);
+        if (bandeja != null) bandeja.ToolTipText = si ? "IVO · en línea" : "IVO · sin conexión con el servidor";
+        if (orbe != null && orbe.Orbe.Estado is "idle" or "error") EstadoOrbe(si ? "idle" : "error");
+    }
+
+    void RecolocarAvisos()
+    {
+        if (avisos == null || avisos.Cantidad == 0) return;
+        Esc.ColocarJunto(avisos, avisos.AnchoGlobo + 16, avisos.AltoContenido(), true);
+    }
+
+    void LlegoAviso(JsonNode n)
+    {
+        var tipo = n.S("tipo", "otro");
+        var titulo = n.S("titulo"); var cuerpo = n.S("cuerpo");
+        var texto = string.IsNullOrEmpty(cuerpo) ? titulo : string.IsNullOrEmpty(titulo) ? cuerpo : titulo + ": " + cuerpo;
+        string? caso = n.S("caso_id"); if (caso.Length == 0) caso = null;
+        Sonidos.Tocar("aviso");
+        _ = chat?.ActualizarContadores();
+        if (chat?.IsVisible == true) return;   // con el chat abierto bastan el sonido y los contadores
+        MostrarAviso(new Aviso(tipo, texto, caso));
+    }
+
+    public void MostrarAviso(Aviso a)
+    {
+        if (avisos == null || orbe == null) return;
+        if (Cfg.Minimizado) { bandeja?.ShowNotification("IVO", a.Texto); return; }
+        MostrarOrbe();
+        orbe.Orbe.Despertar(true);
+        cursorQuieto = DateTime.Now;
+        EstadoOrbe("attention");
+        avisos.Mostrar(a, Esc.Arriba);
+    }
+
+    // ---------------- vida del orbe ----------------
+    void Vida()
+    {
+        if (orbe == null || !orbe.IsVisible) return;
+        var c = Nativo.Cursor();
+        if (Math.Abs(c.X - ultimoCursor.X) + Math.Abs(c.Y - ultimoCursor.Y) > 2) { ultimoCursor = c; cursorQuieto = DateTime.Now; }
+        var (ax, ay) = Esc.Ancla();
+        double dx = c.X - ax, dy = c.Y - ay, dist = Math.Sqrt(dx * dx + dy * dy);
+        var esc = Nativo.PantallaEn(ax, ay).Escala;
+        var o = orbe.Orbe;
+        if (o.Dormido)
+        {
+            if (dist < 180 * esc && (DateTime.Now - cursorQuieto).TotalSeconds < 1) o.Despertar(true);
+            return;
+        }
+        o.Mirar(dx, dy, dist < 900 * esc);
+        bool ocupado = o.Estado != "idle" || (avisos?.Cantidad ?? 0) > 0;
+        if (!ocupado && (DateTime.Now - cursorQuieto).TotalSeconds > 75) { o.Dormir(); return; }
+        if (!ocupado && DateTime.Now > proximoGesto)
+        {
+            proximoGesto = DateTime.Now.AddSeconds(45 + azar.Next(60));
+            if (azar.Next(2) == 0) o.Saltar(); else o.Feliz(1400);
+        }
+    }
+
+    // ---------------- agentes (Outlook) ----------------
+    async Task Agentes()
+    {
+        try
+        {
+            var exe = Path.Combine(AppContext.BaseDirectory, "agentes", "ivo-agentes.exe");
+            if (!File.Exists(exe)) return;   // desarrollo: sin agentes
+            var clave = Cfg.Clave;
+            var huella = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Api.Base + "|" + clave + "|" + exe + "|" + Api.Version)));
+            if (huella == Cfg.AgentesHuella) return;
+            var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "IVO");
+            Directory.CreateDirectory(dir);
+            var cfg = new JsonObject { ["JARVIS_URL"] = Api.Base, ["JARVIS_KEY"] = clave };
+            await File.WriteAllTextAsync(Path.Combine(dir, "agentes.json"), cfg.ToJsonString());
+            var ruta = exe.Replace("'", "''");
+            var ps = "$ErrorActionPreference='Stop'; $exe='" + ruta + "'; Get-Process ivo-agentes -ErrorAction SilentlyContinue | Stop-Process -Force; " +
+                     "$a=New-ScheduledTaskAction -Execute $exe -Argument 'outlook' -WorkingDirectory (Split-Path $exe); " +
+                     "$t=New-ScheduledTaskTrigger -AtLogOn -User \"$env:USERDOMAIN\\$env:USERNAME\"; " +
+                     "$s=New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -RestartCount 9999 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero); " +
+                     "$p=New-ScheduledTaskPrincipal -UserId \"$env:USERDOMAIN\\$env:USERNAME\" -LogonType Interactive -RunLevel Limited; " +
+                     "Register-ScheduledTask -TaskPath '\\IVO\\' -TaskName 'Outlook' -Action $a -Trigger $t -Settings $s -Principal $p -Force | Out-Null; " +
+                     "Start-ScheduledTask -TaskPath '\\IVO\\' -TaskName 'Outlook'";
+            var codigo = await Task.Run(() =>
+            {
+                var psi = new ProcessStartInfo("powershell.exe", "-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand " +
+                    Convert.ToBase64String(Encoding.Unicode.GetBytes(ps))) { CreateNoWindow = true, UseShellExecute = false, WindowStyle = ProcessWindowStyle.Hidden };
+                using var p = Process.Start(psi)!;
+                p.WaitForExit(60000);
+                return p.HasExited ? p.ExitCode : -1;
+            });
+            Registro("agente Outlook registrado: " + codigo);
+            if (codigo == 0) { Cfg.AgentesHuella = huella; Cfg.Guardar(); }
+        }
+        catch (Exception ex) { Registro("agentes: " + ex.Message); }
+    }
+
+    // ---------------- actualizaciones ----------------
+    public async Task<string?> BuscarVersion(bool manual = false)
+    {
+        try
+        {
+            var r = await Api.Get("/v1/app/windows");
+            var v = r.S("version");
+            if (string.IsNullOrEmpty(v) || !Version.TryParse(v, out var nueva) || !Version.TryParse(Api.Version, out var actual)) return null;
+            if (nueva <= actual) return null;
+            if (!manual && versionAvisada == v) return v;
+            versionAvisada = v;
+            MostrarAviso(new Aviso("actualizacion", $"Hay una versión nueva de IVO ({v}). Se instala sola en segundo plano y vuelvo enseguida.", null, "Instalar",
+                () => _ = Actualizar(r!)));
+            return v;
+        }
+        catch (Exception ex) { Registro("versión: " + ex.Message); return null; }
+    }
+
+    public async Task Actualizar(JsonNode info)
+    {
+        if (actualizando) return;
+        actualizando = true;
+        try
+        {
+            EstadoOrbe("thinking");
+            var datos = await Api.Descargar(Api.Base + info.S("url"));
+            var hash = Convert.ToHexString(SHA256.HashData(datos)).ToLowerInvariant();
+            if (hash != info.S("sha256").ToLowerInvariant()) throw new Exception("la descarga no coincide con la del servidor");
+            var archivo = Path.Combine(Path.GetTempPath(), Path.GetFileName(info.S("archivo")));
+            await File.WriteAllBytesAsync(archivo, datos);
+            Registro("actualizando a " + info.S("version"));
+            Process.Start(new ProcessStartInfo(archivo, "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART") { UseShellExecute = true });
+            Salir();
+        }
+        catch (Exception ex)
+        {
+            actualizando = false;
+            EstadoOrbe("error"); Sonidos.Tocar("error");
+            MostrarAviso(new Aviso("otro", "No pude actualizar: " + ex.Message, null));
+        }
+    }
+
+    // ---------------- salir ----------------
+    public async Task CerrarSesion()
+    {
+        try { await Api.Post("/v1/yo/salir"); } catch { }
+        escucha?.Cancel();
+        Cfg.Clave = ""; Cfg.AgentesHuella = ""; Cfg.Guardar();
+        config?.Close();
+        MostrarLogin();
+    }
+
+    public void Salir()
+    {
+        Saliendo = true;
+        escucha?.Cancel();
+        atajos?.Dispose();
+        bandeja?.Dispose();
+        foreach (Window w in Windows) w.Close();
+        try { unico?.ReleaseMutex(); } catch { }
+        Shutdown();
+    }
+}

@@ -7,7 +7,7 @@ Prototipo v0.1 · Estado: para revisión. Sin repositorio todavía.
 ## 1. Arquitectura
 
 ```
- Teams (chat 1:1/grupal)      Burbuja Windows 11 (Tauri)      App móvil (PWA iPhone/Android)
+ Teams (chat 1:1/grupal)      IVO para Windows (WPF nativo)    App móvil (PWA iPhone/Android)
         │  Graph polling saliente       │  HTTPS 443 LAN/VPN            │  HTTPS 443 vía Tailscale
         ▼                               ▼                               ▼
 ┌──────────────────────── VM Ubuntu 24.04 en Proxmox (docker compose) ────────────────────────┐
@@ -132,11 +132,13 @@ app/
   executors/            colas JSONL (excel, tickets, borradores)
   teams/graph_poller.py conector Teams
   importers/            Excel/CSV → SQLite
-  web/                  PWA (móvil y burbuja)
+  web/                  PWA del celular
 deploy/proxmox/         Caddyfile, dimensionamiento
 deploy/windows/         excel_agent.py, outlook_agent.py (borradores COM, nunca envía),
-                        teams_agent.py, bubble/tauri.conf.json
-deploy/windows/bubble/  app Tauri de bandeja (src-tauri): aviso flotante con globo, Ctrl+Alt+J abre el chat
+                        teams_agent.py, ivo_agentes.py (lanzador empaquetado con PyInstaller)
+clients/windows/IVO/    programa nativo de Windows (WPF .NET 10, tema Fluent): orbe flotante, avisos,
+                        bandeja, chat, Por hacer, Aprobar, Configuración y panel de administración
+clients/windows/instalador/  instalador Inno Setup (IVO.iss) + recursos (configurar.ps1, quitar.ps1, servidor.json)
 tests/                  50 tests
 ```
 
