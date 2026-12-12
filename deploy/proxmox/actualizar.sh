@@ -17,6 +17,8 @@ cp -a .env "data/backups/env-$TS" && chmod 600 "data/backups/env-$TS"
 tar xzf "$TGZ" -C "$DIR"
 # 3) Reconstruir y esperar a que responda
 docker compose up -d --build
+# el Caddyfile es un archivo montado: al reemplazarlo, Caddy sigue viendo el anterior hasta recrear el contenedor
+docker compose up -d --force-recreate --no-deps caddy
 for i in $(seq 1 60); do
   if docker compose exec -T api python -c "import urllib.request;urllib.request.urlopen('http://localhost:8000/health',timeout=3)" 2>/dev/null; then
     echo ">> IVO actualizado y en línea."
