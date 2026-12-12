@@ -13,7 +13,7 @@
 .fc-sinvisor .vo-visor{opacity:0}
 .vo .vo-aface{position:absolute;inset:0;display:none;pointer-events:none}.vo.fc-anime .vo-aface{display:block}.vo-anime{position:absolute;left:50%;top:50%;width:8.4em;height:5.4em;translate:-50% -46%;overflow:visible}.vo.fc-anime .vo-eyes,.vo.fc-anime .vo-dots{display:none}.vo.fc-anime .vo-visor{opacity:0}.th-claro{--brow:#1E1F22}
 .alid,.ablink,.airis,.ahappy{transform-box:fill-box;transition:transform .6s cubic-bezier(.34,1.3,.5,1),opacity .35s ease}.alid{transform-origin:50% 55%}.ablink{transform-origin:50% 45%}.ahappy{opacity:0;transform-origin:50% 100%;transform:scaleY(.4)}
-.st-idle .vo-aface{animation:vdrift 9s ease-in-out infinite}.st-listen .vo-aface{animation:vnod 1.5s ease-in-out infinite}.st-alert .vo-aface{animation:vperk 2.4s cubic-bezier(.3,.7,.4,1) infinite}.st-ok .vo-aface{animation:vhop 2.6s cubic-bezier(.3,.7,.4,1) infinite}.st-error .vo-aface{animation:vshake 2.8s ease-out infinite}
+.st-idle .vo-aface{animation:vdrift 9s ease-in-out infinite}.st-listen .vo-aface{animation:vnod 1.5s ease-in-out infinite}.st-alert .vo-aface{animation:vperk 2.4s cubic-bezier(.3,.7,.4,1) 1}.st-ok .vo-aface{animation:vhop 2.6s cubic-bezier(.3,.7,.4,1) 1}.st-error .vo-aface{animation:vshake 2.8s ease-out 1}
 .fc-anime.st-idle .ablink,.fc-anime.st-listen .ablink,.fc-anime.st-alert .ablink,.fc-anime.st-think .ablink,.fc-anime.st-respond .ablink{animation:ablink 5.2s ease-in-out infinite}.fc-anime.st-idle .airis{animation:aglance 9s ease-in-out infinite}.fc-anime .ahl{animation:atwinkle 3.2s ease-in-out infinite}
 .fc-anime.st-listen .alid{transform:scale(1.05,1.1)}
 .fc-anime.st-think .alid{transform:scaleY(.68)}.fc-anime.st-think .airis{transform:translate(-3.5px,-4px)}

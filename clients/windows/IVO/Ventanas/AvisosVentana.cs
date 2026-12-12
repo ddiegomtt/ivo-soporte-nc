@@ -20,6 +20,8 @@ public sealed class AvisosVentana : Window
     readonly StackPanel pila = new() { Margin = new Thickness(Margen) };
     public event Action<Aviso>? Revisar;
     public event Action? Vacia;
+    /// <summary>Se cerró un aviso y quedan otros.</summary>
+    public event Action? Quitado;
     public int Segundos { get; set; } = 15;
     public double AnchoGlobo { get; set; } = 360;
     public Action? Recolocar { get; set; }
@@ -168,7 +170,7 @@ public sealed class AvisosVentana : Window
         a.Completed += (_, _) =>
         {
             pila.Children.Remove(w);
-            if (pila.Children.Count == 0) { Hide(); Vacia?.Invoke(); } else Recolocar?.Invoke();
+            if (pila.Children.Count == 0) { Hide(); Vacia?.Invoke(); } else { Recolocar?.Invoke(); Quitado?.Invoke(); }
         };
         w.BeginAnimation(OpacityProperty, a);
     }
