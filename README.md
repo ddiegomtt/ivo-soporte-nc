@@ -204,6 +204,11 @@ python deploy\windows\teams_agent.py        # chat consigo mismo en Teams
 - **Inicio de sesión**: correo + contraseña + 6 dígitos (`POST /v1/login`). Cada sesión es una clave propia del
   dispositivo (revocable en el panel); «Desconectar» la anula (`/v1/yo/salir`). 5 intentos fallidos por
   usuario cada 5 min; errores genéricos. Aprobar, vincular y administrar piden el código (gracia de 10 min).
+- **Envío del correo de acceso** (única excepción a «IVO nunca envía», decisión de Diego 12/12): un destinatario
+  (el usuario invitado), sin copias, solo el enlace. Sale por la casilla SMTP del panel si está configurada
+  (`app/correo_smtp.py`, TLS verificado, clave cifrada); si no, el agente Outlook del admin lo envía
+  (`enviar_invitacion`, la única llamada a `Send`). Si el agente no está conectado queda en cola y avisa.
+  Guía Brevo: `deploy/BREVO.md`.
 - `IVO_URL` (por defecto `https://jarvis.lan`) define la dirección de los enlaces.
 - Base SQLite compartida entre hilos: cada sentencia y transacción va con candado (`db.Conexion`).
 

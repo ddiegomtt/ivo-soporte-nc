@@ -145,6 +145,9 @@ CREATE INDEX IF NOT EXISTS ix_claves_upn ON claves(upn);
 CREATE TABLE IF NOT EXISTS codigos (hash TEXT PRIMARY KEY, upn TEXT NOT NULL, etiqueta TEXT, vence TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS respaldo_2fa (hash TEXT PRIMARY KEY, upn TEXT NOT NULL, usado TEXT);
 -- Invitaciones (crear contraseña) y restablecimientos: URL de un solo uso con vencimiento
+-- Ajustes del servidor editables desde el panel (secretos cifrados con la llave del pepper)
+CREATE TABLE IF NOT EXISTS ajustes (clave TEXT PRIMARY KEY, valor TEXT NOT NULL, actualizado_en TEXT DEFAULT (datetime('now')));
+
 CREATE TABLE IF NOT EXISTS invitaciones (hash TEXT PRIMARY KEY, upn TEXT NOT NULL, tipo TEXT NOT NULL, vence TEXT NOT NULL,
     creado_por TEXT, creado_en TEXT DEFAULT (datetime('now')));
 

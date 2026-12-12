@@ -304,3 +304,127 @@ def test_plantilla_invitacion_sin_secretos():
                                     "horas": 72, "tipo": "invitacion"})
     assert out["para"] == ["jean@aiep.cl"] and out["cc"] == [] and "invitacion=abc" in out["cuerpo_html"]
     assert "Jean" in out["cuerpo_html"] and "72 horas" in out["cuerpo_html"]
+
+
+# --- correo de acceso: única plantilla que IVO envía ------------------------------------
+def test_agente_envia_solo_correo_de_acceso():
+    from app.mail_templates import render
+    from tests.test_v05 import FakeMail, FakeOutlook, _load_outlook_agent
+    ag = _load_outlook_agent()
+
+    class MailEnvio(FakeMail):
+        enviados = []
+
+        def Send(self):  # noqa: N802
+            MailEnvio.enviados.append((self.To, self.CC, self.Subject))
+
+    ol = FakeOutlook([])
+    ol.CreateItem = lambda _: MailEnvio()
+    inv = {"plantilla": "invitacion_ivo", "enviar": True,
+           **render("invitacion_ivo", {"para": "jean@aiep.cl", "nombre": "Jean", "horas": 72, "tipo": "invitacion",
+                                       "url": "https://jarvis.lan/?invitacion=abc"})}
+    assert "enviado a jean@aiep.cl" in ag.procesar(ol, inv)
+    assert MailEnvio.enviados == [("jean@aiep.cl", "", "Tu acceso a IVO, el asistente de Soporte TI")]
+    # cualquier desvío se rechaza sin enviar
+    for malo in ({**inv, "para": ["a@aiep.cl", "b@aiep.cl"]}, {**inv, "cc": ["x@aiep.cl"]},
+                 {**inv, "plantilla": "autorizacion"}, {**inv, "cuerpo_html": "<p>hola</p>"},
+                 {**inv, "responder_en_hilo": True}):
+        with pytest.raises(ValueError):
+            ag.procesar(ol, malo)
+    assert len(MailEnvio.enviados) == 1
+    # sin la marca del servidor queda como borrador (FakeMail.Send lanza error si se llamara)
+    ol2 = FakeOutlook([])
+    ag.procesar(ol2, {k: v for k, v in inv.items() if k != "enviar"})
+    assert ol2.created[0].saved
+
+
+def test_servidor_marca_envio_solo_para_invitacion(con):  # noqa: F811
+    from app import db, drafts
+    with pytest.raises(drafts.TemplateError):
+        drafts.create(con, ADM, "autorizacion", {"colaborador": "R", "equipo": "HP", "motivo": "m"}, enviar=True)
+    datos = {"para": "jean@aiep.cl", "nombre": "", "horas": 72, "tipo": "invitacion",
+             "url": "https://jarvis.lan/?invitacion=tok123"}
+    with pytest.raises(drafts.TemplateError):
+        drafts.create(con, ADM, "invitacion_ivo", {**datos, "cc": "otro@aiep.cl"}, enviar=True)
+    assert not drafts.agente_activo(ADM + "x")
+    with db.tx(con):
+        bid = drafts.create(con, ADM, "invitacion_ivo", datos, enviar=True)
+    pend = drafts.pending_for(con, ADM)
+    assert pend[0]["enviar"] is True and drafts.agente_activo(ADM)
+    with db.tx(con):
+        assert drafts.ack(con, ADM, bid, True, "correo de acceso enviado a jean@aiep.cl")
+    r = con.execute("SELECT estado, payload_json FROM borradores WHERE id=?", (bid,)).fetchone()
+    assert r["estado"] == "created" and "tok123" not in r["payload_json"]          # el enlace no queda guardado
+    ev = [x["evento"] for x in con.execute("SELECT evento FROM auditoria")]
+    assert "admin:invitacion_enviada" in ev
+    assert con.execute("SELECT count(*) FROM notificaciones WHERE titulo='Correo de acceso enviado'").fetchone()[0] == 1
+
+
+# --- casilla SMTP dedicada para el correo de acceso -------------------------------------
+class _FakeSMTP:
+    enviados, tls, fallar_login = [], [], False
+
+    def __init__(self, host, puerto, timeout=None, context=None):
+        self.host, self.puerto = host, puerto
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def ehlo(self):
+        pass
+
+    def starttls(self, context=None):
+        _FakeSMTP.tls.append(context is not None)
+
+    def login(self, u, p):
+        import smtplib
+        if _FakeSMTP.fallar_login:
+            raise smtplib.SMTPAuthenticationError(535, b"no")
+        self.u = (u, p)
+
+    def send_message(self, msg, to_addrs=None):
+        _FakeSMTP.enviados.append((msg["From"], msg["To"], msg["Subject"], to_addrs, self.u, msg.get_body(("plain",)).get_content()))
+
+
+def test_smtp_configurar_cifrado_y_envio(store, con, monkeypatch):  # noqa: F811
+    from app import correo_smtp
+    monkeypatch.setattr(correo_smtp.smtplib, "SMTP", _FakeSMTP)
+    monkeypatch.delenv("SMTP_HOST", raising=False)
+    assert correo_smtp.publica(con, store._f) == {"configurado": False}
+    for kw in ({"puerto": 25}, {"host": "smtp gmail"}, {"usuario": "no-es-correo"}, {"password": ""}):
+        a = {"host": "smtp.gmail.com", "puerto": 587, "usuario": "ivo.nc@gmail.com", "password": "abcd efgh ijkl mnop", **kw}
+        with pytest.raises(correo_smtp.SmtpError):
+            correo_smtp.guardar(con, store._f, ADM, a["host"], a["puerto"], a["usuario"], a["password"])
+    with pytest.raises(correo_smtp.SmtpError, match="remitente"):           # usuario de Brevo no es remitente
+        correo_smtp.guardar(con, store._f, ADM, "smtp-relay.brevo.com", 587, "9a1@smtp-brevo.com", "xsmtpsib-1")
+    pub = correo_smtp.guardar(con, store._f, ADM, "smtp.gmail.com", 587, "ivo.nc@gmail.com", "abcdefghijklmnop")
+    assert pub["configurado"] and pub["remitente"] == "ivo.nc@gmail.com" and "password" not in pub
+    assert "abcdefghijklmnop" not in "\n".join(con.iterdump())                 # guardada cifrada
+    # vacía = conserva la anterior
+    correo_smtp.guardar(con, store._f, ADM, "smtp.gmail.com", 587, "ivo.nc@gmail.com", None, nombre="IVO")
+    cfg = correo_smtp.leer(con, store._f)
+    assert cfg["password"] == "abcdefghijklmnop" and cfg["nombre"] == "IVO"
+    from app.mail_templates import render
+    c = render("invitacion_ivo", {"para": "jean@aiep.cl", "nombre": "Jean", "horas": 72, "tipo": "invitacion",
+                                  "url": "https://jarvis.lan/?invitacion=abc"})
+    correo_smtp.enviar(cfg, "jean@aiep.cl", c["asunto"], c["cuerpo_html"])
+    de, para, asunto, to, cred, texto = _FakeSMTP.enviados[-1]
+    assert para == "jean@aiep.cl" and to == ["jean@aiep.cl"] and "ivo.nc@gmail.com" in de
+    assert cred == ("ivo.nc@gmail.com", "abcdefghijklmnop") and _FakeSMTP.tls[-1] is True
+    assert "https://jarvis.lan/?invitacion=abc" in texto and "<p>" not in texto
+    with pytest.raises(correo_smtp.SmtpError):
+        correo_smtp.enviar(cfg, "a@aiep.cl, b@aiep.cl", "x", "<p>x</p>")
+    _FakeSMTP.fallar_login = True
+    try:
+        with pytest.raises(correo_smtp.SmtpError, match="clave SMTP"):
+            correo_smtp.enviar(cfg, "jean@aiep.cl", "x", "<p>x</p>")
+    finally:
+        _FakeSMTP.fallar_login = False
+    correo_smtp.borrar(con, ADM)
+    assert not correo_smtp.publica(con, store._f)["configurado"]
+    monkeypatch.setenv("SMTP_HOST", "smtp.gmail.com")
+    monkeypatch.setenv("SMTP_USER", "otra@gmail.com")
+    assert correo_smtp.publica(con, store._f)["origen"] == "env"

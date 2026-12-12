@@ -269,8 +269,20 @@ input[type=range]{padding:0;accent-color:var(--acc2)}
  <h3>Usuarios</h3><div id="adLista"></div>
  <h3>Agregar usuario</h3>
  <form id="adNuevo"><input id="adUpn" placeholder="correo (nombre.apellido@aiep.cl)" required><input id="adNom" placeholder="Nombre (opcional)">
-  <div class="perms" id="adPerms"></div><label class="nota"><input type="checkbox" id="adRol" style="width:auto;margin-right:6px">Administrador</label><label class="nota" style="margin-left:12px"><input type="checkbox" id="adMail" style="width:auto;margin-right:6px">Dejar correo de acceso en mi Outlook</label>
+  <div class="perms" id="adPerms"></div><label class="nota"><input type="checkbox" id="adRol" style="width:auto;margin-right:6px">Administrador</label><label class="nota" style="margin-left:12px"><input type="checkbox" id="adMail" style="width:auto;margin-right:6px" checked>Enviarle el correo de acceso</label>
   <button class="btn pri" style="margin-top:6px">Crear usuario</button></form>
+ <h3>Correo de acceso</h3>
+ <p class="nota" style="margin:0 0 6px" id="smEst">Sin casilla configurada: los correos de acceso salen desde tu Outlook (agente de IVO en tu PC).</p>
+ <details id="smBox"><summary>Configurar casilla de envío (Brevo u otro SMTP)</summary><form id="fSmtp">
+  <div class="fila" style="gap:6px"><input id="smHost" placeholder="smtp-relay.brevo.com" value="smtp-relay.brevo.com" aria-label="Servidor SMTP">
+   <select id="smPort" aria-label="Puerto" style="width:auto"><option value="587">587 STARTTLS</option><option value="465">465 SSL</option></select></div>
+  <input id="smUsr" placeholder="Usuario SMTP (en Brevo: …@smtp-brevo.com)" autocomplete="off" aria-label="Usuario SMTP">
+  <input id="smPw" type="password" placeholder="Clave SMTP (xsmtpsib-…)" autocomplete="new-password" aria-label="Clave SMTP">
+  <input id="smDe" type="email" placeholder="Remitente verificado (ivo.soporte.nc@gmail.com)" autocomplete="off" aria-label="Correo remitente">
+  <input id="smNom" placeholder="Nombre visible" value="IVO · Soporte TI" aria-label="Nombre del remitente">
+  <div class="fila" style="flex-wrap:wrap;justify-content:flex-start;gap:6px;margin-top:6px"><button class="btn sm pri">Guardar</button>
+   <button type="button" class="btn sm" id="smPrueba">Enviar correo de prueba</button><button type="button" class="btn sm" id="smQuitar">Quitar</button></div>
+  <p class="nota">Solo envía correos de acceso a IVO (un destinatario, únicamente el enlace). La clave SMTP se guarda cifrada y no vuelve a mostrarse.</p></form></details>
  <h3>Bitácora</h3><div id="adBit"></div>
  <p id="adMsg" class="nota"></p></div></div>
 
@@ -710,7 +722,22 @@ const PERM={chat:'Chat',crear:'Crear',aprobar:'Aprobar',borradores:'Borradores',
 let PERMISOS=[];
 function chipsPerm(box,sel,cb){ box.replaceChildren(...PERMISOS.map(p=>{ const b=document.createElement('button'); b.type='button'; b.className='perm'+(sel.includes(p)?' on':'');
   b.textContent=PERM[p]||p; b.title=p; b.onclick=()=>{ b.classList.toggle('on'); cb&&cb([...box.querySelectorAll('.perm.on')].map(x=>x.title)) }; return b })) }
-async function abrirAdmin(){ $('admin').classList.add('on'); if(TRAY) modo('chat'); await pintarAdmin() }
+async function abrirAdmin(){ $('admin').classList.add('on'); if(TRAY) modo('chat'); await pintarAdmin(); pintarSmtp() }
+async function pintarSmtp(){ try{ const c=await api('/v1/admin/correo');
+    $('smEst').textContent=c.configurado?`Los correos de acceso salen desde ${c.remitente} (${c.host}:${c.puerto}${c.origen==='env'?', definido en el .env':''}).`
+      :'Sin casilla configurada: los correos de acceso salen desde tu Outlook (agente de IVO en tu PC).';
+    $('smQuitar').hidden=!(c.configurado&&c.origen==='panel'); $('smPrueba').hidden=!c.configurado;
+    if(c.configurado&&c.origen==='panel'){ $('smHost').value=c.host; $('smPort').value=String(c.puerto); $('smUsr').value=c.usuario; $('smDe').value=c.remitente; $('smNom').value=c.nombre||''; $('smPw').placeholder='Guardada (déjala vacía para conservarla)' } }
+  catch(e){} }
+$('fSmtp').onsubmit=async e=>{ e.preventDefault();
+  try{ await api('/v1/admin/correo',{method:'PUT',body:JSON.stringify({host:$('smHost').value.trim(),puerto:+$('smPort').value,usuario:$('smUsr').value.trim(),remitente:$('smDe').value.trim(),
+      password:$('smPw').value||null,nombre:$('smNom').value})}); $('smPw').value=''; $('adMsg').textContent='Casilla guardada ✓ Envía un correo de prueba.'; pintarSmtp() }
+  catch(err){ $('adMsg').textContent='⚠ '+err.message } };
+$('smPrueba').onclick=async()=>{ $('adMsg').textContent='Enviando prueba…';
+  try{ const j=await api('/v1/admin/correo/prueba',{method:'POST',body:'{}'}); $('adMsg').textContent=`Prueba enviada a ${j.para} ✓ Revisa tu bandeja (y spam).` }
+  catch(err){ $('adMsg').textContent='⚠ '+err.message } };
+$('smQuitar').onclick=async()=>{ if(!confirm('¿Quitar la casilla? Los correos de acceso volverán a salir desde tu Outlook.')) return;
+  try{ await api('/v1/admin/correo',{method:'DELETE'}); pintarSmtp() }catch(err){ $('adMsg').textContent='⚠ '+err.message } };
 async function pintarAdmin(){ try{ const j=await api('/v1/admin/usuarios'); PERMISOS=j.permisos;
     $('adLista').replaceChildren(...j.usuarios.map(tarjetaUsr)); chipsPerm($('adPerms'),['chat','crear','borradores','correos']);
     const b=await api('/v1/admin/bitacora'); $('adBit').replaceChildren(...b.slice(0,30).map(x=>Object.assign(document.createElement('div'),{className:'bit',
@@ -734,12 +761,13 @@ function tarjetaUsr(u){ const d=document.createElement('div'); d.className='usr'
     ks.append(r) }
   const acc=document.createElement('div'); acc.className='fila'; acc.style.cssText='flex-wrap:wrap;justify-content:flex-start;margin-top:8px';
   const b=(t,fn,cls='')=>Object.assign(document.createElement('button'),{className:'btn sm '+cls,textContent:t,onclick:fn});
-  const invitar=async borrador=>{ const tipo=u.con_pass?'restablecer':'invitacion';
-    if(u.con_pass&&!confirm(`¿Enviar a ${u.upn} un enlace para cambiar su contraseña? El enlace anterior deja de servir.`)) return;
-    try{ const j=await api(`/v1/admin/usuarios/${encodeURIComponent(u.upn)}/invitacion`,{method:'POST',body:JSON.stringify({tipo,borrador})});
-      revelar(borrador?'Correo de acceso en tu Outlook':'Enlace de acceso',j.url,(borrador?'Quedó como borrador en tu Outlook: revísalo y envíalo tú. ':'Envíaselo por Teams o correo. ')+
+  const invitar=async enviar=>{ const tipo=u.con_pass?'restablecer':'invitacion';
+    if(!confirm(enviar?`¿Enviar a ${u.upn} el correo para ${u.con_pass?'cambiar su contraseña':'crear su contraseña'}? El enlace anterior deja de servir.`
+                      :`¿Crear un enlace nuevo para ${u.upn}? El anterior deja de servir.`)) return;
+    try{ const j=await api(`/v1/admin/usuarios/${encodeURIComponent(u.upn)}/invitacion`,{method:'POST',body:JSON.stringify({tipo,enviar})});
+      revelar(enviar?'Correo de acceso':'Enlace de acceso',j.url,(enviar?notaCorreo(j,u.upn):'Envíaselo por Teams o correo. ')+
         `Sirve una vez y vence en ${j.horas} h. Al abrirlo crea su contraseña y su verificación en dos pasos.`); pintarAdmin() }catch(e){ $('adMsg').textContent='⚠ '+e.message } };
-  acc.append(b(u.con_pass?'Enlace para nueva contraseña':'Enlace de acceso',()=>invitar(false)),b('✉ Correo de acceso',()=>invitar(true)),
+  acc.append(b(u.con_pass?'✉ Restablecer contraseña':'✉ Enviar correo de acceso',()=>invitar(true)),b('Copiar enlace',()=>invitar(false)),
     b('Código para vincular',async()=>{ try{ const j=await api(`/v1/admin/usuarios/${encodeURIComponent(u.upn)}/codigo`,{method:'POST',body:'{}'});
         revelar('Código de vinculación',j.codigo,`Para ${u.upn}. Vence en ${j.minutos} min y sirve una sola vez.`) }catch(e){ $('adMsg').textContent='⚠ '+e.message } }),
     b('Clave para agente',async()=>{ const etq=prompt('¿Para qué es la clave? (ej. Agentes PC Diego)','Agentes de Windows'); if(!etq) return;
@@ -753,10 +781,15 @@ $('adNuevo').onsubmit=async e=>{ e.preventDefault();
   try{ await api('/v1/admin/usuarios',{method:'POST',body:JSON.stringify({upn:$('adUpn').value,nombre:$('adNom').value,rol:$('adRol').checked?'admin':'usuario',
       scopes:[...$('adPerms').querySelectorAll('.perm.on')].map(x=>x.title)})});
     const upn=$('adUpn').value.trim().toLowerCase(); $('adUpn').value=''; $('adNom').value=''; $('adRol').checked=false;
-    const j=await api(`/v1/admin/usuarios/${encodeURIComponent(upn)}/invitacion`,{method:'POST',body:JSON.stringify({tipo:'invitacion',borrador:$('adMail').checked})});
-    revelar('Usuario creado',j.url,($('adMail').checked?'El correo quedó como borrador en tu Outlook. ':'Envíale este enlace por Teams o correo. ')+
+    const enviar=$('adMail').checked;
+    const j=await api(`/v1/admin/usuarios/${encodeURIComponent(upn)}/invitacion`,{method:'POST',body:JSON.stringify({tipo:'invitacion',enviar})});
+    revelar('Usuario creado',j.url,(enviar?notaCorreo(j,upn):'Envíale este enlace por Teams o correo. ')+
       `Sirve una vez y vence en ${j.horas} h: ahí crea su contraseña y su verificación en dos pasos.`); pintarAdmin() }
   catch(err){ $('adMsg').textContent='⚠ '+err.message } };
+function notaCorreo(j,upn){ if(j.via==='smtp') return `Correo enviado a ${upn} ✓ `;
+  if(j.smtp_error) return `La casilla de envío falló (${j.smtp_error}); quedó en cola en tu Outlook. `;
+  return j.agente_activo?`IVO le envía el correo a ${upn} desde tu Outlook en menos de un minuto; te aviso cuando salga. `
+  :`El correo quedó en cola: sale apenas el agente de IVO de tu PC (Outlook) se conecte, y te aviso. Si es urgente, copia el enlace. ` }
 $('adCerrar').onclick=()=>$('admin').classList.remove('on');
 $('ajProbar').onclick=()=>{ $('ajustes').classList.remove('on'); if(!TRAY) document.body.classList.add('demo');
   mostrarAlerta({tipo:'ticket',titulo:'Ticket',cuerpo:'Así se verán tus avisos.',caso_id:null});

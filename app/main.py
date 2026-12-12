@@ -15,17 +15,18 @@ import asyncio
 
 from app import approvals, assistant, casos, comandos, db, drafts, executors, files, notify, prefs
 from app import recordatorios as rec
-from app import ms_login, security, usuarios
+from app import correo_smtp, ms_login, security, usuarios
 from app.fechas import TZ
 from app.config import settings
 from app.matching import build_propuesta
 from app.ocr.pipeline import extract
 from app.schemas import Accion, Canal, Extraccion, IdLeido, SolicitudOut
 from app.mail_templates import catalogo
+from app.mail_templates import render as render_plantilla
 from app.security import is_approver, require_admin, require_principal, require_scope, require_user, setup_logging
 
 setup_logging()
-app = FastAPI(title="IVO · Soporte TI", version="0.10.0", docs_url="/docs")
+app = FastAPI(title="IVO · Soporte TI", version="0.10.1", docs_url="/docs")
 con = db.connect()
 User = Annotated[str, Depends(require_user)]
 Creador = Annotated[str, Depends(require_scope("crear"))]
@@ -290,7 +291,7 @@ def admin_2fa_reset(upn: str, admin: Admin, clave: Clave = "", otp: Otp = ""):
 
 class InvitacionIn(BaseModel):
     tipo: Literal["invitacion", "restablecer"] = "invitacion"
-    borrador: bool = False          # true: deja el correo como BORRADOR en el Outlook del admin (nunca se envía)
+    enviar: bool = False            # true: el agente Outlook del admin ENVÍA el correo de acceso al usuario
 
 
 @app.post("/v1/admin/usuarios/{upn}/invitacion")
@@ -302,14 +303,81 @@ def admin_invitar(upn: str, i: InvitacionIn, admin: Admin, clave: Clave = "", ot
         u = USUARIOS.obtener(upn)
     except usuarios.UsuarioError as e:
         raise _u_err(e) from e
-    if i.borrador:
+    if i.enviar:
+        # Destinatario fijo (el propio usuario) y texto fijo: única plantilla que IVO envía sola.
+        # 1) casilla SMTP dedicada si está configurada; 2) si no (o falla), el agente Outlook del admin.
+        datos = {"para": upn, "nombre": u.get("nombre") or "", **inv}
         try:
-            with db.tx(con):
-                inv["borrador"] = drafts.create(con, admin, "invitacion_ivo",
-                                                {"para": upn, "nombre": u.get("nombre") or "", **inv})
+            correo = render_plantilla("invitacion_ivo", datos)
         except drafts.TemplateError as e:
             raise HTTPException(422, str(e)) from e
+        cfg = correo_smtp.leer(con, USUARIOS._f)
+        if cfg:
+            try:
+                correo_smtp.enviar(cfg, upn, correo["asunto"], correo["cuerpo_html"])
+                db.audit(con, admin, "admin:invitacion_enviada", detalle=f"{upn} · SMTP {cfg['remitente']}")
+                inv["via"] = "smtp"
+                return _con_clave(inv)
+            except correo_smtp.SmtpError as e:
+                db.audit(con, admin, "admin:invitacion_error", detalle=f"{upn} · {e}")
+                inv["smtp_error"] = str(e)
+        with db.tx(con):
+            inv["correo"] = drafts.create(con, admin, "invitacion_ivo", datos, enviar=True)
+            db.audit(con, admin, "admin:invitacion_en_cola", detalle=upn)
+        inv["via"] = "outlook"
+        inv["agente_activo"] = drafts.agente_activo(admin)
     return _con_clave(inv)
+
+
+class SmtpIn(BaseModel):
+    host: str = "smtp-relay.brevo.com"
+    puerto: int = 587
+    usuario: str
+    password: str | None = None     # vacío = conservar la guardada
+    remitente: str = ""
+    nombre: str = "IVO · Soporte TI"
+
+
+@app.get("/v1/admin/correo")
+def admin_correo(admin: Admin):
+    return correo_smtp.publica(con, USUARIOS._f)
+
+
+@app.put("/v1/admin/correo")
+def admin_correo_guardar(c: SmtpIn, admin: Admin, clave: Clave = "", otp: Otp = ""):
+    _2fa(admin, clave, otp)
+    try:
+        return correo_smtp.guardar(con, USUARIOS._f, admin, c.host, c.puerto, c.usuario, c.password, c.remitente, c.nombre)
+    except correo_smtp.SmtpError as e:
+        raise HTTPException(422, str(e)) from e
+
+
+@app.delete("/v1/admin/correo")
+def admin_correo_borrar(admin: Admin, clave: Clave = "", otp: Otp = ""):
+    _2fa(admin, clave, otp)
+    correo_smtp.borrar(con, admin)
+    return correo_smtp.publica(con, USUARIOS._f)
+
+
+class PruebaIn(BaseModel):
+    para: str = ""                  # vacío = el correo del admin
+
+
+@app.post("/v1/admin/correo/prueba")
+def admin_correo_prueba(pr: PruebaIn, admin: Admin, clave: Clave = "", otp: Otp = ""):
+    _2fa(admin, clave, otp)
+    cfg = correo_smtp.leer(con, USUARIOS._f)
+    if not cfg:
+        raise HTTPException(409, "Primero configura la casilla de envío")
+    para = (pr.para or admin).strip()
+    try:
+        correo_smtp.enviar(cfg, para, "Prueba de IVO", "<p>Este es un correo de prueba de IVO, el asistente de "
+                           "Soporte TI. Si lo recibiste, el envío de correos de acceso funciona.</p>")
+    except correo_smtp.SmtpError as e:
+        db.audit(con, admin, "admin:smtp_prueba_error", detalle=str(e))
+        raise HTTPException(502, str(e)) from e
+    db.audit(con, admin, "admin:smtp_prueba_ok", detalle=para)
+    return {"ok": True, "para": para}
 
 
 class PassIn(BaseModel):

@@ -1,4 +1,8 @@
-"""Agente Outlook (PC Windows del usuario): crea BORRADORES en su propio Outlook. NUNCA envía.
+"""Agente Outlook (PC Windows del usuario): crea BORRADORES en su propio Outlook.
+
+Única excepción al «nunca envía» (decisión de Diego, 12/12): el correo de acceso a IVO (plantilla
+invitacion_ivo) que pide un administrador. Se envía solo si viene marcado por el servidor, a UN destinatario,
+sin CC/CCO, sin hilo y con el enlace de invitación; cualquier otra cosa queda como borrador o se rechaza.
 
 - Usa el Outlook de escritorio ya iniciado con la cuenta M365 del PC (COM, sin Entra ni Graph).
 - Pide al servidor sus borradores pendientes (GET /agent/borradores, X-API-Key del usuario).
@@ -88,6 +92,35 @@ def create_draft(outlook, d: dict) -> str:
     return f"borrador guardado ({'respuesta' if d.get('responder_en_hilo') and d.get('hilo_asunto') else 'nuevo'})"
 
 
+ENVIABLES = frozenset({"invitacion_ivo"})
+_CORREO = re.compile(r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$")
+
+
+def enviar_invitacion(outlook, d: dict) -> str:
+    """Envía el correo de acceso a IVO. Única ruta del agente que envía; valida todo antes de hacerlo."""
+    para = d.get("para") or []
+    if d.get("plantilla") not in ENVIABLES or not d.get("enviar"):
+        raise ValueError("Solo el correo de acceso a IVO se envía automáticamente")
+    if len(para) != 1 or not _CORREO.match(para[0]) or d.get("cc") or d.get("responder_en_hilo"):
+        raise ValueError("El correo de acceso debe ir a un único destinatario, sin copias")
+    if "?invitacion=" not in d.get("cuerpo_html", ""):
+        raise ValueError("El correo de acceso no trae el enlace de invitación")
+    mail = outlook.CreateItem(OL_MAIL)
+    mail.To, mail.CC, mail.BCC = para[0], "", ""
+    mail.Subject = d.get("asunto", "")
+    mail.GetInspector                      # firma predeterminada
+    mail.HTMLBody = _insert_html(mail.HTMLBody, d["cuerpo_html"])
+    mail.Send()
+    return f"correo de acceso enviado a {para[0]}"
+
+
+def procesar(outlook, d: dict) -> str:
+    """Correo de acceso marcado por el servidor → se envía. Todo lo demás → borrador."""
+    if d.get("enviar"):
+        return enviar_invitacion(outlook, d)
+    return create_draft(outlook, d)
+
+
 # --- Lectura de la Bandeja (solo lectura) -------------------------------------------
 def _smtp(item) -> str:
     try:
@@ -161,7 +194,7 @@ def run_once(client: httpx.Client, outlook) -> int:
     pend = client.get("/agent/borradores").raise_for_status().json()
     for d in pend:
         try:
-            ok, detalle = True, create_draft(outlook, d)
+            ok, detalle = True, procesar(outlook, d)
         except Exception as e:  # noqa: BLE001  se informa al servidor y sigue con el resto
             ok, detalle = False, str(e)[:300]
         client.post(f"/agent/borradores/{d['id']}/ack", json={"ok": ok, "detalle": detalle}).raise_for_status()
