@@ -206,16 +206,55 @@ input[type=range]{padding:0;accent-color:var(--acc2)}
   <div class="fila"><button class="btn" data-ir="4">Atrás</button><button class="btn pri" id="wOk">Empezar a usar IVO</button></div></div>
 </div></div>
 
-<!-- Acceso: vincular este dispositivo (código de un solo uso), Microsoft o clave -->
+<!-- Acceso: correo + contraseña + 2FA; o código de vinculación, Microsoft o clave -->
 <div id="acceso" class="capa"><div class="panel glass">
  <div class="vo st-listen" data-size="72"></div>
- <h2>Conecta este dispositivo</h2>
- <p class="nota" style="margin:0 0 12px">Pide un código en IVO desde otro equipo (⚙︎ › Tu acceso › Vincular otro dispositivo) o al administrador.</p>
+ <h2>Inicia sesión en IVO</h2>
+ <form id="fLogin"><input id="lUsr" type="email" placeholder="Correo institucional" autocomplete="username" aria-label="Correo">
+  <input id="lPw" type="password" placeholder="Contraseña" autocomplete="current-password" aria-label="Contraseña">
+  <input id="lOtp" class="cod" placeholder="000000" inputmode="numeric" maxlength="9" autocomplete="one-time-code" aria-label="Código de tu app autenticadora" hidden>
+  <button class="btn pri" style="width:100%;margin-top:6px">Entrar</button></form>
+ <p class="nota" style="margin:6px 0 0">¿Sin contraseña todavía? Pide al administrador tu enlace de acceso.</p>
+ <details style="margin-top:12px;text-align:left"><summary>Tengo un código de vinculación</summary>
+ <p class="nota" style="margin:4px 0 8px">Se pide en IVO desde otro equipo (⚙︎ › Tu acceso › Vincular otro dispositivo).</p>
  <form id="fVinc"><input id="vCod" class="cod" placeholder="XXXX-XXXX" maxlength="9" autocomplete="one-time-code" autocapitalize="characters" aria-label="Código de vinculación">
-  <button class="btn pri" style="width:100%;margin-top:6px">Vincular</button></form>
+  <input id="vOtp" class="cod" placeholder="000000" inputmode="numeric" maxlength="9" autocomplete="one-time-code" aria-label="Código de tu app autenticadora" hidden>
+  <button class="btn" style="width:100%;margin-top:6px">Vincular</button></form></details>
  <div id="msBox" hidden><div class="sep">o</div><a class="btn ms" id="msBtn" href="/auth/ms/login"><svg width="16" height="16" viewBox="0 0 21 21" aria-hidden="true"><path fill="#f25022" d="M1 1h9v9H1z"/><path fill="#7fba00" d="M11 1h9v9h-9z"/><path fill="#00a4ef" d="M1 11h9v9H1z"/><path fill="#ffb900" d="M11 11h9v9h-9z"/></svg>Iniciar sesión con Microsoft</a></div>
  <details style="margin-top:12px;text-align:left"><summary>Tengo una clave</summary><input id="key" type="password" placeholder="Clave de IVO" autocomplete="off"><button class="btn sm" id="keyOk">Entrar</button></details>
  <p id="accMsg" class="nota"></p></div></div>
+
+<!-- Invitación: crear contraseña (enlace de un solo uso) -->
+<div id="invita" class="capa" style="z-index:15"><div class="panel glass">
+ <div class="vo st-listen" data-size="64" style="margin:0 auto 8px"></div>
+ <h2 id="ivT">Crea tu contraseña</h2><p class="nota" id="ivN" style="margin:0 0 10px"></p>
+ <form id="fInv"><input id="ivUsr" type="email" autocomplete="username" readonly aria-label="Correo">
+  <input id="ivPw" type="password" placeholder="Contraseña nueva (12 caracteres o más)" autocomplete="new-password" minlength="12" aria-label="Contraseña nueva">
+  <input id="ivPw2" type="password" placeholder="Repite la contraseña" autocomplete="new-password" aria-label="Repite la contraseña">
+  <button class="btn pri" style="width:100%;margin-top:6px">Crear contraseña</button></form>
+ <p class="nota">Se guarda cifrada con Argon2id; nadie, ni el administrador, puede verla. Después configurarás la verificación en dos pasos.</p>
+ <p id="ivMsg" class="nota"></p></div></div>
+
+<!-- Verificación en dos pasos: pedir 6 dígitos -->
+<div id="otp" class="capa" style="z-index:14"><div class="panel glass" style="text-align:center">
+ <div class="vo st-listen" data-size="56" style="margin:4px auto 10px"></div>
+ <h2>Verificación en dos pasos</h2><p class="nota" style="margin:0 0 10px">Escribe los 6 dígitos de tu app (Duo Mobile, Microsoft o Google Authenticator) o un código de respaldo.</p>
+ <form id="fOtp"><input id="otpV" class="cod" inputmode="numeric" autocomplete="one-time-code" maxlength="9" placeholder="000000" aria-label="Código de verificación">
+  <div class="fila" style="margin-top:8px"><button type="button" class="btn" id="otpNo">Cancelar</button><button class="btn pri">Verificar</button></div></form>
+ <p id="otpMsg" class="nota"></p></div></div>
+
+<!-- Activar 2FA: QR + confirmación -->
+<div id="dosfa" class="capa" style="z-index:13"><div class="panel glass">
+ <div class="fila"><h2>Activar verificación en dos pasos</h2><button class="btn sm" id="dfCerrar">Cerrar</button></div>
+ <p class="nota" id="dfObl" style="margin:4px 0" hidden>Es obligatoria para usar IVO: protege las aprobaciones y la administración.</p>
+ <ol class="nota" style="padding-left:18px;margin:6px 0"><li>Abre Duo Mobile, Google Authenticator, Microsoft Authenticator o la cámara del iPhone (Contraseñas de Apple) y agrega una cuenta con código QR.</li>
+  <li>Escanea este código. Funciona sin internet: el teléfono genera los números y IVO los valida aquí.</li><li>Escribe los 6 dígitos que aparecen.</li></ol>
+ <div id="dfQr" style="display:flex;justify-content:center;margin:10px 0"></div>
+ <a class="btn" id="dfApp" style="width:100%;margin-bottom:8px" hidden>Agregar en una app de este teléfono</a>
+ <details><summary>¿No puedes escanear? Clave manual</summary><div class="revela" id="dfSec"></div></details>
+ <form id="fDf"><input id="dfCod" class="cod" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000" aria-label="Código de 6 dígitos">
+  <button class="btn pri" style="width:100%;margin-top:6px">Activar</button></form>
+ <p id="dfMsg" class="nota"></p></div></div>
 
 <!-- Clave recién creada: se muestra una sola vez -->
 <div id="revelar" class="capa" style="z-index:12"><div class="panel glass">
@@ -230,7 +269,7 @@ input[type=range]{padding:0;accent-color:var(--acc2)}
  <h3>Usuarios</h3><div id="adLista"></div>
  <h3>Agregar usuario</h3>
  <form id="adNuevo"><input id="adUpn" placeholder="correo (nombre.apellido@aiep.cl)" required><input id="adNom" placeholder="Nombre (opcional)">
-  <div class="perms" id="adPerms"></div><label class="nota"><input type="checkbox" id="adRol" style="width:auto;margin-right:6px">Administrador</label>
+  <div class="perms" id="adPerms"></div><label class="nota"><input type="checkbox" id="adRol" style="width:auto;margin-right:6px">Administrador</label><label class="nota" style="margin-left:12px"><input type="checkbox" id="adMail" style="width:auto;margin-right:6px">Dejar correo de acceso en mi Outlook</label>
   <button class="btn pri" style="margin-top:6px">Crear usuario</button></form>
  <h3>Bitácora</h3><div id="adBit"></div>
  <p id="adMsg" class="nota"></p></div></div>
@@ -275,7 +314,14 @@ input[type=range]{padding:0;accent-color:var(--acc2)}
  <p class="nota" style="margin:0 0 8px" id="ajYo"></p>
  <div class="fila" style="flex-wrap:wrap;justify-content:flex-start"><button class="btn sm" id="ajCodigo">Vincular otro dispositivo</button>
   <button class="btn sm" id="ajRotar">Cambiar la clave de este dispositivo</button><button class="btn sm" id="ajSalir">Desconectar</button></div>
+ <details style="margin-top:8px"><summary>Cambiar mi contraseña</summary><form id="fPw">
+  <input id="pwA" type="password" placeholder="Contraseña actual" autocomplete="current-password" aria-label="Contraseña actual">
+  <input id="pwN" type="password" placeholder="Contraseña nueva (12 o más)" autocomplete="new-password" aria-label="Contraseña nueva">
+  <button class="btn sm pri">Guardar</button></form></details>
  <div id="ajCodV"></div><div id="ajClaves"></div>
+ <div class="fila" style="margin-top:12px"><span>Verificación en dos pasos</span><b id="ajDfV"></b></div>
+ <p class="nota" style="margin:2px 0 6px">Con Duo Mobile o cualquier app autenticadora. Se pide al vincular un dispositivo, al aprobar y en acciones de administración.</p>
+ <button class="btn sm" id="ajDf">Activar</button>
  <button class="btn sm pri" id="ajAdmin" style="margin-top:10px" hidden>Panel de administración</button>
  <h3>Privacidad</h3><p class="nota" style="margin:0">Todo se procesa en el servidor local de Soporte. Los correos solo se leen; IVO nunca envía, borra ni mueve nada. Los avisos al celular no incluyen asuntos ni nombres.</p>
  <h3>Acerca de IVO</h3><p class="nota" style="margin:0" id="ajVer">IVO · Soporte TI NC</p>
@@ -329,15 +375,41 @@ function pedirAcceso(msg){ $('acceso').classList.add('on'); $('accMsg').textCont
   fetch('/auth/ms/estado').then(r=>r.json()).then(j=>{ $('msBox').hidden=!j.activo; $('msBtn').href='/auth/ms/login?disp='+encodeURIComponent(etiquetaDisp()) }).catch(()=>{}) }
 function entrar(k){ localStorage.k=k; $('acceso').classList.remove('on'); arrancar() }
 $('fVinc').onsubmit=async e=>{ e.preventDefault(); $('accMsg').textContent='';
-  try{ const r=await fetch('/v1/vincular',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({codigo:$('vCod').value,etiqueta:etiquetaDisp()})});
-    const j=await r.json(); if(!r.ok) throw new Error(j.detail||r.status); $('vCod').value=''; entrar(j.clave) }
+  try{ const r=await fetch('/v1/vincular',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({codigo:$('vCod').value,etiqueta:etiquetaDisp(),otp:$('vOtp').value.trim()})});
+    const j=await r.json();
+    if(r.status===401&&j.detail==='2fa_requerido'){ const nuevo=$('vOtp').hidden; $('vOtp').hidden=false; $('vOtp').focus();
+      $('accMsg').textContent=nuevo?'Esta cuenta tiene verificación en dos pasos: escribe los 6 dígitos de tu app.':'⚠ Código de la app incorrecto.'; return }
+    if(!r.ok) throw new Error(j.detail||r.status); $('vCod').value=''; $('vOtp').value=''; $('vOtp').hidden=true; entrar(j.clave) }
   catch(err){ $('accMsg').textContent='⚠ '+err.message } };
+$('fLogin').onsubmit=async e=>{ e.preventDefault(); $('accMsg').textContent='';
+  try{ const r=await fetch('/v1/login',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({usuario:$('lUsr').value.trim(),password:$('lPw').value,otp:$('lOtp').value.trim(),etiqueta:etiquetaDisp()})});
+    const j=await r.json();
+    if(r.status===401&&j.detail==='2fa_requerido'){ const nuevo=$('lOtp').hidden; $('lOtp').hidden=false; $('lOtp').value=''; $('lOtp').focus();
+      $('accMsg').textContent=nuevo?'Escribe los 6 dígitos de tu app autenticadora.':'⚠ Código de la app incorrecto.'; return }
+    if(!r.ok) throw new Error(j.detail||r.status);
+    $('lPw').value=''; $('lOtp').value=''; $('lOtp').hidden=true; entrar(j.clave) }   // arrancar() abre la configuración de 2FA si falta
+  catch(err){ $('lPw').value=''; $('accMsg').textContent='⚠ '+err.message } };
+// Enlace de invitación: ?invitacion=<token> (un solo uso). Se quita de la barra de direcciones al leerlo.
+const INV=qs.get('invitacion');
+if(INV){ history.replaceState(null,'',location.pathname); $('invita').classList.add('on');
+  fetch('/v1/invitacion/'+encodeURIComponent(INV)).then(async r=>{ const j=await r.json(); if(!r.ok) throw new Error(j.detail||r.status);
+    $('ivUsr').value=j.upn; $('ivT').textContent=j.tipo==='restablecer'?'Nueva contraseña':'Crea tu contraseña';
+    $('ivN').textContent=`Hola${j.nombre?' '+j.nombre:''}: este enlace sirve una sola vez.` })
+  .catch(err=>{ $('fInv').hidden=true; $('ivMsg').textContent='⚠ '+err.message }) }
+$('fInv').onsubmit=async e=>{ e.preventDefault(); $('ivMsg').textContent='';
+  if($('ivPw').value!==$('ivPw2').value){ $('ivMsg').textContent='⚠ Las contraseñas no coinciden.'; return }
+  try{ const r=await fetch('/v1/invitacion/'+encodeURIComponent(INV),{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({password:$('ivPw').value,etiqueta:etiquetaDisp()})}); const j=await r.json();
+    if(!r.ok) throw new Error(j.detail||r.status); $('ivPw').value=''; $('ivPw2').value=''; $('invita').classList.remove('on');
+    entrar(j.clave) }   // arrancar() abre la configuración de 2FA si falta
+  catch(err){ $('ivMsg').textContent='⚠ '+err.message } };
 $('keyOk').onclick=()=>{ const k=$('key').value.trim(); if(k){ $('key').value=''; entrar(k) } };
 $('vCod').oninput=e=>{ let v=e.target.value.toUpperCase().replace(/[^A-Z0-9]/g,''); if(v.length>4) v=v.slice(0,4)+'-'+v.slice(4,8); e.target.value=v };
 function revelar(titulo,valor,nota){ $('rvT').textContent=titulo; $('rvV').textContent=valor; $('rvN').textContent=nota||'Cópiala ahora: no se vuelve a mostrar.'; $('revelar').classList.add('on') }
 $('rvCopiar').onclick=()=>navigator.clipboard?.writeText($('rvV').textContent).then(()=>$('rvCopiar').textContent='Copiada ✓');
 $('rvOk').onclick=()=>{ $('revelar').classList.remove('on'); $('rvV').textContent=''; $('rvCopiar').textContent='Copiar' };
-if(!localStorage.k) pedirAcceso();
+if(!localStorage.k&&!INV) pedirAcceso();
 fetch('/health').then(r=>r.json()).then(j=>{if(j.nombre){$('nombre').textContent=j.nombre;document.title=j.nombre}});
 
 // ---------- pestañas ----------
@@ -450,9 +522,15 @@ document.addEventListener('paste',e=>{for(const i of e.clipboardData.items) if(i
 // ---------- casos ----------
 const ETQ={cuenta:'Cuenta',ticket:'Ticket',cambio:'Cambio',asignacion:'Asignación',devolucion:'Devolución',prestamo:'Préstamo',baja:'Baja',otro:'Otro'};
 $('fEstado').onchange=()=>cargarCasos();
-async function api(path,opt={}){const r=await fetch(path,{...opt,headers:{...H(),'Content-Type':'application/json',...(opt.headers||{})}});
-  const j=await r.json().catch(()=>({})); if(r.status===401&&localStorage.k){ delete localStorage.k; pedirAcceso('Tu clave ya no es válida. Vuelve a vincular este dispositivo.') }
-  if(!r.ok) throw new Error(j.detail||r.status); return j}
+// 2FA: si el servidor responde 401 «2fa_requerido», pide los 6 dígitos y reintenta una vez
+function pedirOtp(){ return new Promise(res=>{ $('otpV').value=''; $('otpMsg').textContent=''; $('otp').classList.add('on'); setTimeout(()=>$('otpV').focus(),50);
+  $('fOtp').onsubmit=e=>{ e.preventDefault(); const v=$('otpV').value.trim(); if(!v) return; $('otp').classList.remove('on'); res(v) };
+  $('otpNo').onclick=()=>{ $('otp').classList.remove('on'); res(null) } }) }
+async function api(path,opt={},otp=''){const r=await fetch(path,{...opt,headers:{...H(),'Content-Type':'application/json',...(otp?{'X-IVO-2FA':otp}:{}),...(opt.headers||{})}});
+  const j=await r.json().catch(()=>({}));
+  if(r.status===401&&j.detail==='2fa_requerido'){ const c=await pedirOtp(); if(!c) throw new Error('Verificación cancelada'); return api(path,opt,c) }
+  if(r.status===401&&localStorage.k){ delete localStorage.k; pedirAcceso('Tu sesión ya no es válida. Inicia sesión de nuevo.') }
+  if(!r.ok) throw new Error(j.detail==='2fa_requerido'?'Código incorrecto':(j.detail||r.status)); return j}
 async function cargarCasos(){ if(!localStorage.k) return;
   try{ const [lista,res]=await Promise.all([api('/v1/casos?estado='+$('fEstado').value),api('/v1/casos/resumen')]);
     const ab=['nuevo','en_curso','esperando'].reduce((s,k)=>s+(res.por_estado[k]||0),0);
@@ -505,8 +583,8 @@ async function cargarPend(){ if(!localStorage.k) return; const r=await fetch('/v
   for(const s of lista){ const d=Object.assign(document.createElement('div'),{className:'card',textContent:`${s.id} · ${s.accion} · ${s.solicitante}\nhash ${s.payload_hash.slice(0,8)}`});
     const b=Object.assign(document.createElement('button'),{className:'btn pri sm',textContent:'Aprobar (escribe el hash)'});
     b.onclick=async()=>{ const h=prompt('Escribe los 8 caracteres del hash para confirmar'); if(!h) return;
-      const x=await fetch(`/v1/solicitudes/${s.id}/decision`,{method:'POST',headers:{...H(),'Content-Type':'application/json'},body:JSON.stringify({aprobar:true,hash_prefix:h})});
-      const y=await x.json(); d.append(Object.assign(document.createElement('div'),{className:'card '+(x.ok?'ok':'warn'),textContent:x.ok?'Aprobada: '+y.encoladas.join(', '):'Error: '+y.detail})); cargarPend()};
+      let ok=true,y; try{ y=await api(`/v1/solicitudes/${s.id}/decision`,{method:'POST',body:JSON.stringify({aprobar:true,hash_prefix:h})}) }catch(e){ ok=false; y={detail:e.message} }
+      d.append(Object.assign(document.createElement('div'),{className:'card '+(ok?'ok':'warn'),textContent:ok?'Aprobada: '+(y.encoladas||[]).join(', '):'Error: '+y.detail})); cargarPend()};
     d.append(document.createElement('br'),b); box.append(d)} }
 let blob=null; const card=(t,c)=>Object.assign(document.createElement('div'),{className:'card '+(c||''),textContent:t});
 $('img').onchange=e=>{const f=e.target.files[0]; if(f){blob=f;$('prev').src=URL.createObjectURL(f);$('prev').style.display='block'}};
@@ -596,7 +674,9 @@ $('ajIntro').onclick=()=>{ $('ajustes').classList.remove('on'); abrirWizard() };
 // Tu acceso
 let YO={};
 async function pintarAcceso(){ try{ YO=await api('/v1/yo'); $('ajYo').textContent=`Conectado como ${YO.usuario}${YO.admin?' · administrador':''}${YO.aprobador?' · aprueba solicitudes':''}.`;
-    $('ajAdmin').hidden=!YO.admin; const ks=await api('/v1/yo/claves');
+    $('ajAdmin').hidden=!YO.admin; const df=await api('/v1/yo/2fa');
+    $('ajDfV').textContent=df.activo?`Activa · ${df.respaldos} códigos de respaldo`:'Desactivada'; $('ajDf').textContent=df.activo?'Desactivar':'Activar'; $('ajDf').dataset.on=df.activo?'1':'';
+    const ks=await api('/v1/yo/claves');
     $('ajClaves').replaceChildren(...ks.map(k=>{ const d=document.createElement('div'); d.className='kl';
       d.append(Object.assign(document.createElement('span'),{textContent:`${k.etiqueta} · …${k.fin} · ${k.ultimo_uso?'usada '+k.ultimo_uso.slice(5,16):'sin uso'}`})); return d })) }catch(e){} }
 $('ajCodigo').onclick=async()=>{ try{ const j=await api('/v1/yo/codigo',{method:'POST',body:JSON.stringify({etiqueta:''})});
@@ -607,7 +687,23 @@ $('ajRotar').onclick=async()=>{ if(!confirm('¿Cambiar la clave de este disposit
   try{ const j=await api('/v1/yo/clave',{method:'POST',body:JSON.stringify({etiqueta:etiquetaDisp()})}); localStorage.k=j.clave;
     revelar('Clave nueva de este dispositivo',j.clave,'Este dispositivo ya la guardó. Cópiala solo si la usas en otro lado (por ejemplo, en instalar-ivo.ps1 para los agentes).'); pintarAcceso() }
   catch(e){ $('ajMsg').textContent='⚠ '+e.message } };
-$('ajSalir').onclick=()=>{ if(!confirm('¿Desconectar este dispositivo? Necesitarás un código para volver a entrar.')) return; delete localStorage.k; location.reload() };
+$('ajDf').onclick=async()=>{ try{
+    if($('ajDf').dataset.on){ if(!confirm('¿Desactivar la verificación en dos pasos?')) return; await api('/v1/yo/2fa/desactivar',{method:'POST',body:'{}'}); return pintarAcceso() }
+    $('ajustes').classList.remove('on'); await abrirDosfa(false) }catch(e){ $('ajMsg').textContent='⚠ '+e.message } };
+async function abrirDosfa(obligatoria){ const j=await api('/v1/yo/2fa/iniciar',{method:'POST',body:'{}'});
+  $('dfQr').innerHTML=j.qr_svg; $('dfSec').textContent=j.secreto; $('dfCod').value=''; $('dfMsg').textContent='';
+  $('dfApp').hidden=!MOBILE; $('dfApp').href=j.uri; $('dfObl').hidden=!obligatoria; $('dfCerrar').hidden=!!obligatoria;
+  $('dosfa').classList.add('on'); if(TRAY) modo('chat'); setTimeout(()=>$('dfCod').focus(),50) }
+$('fDf').onsubmit=async e=>{ e.preventDefault();
+  try{ const j=await api('/v1/yo/2fa/confirmar',{method:'POST',body:JSON.stringify({codigo:$('dfCod').value})}); $('dosfa').classList.remove('on'); $('dfQr').replaceChildren(); $('dfSec').textContent='';
+    revelar('Códigos de respaldo',j.respaldo.join('   '),'Guárdalos fuera del teléfono (ej. impresos). Cada uno sirve una vez si pierdes el teléfono. No se vuelven a mostrar.') }
+  catch(err){ $('dfMsg').textContent='⚠ '+err.message } };
+$('dfCerrar').onclick=()=>{ $('dosfa').classList.remove('on'); $('dfQr').replaceChildren(); $('dfSec').textContent='' };
+$('ajSalir').onclick=async()=>{ if(!confirm('¿Desconectar este dispositivo? Tendrás que iniciar sesión de nuevo.')) return;
+  await fetch('/v1/yo/salir',{method:'POST',headers:H()}).catch(()=>{}); delete localStorage.k; location.reload() };
+$('fPw').onsubmit=async e=>{ e.preventDefault();
+  try{ await api('/v1/yo/password',{method:'POST',body:JSON.stringify({actual:$('pwA').value,nueva:$('pwN').value})}); $('ajMsg').textContent='Contraseña actualizada ✓' }
+  catch(err){ $('ajMsg').textContent='⚠ '+err.message } $('pwA').value=''; $('pwN').value='' };
 $('ajAdmin').onclick=()=>{ $('ajustes').classList.remove('on'); abrirAdmin() };
 // Panel de administración
 const PERM={chat:'Chat',crear:'Crear',aprobar:'Aprobar',borradores:'Borradores',correos:'Correos',agente:'Agente'};
@@ -622,7 +718,8 @@ async function pintarAdmin(){ try{ const j=await api('/v1/admin/usuarios'); PERM
   catch(e){ $('adMsg').textContent='⚠ '+e.message } }
 function tarjetaUsr(u){ const d=document.createElement('div'); d.className='usr'+(u.activo?'':' off');
   const top=document.createElement('div'); top.className='top';
-  top.append(Object.assign(document.createElement('b'),{textContent:u.nombre||u.upn}),Object.assign(document.createElement('span'),{className:'pill',textContent:u.rol==='admin'?'admin':u.activo?'activo':'desactivado'}));
+  top.append(Object.assign(document.createElement('b'),{textContent:u.nombre||u.upn}),...(u.dosfa?[Object.assign(document.createElement('span'),{className:'pill',textContent:'🔐 2FA'})]:[]),
+    Object.assign(document.createElement('span'),{className:'pill',textContent:u.rol==='admin'?'admin':u.activo?'activo':'desactivado'}));
   const sub=Object.assign(document.createElement('div'),{className:'sub',textContent:u.nombre?u.upn:''});
   const perms=document.createElement('div'); perms.className='perms';
   const patch=async body=>{ try{ await api('/v1/admin/usuarios/'+encodeURIComponent(u.upn),{method:'PATCH',body:JSON.stringify(body)}); $('adMsg').textContent='' }catch(e){ $('adMsg').textContent='⚠ '+e.message } pintarAdmin() };
@@ -637,10 +734,18 @@ function tarjetaUsr(u){ const d=document.createElement('div'); d.className='usr'
     ks.append(r) }
   const acc=document.createElement('div'); acc.className='fila'; acc.style.cssText='flex-wrap:wrap;justify-content:flex-start;margin-top:8px';
   const b=(t,fn,cls='')=>Object.assign(document.createElement('button'),{className:'btn sm '+cls,textContent:t,onclick:fn});
-  acc.append(b('Código para vincular',async()=>{ try{ const j=await api(`/v1/admin/usuarios/${encodeURIComponent(u.upn)}/codigo`,{method:'POST',body:'{}'});
+  const invitar=async borrador=>{ const tipo=u.con_pass?'restablecer':'invitacion';
+    if(u.con_pass&&!confirm(`¿Enviar a ${u.upn} un enlace para cambiar su contraseña? El enlace anterior deja de servir.`)) return;
+    try{ const j=await api(`/v1/admin/usuarios/${encodeURIComponent(u.upn)}/invitacion`,{method:'POST',body:JSON.stringify({tipo,borrador})});
+      revelar(borrador?'Correo de acceso en tu Outlook':'Enlace de acceso',j.url,(borrador?'Quedó como borrador en tu Outlook: revísalo y envíalo tú. ':'Envíaselo por Teams o correo. ')+
+        `Sirve una vez y vence en ${j.horas} h. Al abrirlo crea su contraseña y su verificación en dos pasos.`); pintarAdmin() }catch(e){ $('adMsg').textContent='⚠ '+e.message } };
+  acc.append(b(u.con_pass?'Enlace para nueva contraseña':'Enlace de acceso',()=>invitar(false)),b('✉ Correo de acceso',()=>invitar(true)),
+    b('Código para vincular',async()=>{ try{ const j=await api(`/v1/admin/usuarios/${encodeURIComponent(u.upn)}/codigo`,{method:'POST',body:'{}'});
         revelar('Código de vinculación',j.codigo,`Para ${u.upn}. Vence en ${j.minutos} min y sirve una sola vez.`) }catch(e){ $('adMsg').textContent='⚠ '+e.message } }),
     b('Clave para agente',async()=>{ const etq=prompt('¿Para qué es la clave? (ej. Agentes PC Diego)','Agentes de Windows'); if(!etq) return;
         try{ const j=await api(`/v1/admin/usuarios/${encodeURIComponent(u.upn)}/claves`,{method:'POST',body:JSON.stringify({etiqueta:etq})}); revelar('Clave nueva · '+etq,j.clave); pintarAdmin() }catch(e){ $('adMsg').textContent='⚠ '+e.message } }),
+    ...(u.dosfa?[b('Restablecer 2FA',async()=>{ if(!confirm(`¿Quitar la verificación en dos pasos de ${u.upn}? Deberá activarla de nuevo.`)) return;
+        try{ await api(`/v1/admin/usuarios/${encodeURIComponent(u.upn)}/2fa/restablecer`,{method:'POST',body:'{}'}); pintarAdmin() }catch(e){ $('adMsg').textContent='⚠ '+e.message } })]:[]),
     b(u.rol==='admin'?'Quitar admin':'Hacer admin',()=>patch({rol:u.rol==='admin'?'usuario':'admin'})),
     b(u.activo?'Desactivar':'Activar',()=>{ if(!u.activo||confirm(`¿Desactivar a ${u.upn}? Todas sus claves dejan de funcionar.`)) patch({activo:!u.activo}) }));
   d.append(top,sub,perms,ks,acc); return d }
@@ -648,8 +753,9 @@ $('adNuevo').onsubmit=async e=>{ e.preventDefault();
   try{ await api('/v1/admin/usuarios',{method:'POST',body:JSON.stringify({upn:$('adUpn').value,nombre:$('adNom').value,rol:$('adRol').checked?'admin':'usuario',
       scopes:[...$('adPerms').querySelectorAll('.perm.on')].map(x=>x.title)})});
     const upn=$('adUpn').value.trim().toLowerCase(); $('adUpn').value=''; $('adNom').value=''; $('adRol').checked=false;
-    const j=await api(`/v1/admin/usuarios/${encodeURIComponent(upn)}/codigo`,{method:'POST',body:'{}'});
-    revelar('Usuario creado',j.codigo,`Código de vinculación para ${upn}: vence en ${j.minutos} min y sirve una vez.`); pintarAdmin() }
+    const j=await api(`/v1/admin/usuarios/${encodeURIComponent(upn)}/invitacion`,{method:'POST',body:JSON.stringify({tipo:'invitacion',borrador:$('adMail').checked})});
+    revelar('Usuario creado',j.url,($('adMail').checked?'El correo quedó como borrador en tu Outlook. ':'Envíale este enlace por Teams o correo. ')+
+      `Sirve una vez y vence en ${j.horas} h: ahí crea su contraseña y su verificación en dos pasos.`); pintarAdmin() }
   catch(err){ $('adMsg').textContent='⚠ '+err.message } };
 $('adCerrar').onclick=()=>$('admin').classList.remove('on');
 $('ajProbar').onclick=()=>{ $('ajustes').classList.remove('on'); if(!TRAY) document.body.classList.add('demo');
@@ -657,7 +763,7 @@ $('ajProbar').onclick=()=>{ $('ajustes').classList.remove('on'); if(!TRAY) docum
   if(!TRAY) setTimeout(()=>{document.body.classList.remove('demo');sinRevisar--},100) };
 fetch('/health').then(r=>r.json()).then(j=>$('ajVer').textContent=`${j.nombre||'IVO'} · Soporte TI NC · servidor en línea`).catch(()=>{});
 
-function arrancar(){ cargarPrefs(); stream(); cargarCasos(); cargarPend(); cargarProx(); cargarCmds(); initPush(); fetch('/v1/yo',{headers:H()}).then(r=>r.ok&&r.json()).then(j=>{if(j){localStorage.u=j.usuario;YO=j}}) }
+function arrancar(){ cargarPrefs(); stream(); cargarCasos(); cargarPend(); cargarProx(); cargarCmds(); initPush(); fetch('/v1/yo',{headers:H()}).then(r=>r.ok&&r.json()).then(j=>{if(j){localStorage.u=j.usuario;YO=j; if(j.configurar_2fa&&!$('dosfa').classList.contains('on')) abrirDosfa(true).catch(()=>{})}}) }
 arrancar(); if(qs.get('caso')){tab('casos');abrirCaso(qs.get('caso'))}
 setInterval(()=>{if(!document.hidden){cargarPend()}},60000);
 </script></body></html>

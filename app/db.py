@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 import sqlite3
-from contextlib import contextmanager
+import threading
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 
 from app.config import settings
@@ -142,6 +143,10 @@ CREATE TABLE IF NOT EXISTS claves (               -- una por dispositivo (PC, ce
 );
 CREATE INDEX IF NOT EXISTS ix_claves_upn ON claves(upn);
 CREATE TABLE IF NOT EXISTS codigos (hash TEXT PRIMARY KEY, upn TEXT NOT NULL, etiqueta TEXT, vence TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS respaldo_2fa (hash TEXT PRIMARY KEY, upn TEXT NOT NULL, usado TEXT);
+-- Invitaciones (crear contraseña) y restablecimientos: URL de un solo uso con vencimiento
+CREATE TABLE IF NOT EXISTS invitaciones (hash TEXT PRIMARY KEY, upn TEXT NOT NULL, tipo TEXT NOT NULL, vence TEXT NOT NULL,
+    creado_por TEXT, creado_en TEXT DEFAULT (datetime('now')));
 
 -- Agenda y recordatorios (app/recordatorios.py)
 CREATE TABLE IF NOT EXISTS eventos (
@@ -162,24 +167,83 @@ CREATE TABLE IF NOT EXISTS olvidos_avisados (clave TEXT NOT NULL, dia TEXT NOT N
 """
 
 
-def connect(path: Path | None = None) -> sqlite3.Connection:
+class _Resultado:
+    """Filas ya leídas dentro del candado: se pueden recorrer fuera de él sin tocar la conexión."""
+    __slots__ = ("_filas", "rowcount", "lastrowid", "description")
+
+    def __init__(self, cur: sqlite3.Cursor):
+        self._filas = cur.fetchall()
+        self.rowcount, self.lastrowid, self.description = cur.rowcount, cur.lastrowid, cur.description
+
+    def fetchone(self):
+        return self._filas[0] if self._filas else None
+
+    def fetchall(self):
+        return list(self._filas)
+
+    def __iter__(self):
+        return iter(self._filas)
+
+
+class Conexion:
+    """Una conexión SQLite compartida por los hilos de FastAPI. sqlite3 no admite usar la misma conexión desde
+    varios hilos a la vez (InterfaceError «bad parameter or other API misuse» con peticiones en paralelo), así
+    que cada sentencia, y cada transacción completa de tx(), se ejecuta con un candado reentrante."""
+
+    def __init__(self, con: sqlite3.Connection):
+        self._con = con
+        self._lock = threading.RLock()
+
+    def execute(self, sql: str, params=()) -> _Resultado:
+        with self._lock:
+            return _Resultado(self._con.execute(sql, params))
+
+    def executemany(self, sql: str, seq) -> _Resultado:
+        with self._lock:
+            return _Resultado(self._con.executemany(sql, seq))
+
+    def executescript(self, sql: str):
+        with self._lock:
+            return self._con.executescript(sql)
+
+    def __getattr__(self, nombre):                     # iterdump, close, row_factory, total_changes...
+        return getattr(self._con, nombre)
+
+
+def connect(path: Path | None = None) -> Conexion:
     path = path or settings.db_path
     path.parent.mkdir(parents=True, exist_ok=True)
     con = sqlite3.connect(path, isolation_level=None, check_same_thread=False)
     con.row_factory = sqlite3.Row
     con.executescript(SCHEMA)
-    return con
+    _migrar(con)
+    return Conexion(con)
+
+
+# Columnas nuevas en tablas que ya existen en bases instaladas (CREATE IF NOT EXISTS no las agrega)
+_COLUMNAS = {"usuarios": {"totp_secreto": "TEXT", "totp_activo": "INTEGER NOT NULL DEFAULT 0",
+                          "totp_ultimo": "INTEGER NOT NULL DEFAULT 0", "pass_hash": "TEXT",
+                          "pass_cambiada": "TEXT"}}
+
+
+def _migrar(con: sqlite3.Connection) -> None:
+    for tabla, cols in _COLUMNAS.items():
+        existentes = {r[1] for r in con.execute(f"PRAGMA table_info({tabla})")}
+        for col, tipo in cols.items():
+            if col not in existentes:
+                con.execute(f"ALTER TABLE {tabla} ADD COLUMN {col} {tipo}")
 
 
 @contextmanager
 def tx(con: sqlite3.Connection):
-    con.execute("BEGIN IMMEDIATE")
-    try:
-        yield con
-        con.execute("COMMIT")
-    except Exception:
-        con.execute("ROLLBACK")
-        raise
+    with getattr(con, "_lock", None) or nullcontext():   # ningún otro hilo se cuela en medio de la transacción
+        con.execute("BEGIN IMMEDIATE")
+        try:
+            yield con
+            con.execute("COMMIT")
+        except Exception:
+            con.execute("ROLLBACK")
+            raise
 
 
 def audit(con: sqlite3.Connection, usuario: str, evento: str, solicitud_id: str | None = None, detalle: str = "") -> None:

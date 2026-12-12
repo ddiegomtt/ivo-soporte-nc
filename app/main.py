@@ -4,7 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
 from fastapi.concurrency import run_in_threadpool
@@ -25,7 +25,7 @@ from app.mail_templates import catalogo
 from app.security import is_approver, require_admin, require_principal, require_scope, require_user, setup_logging
 
 setup_logging()
-app = FastAPI(title="IVO · Soporte TI", version="0.9.0", docs_url="/docs")
+app = FastAPI(title="IVO · Soporte TI", version="0.10.0", docs_url="/docs")
 con = db.connect()
 User = Annotated[str, Depends(require_user)]
 Creador = Annotated[str, Depends(require_scope("crear"))]
@@ -77,7 +77,9 @@ def health():
 @app.get("/v1/yo")
 def yo(p: Principal):
     return {"usuario": p[0], "scopes": sorted(p[1]), "aprobador": is_approver(p[0]),
-            "admin": USUARIOS.activo() and USUARIOS.es_admin(p[0])}
+            "admin": USUARIOS.activo() and USUARIOS.es_admin(p[0]),
+            # quien entra con contraseña debe tener 2FA: la app abre la configuración si falta
+            "configurar_2fa": USUARIOS.activo() and USUARIOS.tiene_pass(p[0]) and not USUARIOS.tiene_2fa(p[0])}
 
 
 # --- Usuarios, claves y vinculación ----------------------------------------------
@@ -103,6 +105,7 @@ class ClaveIn(BaseModel):
 class CodigoIn(BaseModel):
     codigo: str
     etiqueta: str = ""
+    otp: str = ""                   # 6 dígitos de la app autenticadora, si el usuario tiene 2FA
 
 
 def _u_err(e: Exception):
@@ -110,6 +113,21 @@ def _u_err(e: Exception):
 
 
 NO_CACHE = {"Cache-Control": "no-store"}
+Clave = Annotated[str, Header(alias="X-API-Key")]
+Otp = Annotated[str, Header(alias="X-IVO-2FA")]
+
+
+def _2fa(user: str, clave: str, otp: str) -> None:
+    """Acciones sensibles: si el usuario activó la verificación en dos pasos, exige los 6 dígitos (o un código
+    de respaldo) en la cabecera X-IVO-2FA. La app los pide sola cuando recibe 401 «2fa_requerido»."""
+    if not USUARIOS.activo():
+        return
+    try:
+        USUARIOS.exigir_2fa(user, clave, otp)
+    except usuarios.Requiere2FA:
+        raise HTTPException(401, "2fa_requerido") from None
+    except usuarios.UsuarioError as e:
+        raise _u_err(e) from e
 
 
 def _con_clave(datos: dict):
@@ -124,7 +142,8 @@ def admin_usuarios(admin: Admin):
 
 
 @app.post("/v1/admin/usuarios")
-def admin_crear(u: UsuarioIn, admin: Admin):
+def admin_crear(u: UsuarioIn, admin: Admin, clave: Clave = "", otp: Otp = ""):
+    _2fa(admin, clave, otp)
     try:
         return USUARIOS.crear(admin, u.upn, u.nombre, u.scopes, u.rol)
     except usuarios.UsuarioError as e:
@@ -132,7 +151,8 @@ def admin_crear(u: UsuarioIn, admin: Admin):
 
 
 @app.patch("/v1/admin/usuarios/{upn}")
-def admin_editar(upn: str, u: UsuarioPatch, admin: Admin):
+def admin_editar(upn: str, u: UsuarioPatch, admin: Admin, clave: Clave = "", otp: Otp = ""):
+    _2fa(admin, clave, otp)
     try:
         return USUARIOS.actualizar(admin, upn, **u.model_dump())
     except usuarios.UsuarioError as e:
@@ -140,8 +160,9 @@ def admin_editar(upn: str, u: UsuarioPatch, admin: Admin):
 
 
 @app.post("/v1/admin/usuarios/{upn}/claves")
-def admin_clave(upn: str, c: ClaveIn, admin: Admin):
+def admin_clave(upn: str, c: ClaveIn, admin: Admin, clave: Clave = "", otp: Otp = ""):
     """Clave nueva para un dispositivo o agente. Se muestra una sola vez."""
+    _2fa(admin, clave, otp)
     try:
         kid, clave = USUARIOS.emitir_clave(admin, upn, c.etiqueta or "Clave manual", c.clave)
     except usuarios.UsuarioError as e:
@@ -150,7 +171,8 @@ def admin_clave(upn: str, c: ClaveIn, admin: Admin):
 
 
 @app.post("/v1/admin/claves/{kid}/rotar")
-def admin_rotar(kid: str, c: ClaveIn, admin: Admin):
+def admin_rotar(kid: str, c: ClaveIn, admin: Admin, clave: Clave = "", otp: Otp = ""):
+    _2fa(admin, clave, otp)
     try:
         return _con_clave({"id": kid, "clave": USUARIOS.rotar(admin, kid, c.clave)})
     except usuarios.UsuarioError as e:
@@ -158,7 +180,8 @@ def admin_rotar(kid: str, c: ClaveIn, admin: Admin):
 
 
 @app.delete("/v1/admin/claves/{kid}")
-def admin_revocar(kid: str, admin: Admin):
+def admin_revocar(kid: str, admin: Admin, clave: Clave = "", otp: Otp = ""):
+    _2fa(admin, clave, otp)
     try:
         USUARIOS.revocar(admin, kid)
     except usuarios.UsuarioError as e:
@@ -167,8 +190,9 @@ def admin_revocar(kid: str, admin: Admin):
 
 
 @app.post("/v1/admin/usuarios/{upn}/codigo")
-def admin_codigo(upn: str, c: ClaveIn, admin: Admin):
+def admin_codigo(upn: str, c: ClaveIn, admin: Admin, clave: Clave = "", otp: Otp = ""):
     """Código de un solo uso (10 min) para vincular un dispositivo sin escribir claves."""
+    _2fa(admin, clave, otp)
     try:
         return USUARIOS.codigo(admin, upn, c.etiqueta)
     except usuarios.UsuarioError as e:
@@ -186,8 +210,9 @@ def mis_claves(user: User):
 
 
 @app.post("/v1/yo/clave")
-def mi_clave(user: User, c: ClaveIn | None = None, x_api_key: Annotated[str, Header()] = ""):
+def mi_clave(user: User, c: ClaveIn | None = None, x_api_key: Annotated[str, Header()] = "", otp: Otp = ""):
     """Rota la clave con la que se hizo esta petición (este dispositivo). La anterior deja de servir."""
+    _2fa(user, x_api_key, otp)
     kid = USUARIOS.clave_id(x_api_key)
     if not kid:
         raise HTTPException(409, "Esta clave viene del .env: pide al administrador una clave nueva")
@@ -195,8 +220,9 @@ def mi_clave(user: User, c: ClaveIn | None = None, x_api_key: Annotated[str, Hea
 
 
 @app.post("/v1/yo/codigo")
-def mi_codigo(user: User, c: ClaveIn):
+def mi_codigo(user: User, c: ClaveIn, clave: Clave = "", otp: Otp = ""):
     """Código para vincular otro dispositivo propio (ej. el celular) sin escribir la clave."""
+    _2fa(user, clave, otp)
     try:
         return USUARIOS.codigo(user, user, c.etiqueta)
     except usuarios.UsuarioError as e:
@@ -207,10 +233,147 @@ def mi_codigo(user: User, c: ClaveIn):
 def vincular(c: CodigoIn):
     """Sin clave: canjea el código de un solo uso por la clave propia de este dispositivo."""
     try:
-        upn, clave = USUARIOS.canjear(c.codigo, c.etiqueta)
+        upn, clave = USUARIOS.canjear(c.codigo, c.etiqueta, c.otp)
+    except usuarios.Requiere2FA:
+        raise HTTPException(401, "2fa_requerido") from None
     except usuarios.UsuarioError as e:
         raise _u_err(e) from e
     return _con_clave({"usuario": upn, "clave": clave})
+
+
+class OtpIn(BaseModel):
+    codigo: str
+
+
+@app.get("/v1/yo/2fa")
+def mi_2fa(user: User):
+    return {"activo": USUARIOS.tiene_2fa(user), "respaldos": USUARIOS.respaldos_restantes(user)}
+
+
+@app.post("/v1/yo/2fa/iniciar")
+def mi_2fa_iniciar(user: User):
+    """QR para escanear con Duo Mobile / Microsoft Authenticator / Google Authenticator."""
+    try:
+        return _con_clave(USUARIOS.iniciar_2fa(user))
+    except usuarios.UsuarioError as e:
+        raise _u_err(e) from e
+
+
+@app.post("/v1/yo/2fa/confirmar")
+def mi_2fa_confirmar(o: OtpIn, user: User):
+    try:
+        return _con_clave({"respaldo": USUARIOS.confirmar_2fa(user, o.codigo)})
+    except usuarios.UsuarioError as e:
+        raise _u_err(e) from e
+
+
+@app.post("/v1/yo/2fa/desactivar")
+def mi_2fa_quitar(user: User, clave: Clave = "", otp: Otp = ""):
+    if not USUARIOS.tiene_2fa(user):
+        return {"ok": True}
+    USUARIOS._verif.pop(USUARIOS.clave_id(clave) or "env", None)   # desactivar siempre pide código fresco
+    _2fa(user, clave, otp)
+    USUARIOS.quitar_2fa(user, user)
+    return {"ok": True}
+
+
+@app.post("/v1/admin/usuarios/{upn}/2fa/restablecer")
+def admin_2fa_reset(upn: str, admin: Admin, clave: Clave = "", otp: Otp = ""):
+    """Para quien perdió el teléfono: le quita el 2FA y lo vuelve a activar desde su dispositivo."""
+    _2fa(admin, clave, otp)
+    try:
+        USUARIOS.quitar_2fa(admin, upn)
+    except usuarios.UsuarioError as e:
+        raise _u_err(e) from e
+    return {"ok": True}
+
+
+class InvitacionIn(BaseModel):
+    tipo: Literal["invitacion", "restablecer"] = "invitacion"
+    borrador: bool = False          # true: deja el correo como BORRADOR en el Outlook del admin (nunca se envía)
+
+
+@app.post("/v1/admin/usuarios/{upn}/invitacion")
+def admin_invitar(upn: str, i: InvitacionIn, admin: Admin, clave: Clave = "", otp: Otp = ""):
+    """Enlace de un solo uso (72 h) para que la persona cree su contraseña y su 2FA. Reemplaza al anterior."""
+    _2fa(admin, clave, otp)
+    try:
+        inv = USUARIOS.invitar(admin, upn, i.tipo)
+        u = USUARIOS.obtener(upn)
+    except usuarios.UsuarioError as e:
+        raise _u_err(e) from e
+    if i.borrador:
+        try:
+            with db.tx(con):
+                inv["borrador"] = drafts.create(con, admin, "invitacion_ivo",
+                                                {"para": upn, "nombre": u.get("nombre") or "", **inv})
+        except drafts.TemplateError as e:
+            raise HTTPException(422, str(e)) from e
+    return _con_clave(inv)
+
+
+class PassIn(BaseModel):
+    password: str
+    etiqueta: str = ""
+
+
+@app.get("/v1/invitacion/{token}")
+def ver_invitacion(token: str):
+    try:
+        return USUARIOS.ver_invitacion(token)
+    except usuarios.UsuarioError as e:
+        raise HTTPException(404, str(e)) from e
+
+
+@app.post("/v1/invitacion/{token}")
+def aceptar_invitacion(token: str, p: PassIn):
+    """Crea la contraseña y entrega la clave de sesión de este dispositivo. Si aún no tiene 2FA, la app lo exige."""
+    try:
+        upn, clave = USUARIOS.aceptar_invitacion(token, p.password, p.etiqueta)
+    except usuarios.UsuarioError as e:
+        raise HTTPException(404 if "venció" in str(e) or "usó" in str(e) else 422, str(e)) from e
+    return _con_clave({"usuario": upn, "clave": clave, "configurar_2fa": not USUARIOS.tiene_2fa(upn)})
+
+
+class LoginIn(BaseModel):
+    usuario: str
+    password: str
+    otp: str = ""
+    etiqueta: str = ""
+
+
+@app.post("/v1/login")
+def login(l: LoginIn):
+    """Correo + contraseña + código de la app autenticadora. Devuelve una clave propia de este dispositivo."""
+    try:
+        clave, configurar = USUARIOS.login(l.usuario, l.password, l.otp, l.etiqueta)
+    except usuarios.Requiere2FA:
+        raise HTTPException(401, "2fa_requerido") from None
+    except usuarios.UsuarioError as e:
+        raise HTTPException(429 if "intentos" in str(e) else 401, str(e)) from e
+    return _con_clave({"usuario": l.usuario.strip().lower(), "clave": clave, "configurar_2fa": configurar})
+
+
+class CambioPassIn(BaseModel):
+    actual: str
+    nueva: str
+
+
+@app.post("/v1/yo/password")
+def mi_password(c: CambioPassIn, user: User, clave: Clave = "", otp: Otp = ""):
+    _2fa(user, clave, otp)
+    try:
+        USUARIOS.cambiar_password(user, c.actual, c.nueva)
+    except usuarios.UsuarioError as e:
+        raise HTTPException(422, str(e)) from e
+    return {"ok": True}
+
+
+@app.post("/v1/yo/salir")
+def salir(user: User, clave: Clave = ""):
+    """Cierra la sesión de este dispositivo: su clave deja de servir."""
+    USUARIOS.salir(clave)
+    return {"ok": True}
 
 
 @app.get("/auth/ms/estado")
@@ -333,7 +496,8 @@ class Decision(BaseModel):
 
 
 @app.post("/v1/solicitudes/{sid}/decision")
-def decidir(sid: str, d: Decision, user: Aprobador):
+def decidir(sid: str, d: Decision, user: Aprobador, clave: Clave = "", otp: Otp = ""):
+    _2fa(user, clave, otp)
     try:
         row = approvals.decide(con, sid, user, d.aprobar, d.hash_prefix, d.motivo)
         if row["estado"] == "approved":
@@ -399,7 +563,8 @@ MAX_FILE = 25 * 1024 * 1024
 
 @app.post("/v1/chat")
 async def chat(p: Principal, mensaje: str = Form(...), historial: str = Form("[]"), canal: Canal = Form("windows"),
-               archivo_id: str = Form(""), archivo: UploadFile | None = File(None)):
+               archivo_id: str = Form(""), archivo: UploadFile | None = File(None), clave: Clave = "",
+               otp: Otp = ""):
     user, scopes = p
     try:
         hist = json.loads(historial or "[]")
@@ -419,6 +584,7 @@ async def chat(p: Principal, mensaje: str = Form(...), historial: str = Form("[]
             except ValueError as e:
                 raise HTTPException(415, str(e)) from e
     ctx = assistant.Ctx(con, user, scopes, canal, imagen=imagen, archivo_id=archivo_id or None)
+    ctx.clave, ctx.otp = clave, otp                     # /aprobar exige 2FA si el usuario lo activó
     if comandos.es_comando(mensaje):                   # /asignar, /recordar…: sin modelo, al instante
         out = await run_in_threadpool(comandos.ejecutar, ctx, mensaje)
         return {**out, "archivo_id": archivo_id or None}

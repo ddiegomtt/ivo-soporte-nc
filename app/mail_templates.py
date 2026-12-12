@@ -91,6 +91,19 @@ PLANTILLAS: dict[str, Plantilla] = {
                "<tr><td>Serie: {{ equipo.serie }}</td></tr><tr><td>Número de Etiqueta AF: {{ equipo.af }}</td></tr></table>",
         para=["Michael.Arce@aiep.cl", "Activo.Fijo@aiep.cl"], cc=["SoporteNC@aiep.cl"],
         requeridos=("equipo", "area", "responsable", "motivo")),
+    # Acceso a IVO: el enlace es de un solo uso y vence; nunca se envía la contraseña por correo
+    "invitacion_ivo": Plantilla(
+        asunto="{{ 'Restablece tu acceso a IVO' if tipo == 'restablecer' else 'Tu acceso a IVO, el asistente de Soporte TI' }}",
+        cuerpo="<p>Hola {{ nombre or para }},</p>"
+               "<p>{% if tipo == 'restablecer' %}Se pidió restablecer tu acceso a IVO.{% else %}"
+               "Se te habilitó el acceso a IVO, el asistente de Soporte TI NC.{% endif %} "
+               "Abre este enlace desde la red interna o la VPN para crear tu contraseña y activar la "
+               "verificación en dos pasos:</p>"
+               "<p><a href='{{ url }}'>{{ url }}</a></p>"
+               "<p>El enlace sirve una sola vez y vence en {{ horas }} horas. Para la verificación en dos pasos "
+               "necesitarás Duo Mobile, Google Authenticator, Microsoft Authenticator o Contraseñas de Apple.</p>"
+               "<p>Si no esperabas este correo, ignóralo y avisa a Soporte TI.</p>",
+        cc=[], requeridos=("para", "url")),
 }
 
 

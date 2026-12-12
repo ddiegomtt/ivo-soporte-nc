@@ -1,5 +1,6 @@
 """v0.9: usuarios y claves en la base, panel admin, vinculación con código e inicio con Microsoft."""
 import os
+import time
 
 import pytest
 from fastapi import HTTPException
@@ -137,3 +138,169 @@ def test_rotar_cambia_etiqueta(store):
     kid = store.clave_id("clave-diego-env")
     store.rotar("diego.morales@aiep.cl", kid, etiqueta="App Windows")
     assert store.claves_de("diego.morales@aiep.cl")[0]["etiqueta"] == "App Windows"
+
+
+# --- v0.10: verificación en dos pasos (TOTP local) ----------------------------------
+from app import dosfa  # noqa: E402
+
+
+def test_totp_vectores_rfc6238():
+    s = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"                     # "12345678901234567890"
+    assert [dosfa.codigo(s, t) for t in (59, 1111111109, 1234567890)] == ["287082", "081804", "005924"]
+    assert dosfa.verificar(s, "287082", 0, t=59) == 1
+    assert dosfa.verificar(s, "287082", 1, t=59) is None       # ya usado (anti-repetición)
+    assert dosfa.uri(s, "diego@aiep.cl").startswith("otpauth://totp/IVO%20Soporte%20TI%3Adiego%40aiep.cl?secret=")
+    assert dosfa.qr_svg("otpauth://x").startswith("<svg")
+
+
+def _secreto(store, upn):
+    r = store.con.execute("SELECT totp_secreto FROM usuarios WHERE upn=?", (upn,)).fetchone()
+    return dosfa.descifrar(store._f, r["totp_secreto"])
+
+
+def _activar(store, upn="diego.morales@aiep.cl"):
+    ini = store.iniciar_2fa(upn)
+    sec = ini["secreto"].replace(" ", "")
+    assert _secreto(store, upn) == sec and sec not in "\n".join(store.con.iterdump())   # cifrado en la base
+    with pytest.raises(usuarios.UsuarioError):
+        store.confirmar_2fa(upn, "000000")
+    respaldo = store.confirmar_2fa(upn, dosfa.codigo(sec))
+    return sec, respaldo
+
+
+def test_2fa_activar_exigir_y_gracia(store):
+    upn, clave = "diego.morales@aiep.cl", "clave-diego-env"
+    store.exigir_2fa(upn, clave, "")                            # sin 2FA activado no pide nada
+    sec, respaldo = _activar(store)
+    assert len(respaldo) == 10 and store.tiene_2fa(upn)
+    with pytest.raises(usuarios.Requiere2FA):
+        store.exigir_2fa(upn, clave, "")
+    with pytest.raises(usuarios.Requiere2FA):
+        store.exigir_2fa(upn, clave, dosfa.codigo(sec))          # el mismo código de la confirmación no vale 2 veces
+    store.exigir_2fa(upn, clave, dosfa.codigo(sec, time.time() + 30))
+    store.exigir_2fa(upn, clave, "")                            # 10 min de gracia en ESTE dispositivo
+    _, otra = store.emitir_clave(upn, upn, "Celular")
+    with pytest.raises(usuarios.Requiere2FA):
+        store.exigir_2fa(upn, otra, "")                         # otro dispositivo vuelve a pedirlo
+    store.exigir_2fa(upn, otra, respaldo[0])                    # código de respaldo, una vez
+    store._verif.clear()
+    with pytest.raises(usuarios.Requiere2FA):
+        store.exigir_2fa(upn, otra, respaldo[0])
+    assert store.respaldos_restantes(upn) == 9
+
+
+def test_2fa_vincular_y_limite(store):
+    upn = "jean.soto@aiep.cl"
+    sec, _ = _activar(store, upn)
+    c = store.codigo("diego.morales@aiep.cl", upn)["codigo"]
+    with pytest.raises(usuarios.Requiere2FA):
+        store.canjear(c, "iPhone")
+    assert store.canjear(c, "iPhone", dosfa.codigo(sec, time.time() + 30))[0] == upn   # el código seguía vivo
+    for _ in range(5):
+        with pytest.raises(usuarios.Requiere2FA):
+            store.exigir_2fa(upn, "x", "111111")
+    with pytest.raises(usuarios.UsuarioError, match="Demasiados"):
+        store.exigir_2fa(upn, "x", "222222")
+
+
+def test_2fa_restablecer_por_admin(store):
+    _activar(store, "jean.soto@aiep.cl")
+    store.quitar_2fa("diego.morales@aiep.cl", "jean.soto@aiep.cl")
+    assert not store.tiene_2fa("jean.soto@aiep.cl") and store.respaldos_restantes("jean.soto@aiep.cl") == 0
+    assert "admin:2fa_restablecido" in [b["evento"] for b in store.bitacora()]
+    assert store.obtener("jean.soto@aiep.cl")["dosfa"] is False
+
+
+def test_aprobar_por_chat_pide_2fa(store, con):  # noqa: F811
+    from app import comandos
+    from app.assistant import Ctx
+    sec, _ = _activar(store)
+    ctx = Ctx(con, "diego.morales@aiep.cl", frozenset(security.SCOPES), "windows")
+    ctx.clave, ctx.otp = "clave-diego-env", ""
+    r = comandos.ejecutar(ctx, "/aprobar abcdef 12345678")
+    assert "verificación en dos pasos" in r["respuesta"]
+
+
+
+# --- invitación, contraseña e inicio de sesión ---------------------------------------
+ADM = "diego.morales@aiep.cl"
+
+
+def _tok(inv):
+    assert inv["url"].startswith(usuarios.URL_BASE + "/?invitacion=")
+    return inv["url"].split("invitacion=")[1]
+
+
+def test_invitacion_password_login_y_2fa(store, con):  # noqa: F811
+    store.crear(ADM, "nuevo@aiep.cl", "Nuevo", ["chat"])
+    tok = _tok(store.invitar(ADM, "nuevo@aiep.cl"))
+    assert store.ver_invitacion(tok)["upn"] == "nuevo@aiep.cl"
+    for mala in ("corta", "nuevo-Clave-2026!", "aaaaaaaaaaaaaa"):
+        with pytest.raises(usuarios.UsuarioError):
+            store.aceptar_invitacion(tok, mala)
+    upn, k = store.aceptar_invitacion(tok, "Mesa-Azul-Volcan-77", "iPhone")
+    assert upn == "nuevo@aiep.cl" and security._lookup(k)[0] == upn
+    assert store.tiene_pass(upn) and not store.tiene_2fa(upn)
+    with pytest.raises(usuarios.UsuarioError):                       # un solo uso
+        store.aceptar_invitacion(tok, "Mesa-Azul-Volcan-77")
+    # argon2id en la base, nunca la contraseña
+    ph = con.execute("SELECT pass_hash FROM usuarios WHERE upn=?", (upn,)).fetchone()[0]
+    assert ph.startswith("$argon2id$") and "Mesa-Azul" not in "\n".join(con.iterdump())
+    # login genérico
+    with pytest.raises(usuarios.UsuarioError, match="Correo o contraseña incorrectos"):
+        store.login(upn, "x" * 14)
+    with pytest.raises(usuarios.UsuarioError, match="Correo o contraseña incorrectos"):
+        store.login("nadie@aiep.cl", "x" * 14)
+    k1, configurar = store.login("Nuevo@aiep.cl", "Mesa-Azul-Volcan-77", etiqueta="PC")
+    assert configurar is True and security._lookup(k1)[0] == upn
+    # con 2FA el login exige el código
+    sec = store.iniciar_2fa(upn)["secreto"].replace(" ", "")
+    store.confirmar_2fa(upn, dosfa.codigo(sec))
+    with pytest.raises(usuarios.Requiere2FA):
+        store.login(upn, "Mesa-Azul-Volcan-77")
+    k2, configurar = store.login(upn, "Mesa-Azul-Volcan-77", dosfa.codigo(sec, time.time() + 30))
+    assert configurar is False
+    store.salir(k2)
+    with pytest.raises(HTTPException):
+        security._lookup(k2)
+    assert security._lookup(k1)[0] == upn
+    # cambiar contraseña
+    with pytest.raises(usuarios.UsuarioError):
+        store.cambiar_password(upn, "mala-mala-mala", "Otra-Clave-Larga-99")
+    store.cambiar_password(upn, "Mesa-Azul-Volcan-77", "Otra-Clave-Larga-99")
+    with pytest.raises(usuarios.UsuarioError):
+        store.login(upn, "Mesa-Azul-Volcan-77", dosfa.codigo(sec, time.time() + 60))
+
+
+def test_login_limite_y_restablecer(store):
+    store.crear(ADM, "otra@aiep.cl", "", ["chat"])
+    store.aceptar_invitacion(_tok(store.invitar(ADM, "otra@aiep.cl")), "Rio-Verde-Lago-2026")
+    for _ in range(5):
+        with pytest.raises(usuarios.UsuarioError, match="incorrectos"):
+            store.login("otra@aiep.cl", "mala-mala-mala")
+    with pytest.raises(usuarios.UsuarioError, match="intentos"):
+        store.login("otra@aiep.cl", "Rio-Verde-Lago-2026")
+    t1 = _tok(store.invitar(ADM, "otra@aiep.cl", "restablecer"))
+    t2 = _tok(store.invitar(ADM, "otra@aiep.cl", "restablecer"))
+    with pytest.raises(usuarios.UsuarioError):                       # la anterior queda invalidada
+        store.ver_invitacion(t1)
+    assert store.ver_invitacion(t2)["tipo"] == "restablecer"
+    store.actualizar(ADM, "otra@aiep.cl", activo=False)              # desactivado: enlace inútil
+    with pytest.raises(usuarios.UsuarioError):
+        store.ver_invitacion(t2)
+
+
+def test_invitacion_vencida(store, con):  # noqa: F811
+    store.crear(ADM, "v@aiep.cl", "", ["chat"])
+    tok = _tok(store.invitar(ADM, "v@aiep.cl"))
+    con.execute("UPDATE invitaciones SET vence=datetime('now','-1 minute')")
+    with pytest.raises(usuarios.UsuarioError, match="venció"):
+        store.aceptar_invitacion(tok, "Rio-Verde-Lago-2026")
+
+
+def test_plantilla_invitacion_sin_secretos():
+    from app.mail_templates import render
+    out = render("invitacion_ivo", {"para": "jean@aiep.cl", "nombre": "Jean", "url": "https://jarvis.lan/?invitacion=abc",
+                                    "horas": 72, "tipo": "invitacion"})
+    assert out["para"] == ["jean@aiep.cl"] and out["cc"] == [] and "invitacion=abc" in out["cuerpo_html"]
+    assert "Jean" in out["cuerpo_html"] and "72 horas" in out["cuerpo_html"]

@@ -20,11 +20,17 @@ import threading
 import time
 from pathlib import Path
 
-from app import db
+import argon2
+
+from app import db, dosfa
 from app.config import settings
 from app.security import DEFAULT_SCOPES, SCOPES, _parse_keys_raw
 
 ROLES = ("admin", "usuario")
+MIN_PASS = 12
+INVITACION_H = 72
+URL_BASE = os.getenv("IVO_URL", "https://jarvis.lan").rstrip("/")
+_PH = argon2.PasswordHasher()                     # argon2id, parámetros recomendados (RFC 9106)
 MIN_CLAVE = 20
 CODIGO_MIN = 10
 _ALFA = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"          # sin 0/O/1/I/L: se dicta y se escribe fácil
@@ -33,6 +39,10 @@ _UPN = re.compile(r"^[a-z0-9._%+-]+(@[a-z0-9.-]+\.[a-z]{2,})?$")
 
 class UsuarioError(ValueError):
     pass
+
+
+class Requiere2FA(UsuarioError):
+    """Falta o no vale el código de 6 dígitos de la app autenticadora."""
 
 
 def _pepper(data_dir: Path | None = None) -> bytes:
@@ -61,6 +71,10 @@ class Store:
         self._uso: dict[str, float] = {}
         self._lock = threading.Lock()
         self._fallos: list[float] = []
+        self._f = dosfa.fernet(self._pep)
+        self._verif: dict[str, float] = {}             # id de clave -> hasta cuándo vale la verificación 2FA
+        self._fallos2fa: dict[str, list[float]] = {}
+        self._fallos_login: dict[str, list[float]] = {}
 
     def hash(self, clave: str) -> str:
         return hmac.new(self._pep, clave.encode(), hashlib.sha256).hexdigest()
@@ -161,7 +175,7 @@ class Store:
             db.audit(self.con, quien, "admin:codigo_vinculacion", detalle=f"{upn} · {etiqueta}")
         return {"codigo": f"{cod[:4]}-{cod[4:]}", "minutos": CODIGO_MIN}
 
-    def canjear(self, codigo: str, etiqueta: str = "") -> tuple[str, str]:
+    def canjear(self, codigo: str, etiqueta: str = "", otp: str = "") -> tuple[str, str]:
         """Código de un solo uso -> clave del dispositivo. Frena fuerza bruta: 10 fallos por minuto en total."""
         ahora = time.monotonic()
         with self._lock:
@@ -176,6 +190,8 @@ class Store:
                 with self._lock:
                     self._fallos.append(ahora)
                 raise UsuarioError("Código inválido o vencido")
+            if self.tiene_2fa(r["upn"]) and not self._otp_ok(r["upn"], otp):
+                raise Requiere2FA("2fa_requerido")       # el código de vinculación sigue válido para reintentar
             self.con.execute("DELETE FROM codigos WHERE hash=?", (r["hash"],))
             u = self.con.execute("SELECT activo FROM usuarios WHERE upn=?", (r["upn"],)).fetchone()
             if not u or not u["activo"]:
@@ -185,6 +201,191 @@ class Store:
             self._guardar_clave(r["upn"], clave, etq)
             db.audit(self.con, r["upn"], "admin:dispositivo_vinculado", detalle=f"{r['upn']} · {etq}")
         return r["upn"], clave
+
+    # --- verificación en dos pasos (TOTP) ------------------------------------------------
+    def tiene_2fa(self, upn: str) -> bool:
+        r = self.con.execute("SELECT totp_activo FROM usuarios WHERE upn=?", (upn,)).fetchone()
+        return bool(r and r["totp_activo"])
+
+    def _otp_ok(self, upn: str, otp: str) -> bool:
+        """TOTP o código de respaldo. Máx. 5 fallos por usuario cada 5 min."""
+        if not otp:
+            return False
+        ahora = time.monotonic()
+        with self._lock:
+            f = [t for t in self._fallos2fa.get(upn, []) if ahora - t < 300]
+            self._fallos2fa[upn] = f
+            if len(f) >= 5:
+                raise UsuarioError("Demasiados códigos incorrectos. Espera 5 minutos.")
+        r = self.con.execute("SELECT totp_secreto, totp_ultimo FROM usuarios WHERE upn=?", (upn,)).fetchone()
+        sec = r and r["totp_secreto"] and dosfa.descifrar(self._f, r["totp_secreto"])
+        if sec:
+            c = dosfa.verificar(sec, otp, r["totp_ultimo"])
+            if c is not None:
+                self.con.execute("UPDATE usuarios SET totp_ultimo=? WHERE upn=?", (c, upn))
+                return True
+        cod = re.sub(r"[^A-Z0-9]", "", otp.upper())
+        if len(cod) == 8 and self.con.execute(
+                "UPDATE respaldo_2fa SET usado=datetime('now') WHERE hash=? AND upn=? AND usado IS NULL",
+                (self.hash("resp:" + cod), upn)).rowcount:
+            db.audit(self.con, upn, "admin:2fa_respaldo_usado", detalle=upn)
+            return True
+        with self._lock:
+            self._fallos2fa[upn].append(ahora)
+        return False
+
+    def exigir_2fa(self, upn: str, clave: str, otp: str = "") -> None:
+        """Para acciones sensibles. Sin 2FA activado no pide nada. Un código válido deja verificada esta clave
+        (este dispositivo) por 10 min."""
+        if not self.tiene_2fa(upn):
+            return
+        kid = self.clave_id(clave) or "env"
+        ahora = time.monotonic()
+        if self._verif.get(kid, 0) > ahora:
+            return
+        if not self._otp_ok(upn, otp):
+            raise Requiere2FA("2fa_requerido")
+        self._verif[kid] = ahora + dosfa.GRACIA_S
+
+    def iniciar_2fa(self, upn: str) -> dict:
+        if self.tiene_2fa(upn):
+            raise UsuarioError("La verificación en dos pasos ya está activa")
+        sec = dosfa.nuevo_secreto()
+        self.con.execute("UPDATE usuarios SET totp_secreto=?, totp_ultimo=0 WHERE upn=?", (dosfa.cifrar(self._f, sec), upn))
+        u = dosfa.uri(sec, upn)
+        return {"secreto": " ".join(sec[i:i + 4] for i in range(0, len(sec), 4)), "uri": u, "qr_svg": dosfa.qr_svg(u)}
+
+    def confirmar_2fa(self, upn: str, otp: str) -> list[str]:
+        r = self.con.execute("SELECT totp_secreto, totp_activo FROM usuarios WHERE upn=?", (upn,)).fetchone()
+        if not r or not r["totp_secreto"] or r["totp_activo"]:
+            raise UsuarioError("Primero escanea el código QR")
+        sec = dosfa.descifrar(self._f, r["totp_secreto"])
+        c = dosfa.verificar(sec, otp, 0) if sec else None
+        if c is None:
+            raise UsuarioError("El código no coincide. Revisa la hora del teléfono e intenta con el siguiente.")
+        codigos = dosfa.respaldo()
+        with db.tx(self.con):
+            self.con.execute("UPDATE usuarios SET totp_activo=1, totp_ultimo=? WHERE upn=?", (c, upn))
+            self.con.execute("DELETE FROM respaldo_2fa WHERE upn=?", (upn,))
+            for cod in codigos:
+                self.con.execute("INSERT INTO respaldo_2fa(hash, upn) VALUES (?,?)",
+                                 (self.hash("resp:" + cod.replace("-", "")), upn))
+            db.audit(self.con, upn, "admin:2fa_activado", detalle=upn)
+        return codigos
+
+    def quitar_2fa(self, quien: str, upn: str) -> None:
+        """Desactiva el 2FA (propio o, si es admin, de otro usuario que perdió el teléfono)."""
+        self.obtener(upn)
+        with db.tx(self.con):
+            self.con.execute("UPDATE usuarios SET totp_secreto=NULL, totp_activo=0, totp_ultimo=0 WHERE upn=?", (upn,))
+            self.con.execute("DELETE FROM respaldo_2fa WHERE upn=?", (upn,))
+            db.audit(self.con, quien, "admin:2fa_restablecido" if quien != upn else "admin:2fa_desactivado", detalle=upn)
+
+    def respaldos_restantes(self, upn: str) -> int:
+        return self.con.execute("SELECT count(*) FROM respaldo_2fa WHERE upn=? AND usado IS NULL", (upn,)).fetchone()[0]
+
+    # --- contraseña, invitaciones e inicio de sesión ------------------------------------
+    def invitar(self, quien: str, upn: str, tipo: str = "invitacion", horas: int = INVITACION_H) -> dict:
+        """URL de un solo uso para crear (o restablecer) la contraseña. Invalida invitaciones anteriores."""
+        u = self.obtener(upn)
+        if not u["activo"]:
+            raise UsuarioError("El usuario está desactivado")
+        token = secrets.token_urlsafe(32)
+        with db.tx(self.con):
+            self.con.execute("DELETE FROM invitaciones WHERE upn=? OR vence < datetime('now')", (upn,))
+            self.con.execute("INSERT INTO invitaciones(hash, upn, tipo, vence, creado_por) VALUES (?,?,?,datetime('now', ?),?)",
+                             (self.hash("inv:" + token), upn, tipo, f"+{int(horas)} hours", quien))
+            db.audit(self.con, quien, f"admin:{tipo}", detalle=f"{upn} · {horas} h")
+        return {"url": f"{URL_BASE}/?invitacion={token}", "horas": horas, "tipo": tipo}
+
+    def tiene_pass(self, upn: str) -> bool:
+        r = self.con.execute("SELECT pass_hash FROM usuarios WHERE upn=?", (upn,)).fetchone()
+        return bool(r and r["pass_hash"])
+
+    def ver_invitacion(self, token: str) -> dict:
+        r = self.con.execute("SELECT i.upn, i.tipo, u.nombre, u.totp_activo FROM invitaciones i JOIN usuarios u ON "
+                             "u.upn=i.upn WHERE i.hash=? AND i.vence >= datetime('now') AND u.activo=1",
+                             (self.hash("inv:" + token),)).fetchone()
+        if not r:
+            raise UsuarioError("La invitación no existe o ya venció. Pide una nueva al administrador.")
+        return {"upn": r["upn"], "nombre": r["nombre"] or "", "tipo": r["tipo"], "dosfa": bool(r["totp_activo"])}
+
+    @staticmethod
+    def _politica(upn: str, pw: str) -> None:
+        local = upn.split("@")[0].lower()
+        if len(pw) < MIN_PASS:
+            raise UsuarioError(f"La contraseña debe tener al menos {MIN_PASS} caracteres")
+        if local and local in pw.lower() or pw.lower() in ("ivosoporte123", "contraseña1234"):
+            raise UsuarioError("La contraseña no puede contener tu usuario")
+        if len(set(pw)) < 6:
+            raise UsuarioError("La contraseña es demasiado simple")
+
+    def aceptar_invitacion(self, token: str, password: str, etiqueta: str = "") -> tuple[str, str]:
+        """Crea la contraseña (argon2id) y entrega la clave de sesión de este dispositivo."""
+        inv = self.ver_invitacion(token)
+        self._politica(inv["upn"], password)
+        clave = nueva_clave()
+        with db.tx(self.con):
+            if not self.con.execute("DELETE FROM invitaciones WHERE hash=?", (self.hash("inv:" + token),)).rowcount:
+                raise UsuarioError("La invitación ya se usó")
+            self.con.execute("UPDATE usuarios SET pass_hash=?, pass_cambiada=datetime('now') WHERE upn=?",
+                             (_PH.hash(password), inv["upn"]))
+            self._guardar_clave(inv["upn"], clave, _limpio(etiqueta, 60) or "Sesión")
+            db.audit(self.con, inv["upn"], "admin:contrasena_creada", detalle=inv["upn"])
+        return inv["upn"], clave
+
+    def login(self, upn: str, password: str, otp: str = "", etiqueta: str = "") -> tuple[str, bool]:
+        """Correo + contraseña (+ código de la app si tiene 2FA). Devuelve (clave de sesión, debe_configurar_2fa).
+        Errores genéricos para no revelar si el usuario existe; 5 fallos por usuario cada 5 min."""
+        upn = (upn or "").strip().lower()
+        ahora = time.monotonic()
+        with self._lock:
+            f = [t for t in self._fallos_login.get(upn, []) if ahora - t < 300]
+            self._fallos_login[upn] = f
+            if len(f) >= 5:
+                raise UsuarioError("Demasiados intentos. Espera 5 minutos.")
+        r = self.con.execute("SELECT pass_hash, activo FROM usuarios WHERE upn=?", (upn,)).fetchone()
+        ok = False
+        try:
+            ok = bool(r and r["pass_hash"] and r["activo"] and _PH.verify(r["pass_hash"], password))
+        except argon2.exceptions.VerificationError:
+            ok = False
+        if not r or not r["pass_hash"]:
+            _PH.hash("x" * 12)                            # mismo costo aunque el usuario no exista
+        if not ok:
+            with self._lock:
+                self._fallos_login[upn].append(ahora)
+            raise UsuarioError("Correo o contraseña incorrectos")
+        if self.tiene_2fa(upn) and not self._otp_ok(upn, otp):
+            raise Requiere2FA("2fa_requerido")
+        if _PH.check_needs_rehash(r["pass_hash"]):
+            self.con.execute("UPDATE usuarios SET pass_hash=? WHERE upn=?", (_PH.hash(password), upn))
+        clave = nueva_clave()
+        with db.tx(self.con):
+            self._guardar_clave(upn, clave, _limpio(etiqueta, 60) or "Sesión")
+            db.audit(self.con, upn, "admin:inicio_sesion", detalle=f"{upn} · {etiqueta}")
+        with self._lock:
+            self._fallos_login.pop(upn, None)
+        return clave, not self.tiene_2fa(upn)
+
+    def cambiar_password(self, upn: str, actual: str, nueva: str) -> None:
+        r = self.con.execute("SELECT pass_hash FROM usuarios WHERE upn=?", (upn,)).fetchone()
+        try:
+            if not (r and r["pass_hash"] and _PH.verify(r["pass_hash"], actual)):
+                raise UsuarioError("La contraseña actual no coincide")
+        except argon2.exceptions.VerificationError:
+            raise UsuarioError("La contraseña actual no coincide") from None
+        self._politica(upn, nueva)
+        with db.tx(self.con):
+            self.con.execute("UPDATE usuarios SET pass_hash=?, pass_cambiada=datetime('now') WHERE upn=?",
+                             (_PH.hash(nueva), upn))
+            db.audit(self.con, upn, "admin:contrasena_cambiada", detalle=upn)
+
+    def salir(self, clave: str) -> None:
+        kid = self.clave_id(clave)
+        if kid:
+            self.con.execute("UPDATE claves SET activa=0 WHERE id=?", (kid,))
+            self._verif.pop(kid, None)
 
     # --- migración desde .env --------------------------------------------------------
     def migrar_env(self, raw: str, aprobadores: list[str], admins: list[str]) -> int:
@@ -209,10 +410,11 @@ class Store:
 
     # --- usuarios ----------------------------------------------------------------------
     def listar(self) -> list[dict]:
-        rows = self.con.execute("SELECT upn, nombre, rol, scopes, activo, creado_en, actualizado_en FROM usuarios "
+        rows = self.con.execute("SELECT upn, nombre, rol, scopes, activo, totp_activo, pass_hash IS NOT NULL AS con_pass, "
+                                "creado_en, actualizado_en FROM usuarios "
                                 "ORDER BY activo DESC, rol, upn").fetchall()
         return [{**dict(r), "scopes": sorted(filter(None, r["scopes"].split(","))), "activo": bool(r["activo"]),
-                 "claves": self.claves_de(r["upn"])} for r in rows]
+                 "dosfa": bool(r["totp_activo"]), "con_pass": bool(r["con_pass"]), "claves": self.claves_de(r["upn"])} for r in rows]
 
     def obtener(self, upn: str) -> dict:
         for u in self.listar():

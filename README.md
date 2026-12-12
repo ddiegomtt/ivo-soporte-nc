@@ -192,6 +192,21 @@ python deploy\windows\teams_agent.py        # chat consigo mismo en Teams
   (rotar)») y siguen funcionando hasta que se roten. Aprobador = permiso «aprobar».
 - Actualizar sin perder datos: `deploy/proxmox/actualizar.sh` (respaldo SQLite + `.env`, código nuevo, rebuild).
 
+## 5d. Invitación, contraseña y verificación en dos pasos (v0.10)
+- **Alta**: el admin crea al usuario y IVO genera un **enlace de un solo uso** (72 h, `?invitacion=…`). Se copia
+  y se manda por Teams, o con «✉ Correo de acceso» queda como **borrador** en el Outlook del admin (plantilla
+  `invitacion_ivo`; IVO nunca envía). Pedir otro enlace invalida el anterior. El token se guarda con HMAC.
+- **Contraseña**: la crea la persona al abrir el enlace; se guarda con **Argon2id** (`argon2-cffi`), mínimo 12
+  caracteres, sin el usuario. «Enlace para nueva contraseña» la restablece; ⚙︎ › Tu acceso permite cambiarla.
+- **Verificación en dos pasos (TOTP, RFC 6238)**: obligatoria tras crear la contraseña. QR compatible con Duo
+  Mobile, Google/Microsoft Authenticator y Contraseñas de Apple; secreto cifrado con Fernet (llave del pepper);
+  10 códigos de respaldo; el admin puede restablecerla si se pierde el teléfono. 100 % local.
+- **Inicio de sesión**: correo + contraseña + 6 dígitos (`POST /v1/login`). Cada sesión es una clave propia del
+  dispositivo (revocable en el panel); «Desconectar» la anula (`/v1/yo/salir`). 5 intentos fallidos por
+  usuario cada 5 min; errores genéricos. Aprobar, vincular y administrar piden el código (gracia de 10 min).
+- `IVO_URL` (por defecto `https://jarvis.lan`) define la dirección de los enlaces.
+- Base SQLite compartida entre hilos: cada sentencia y transacción va con candado (`db.Conexion`).
+
 ## 6. Supuestos y pendientes
 
 | # | Supuesto / pendiente | Impacto |

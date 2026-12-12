@@ -29,7 +29,8 @@ COMANDOS = [
      "/agendar 15/12 10:00 cambio de equipo sala 204"),
     ("recordatorios", "/recordatorios", "Próximos recordatorios (cancelar: /cancelar <id>)", "/recordatorios"),
     ("cancelar", "/cancelar <id>", "Cancela un recordatorio o evento", "/cancelar a1b2c3"),
-    ("aprobar", "/aprobar <solicitud> <hash8>", "Aprueba una solicitud repitiendo el hash", "/aprobar 9e1f2a 3c4d5e6f"),
+    ("aprobar", "/aprobar <solicitud> <hash8> [código 2FA]", "Aprueba una solicitud repitiendo el hash",
+     "/aprobar 9e1f2a 3c4d5e6f 123456"),
 ]
 ALIAS = {"devolución": "devolucion", "préstamo": "prestamo", "help": "ayuda", "?": "ayuda", "pendiente": "pendientes",
          "recordatorio": "recordar", "agenda": "agendar", "buscar_equipo": "buscar"}
@@ -250,8 +251,18 @@ def _aprobar(ctx, arg):
     if "aprobar" not in ctx.scopes:
         return "Tu clave no tiene permiso para aprobar."
     partes = arg.split()
-    if len(partes) != 2:
-        return "Uso: /aprobar <solicitud> <hash8>"
+    if len(partes) not in (2, 3):
+        return "Uso: /aprobar <solicitud> <hash8> [6 dígitos de tu app]"
+    from app import security, usuarios
+    if security._STORE is not None and security._STORE.activo():
+        try:
+            security._STORE.exigir_2fa(ctx.user, getattr(ctx, "clave", ""),
+                                       partes[2] if len(partes) == 3 else getattr(ctx, "otp", ""))
+        except usuarios.Requiere2FA:
+            return (f"Tienes activada la verificación en dos pasos. Escribe: /aprobar {partes[0]} {partes[1]} "
+                    "<6 dígitos de tu app>")
+        except usuarios.UsuarioError as e:
+            return str(e)
     rows = ctx.con.execute("SELECT id FROM solicitudes WHERE id LIKE ?", (partes[0].lower() + "%",)).fetchall()
     if len(partes[0]) < 6 or len(rows) != 1:
         return "No encontré esa solicitud (escribe al menos 6 caracteres del id)."
