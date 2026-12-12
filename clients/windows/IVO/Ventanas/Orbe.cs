@@ -81,6 +81,8 @@ public sealed class Orbe : Viewbox
     readonly Ellipse halo = new() { Width = 100, Height = 100 }, bola = new() { Width = 84, Height = 84 }, borde = new() { Width = 84, Height = 84, StrokeThickness = 1.2 };
     readonly Ellipse luzA = new() { Width = 46, Height = 46 }, luzB = new() { Width = 38, Height = 38 }, reflejo = new() { Width = 30, Height = 14 }, chispa = new() { Width = 5, Height = 5 };
     readonly Rectangle destello = new() { Width = 16, Height = 130 };
+    // vidrio líquido: espesor del canto (lente) y luz concentrada abajo (cáustica), como el material de Apple
+    readonly Ellipse grosor = new() { Width = 80, Height = 80, StrokeThickness = 3 }, caustica = new() { Width = 52, Height = 20 };
     readonly Canvas interior = new() { Width = 84, Height = 84 };
     readonly Border visor = new();
     readonly Canvas ojos = new();
@@ -118,6 +120,9 @@ public sealed class Orbe : Viewbox
         var giro = new Canvas { Width = 84, Height = 84, RenderTransform = new TransformGroup { Children = { giroLuz, luzMov } } };
         giro.Children.Add(luzA); giro.Children.Add(luzB);
         interior.Children.Add(giro);
+        Canvas.SetLeft(caustica, 16); Canvas.SetTop(caustica, 58);
+        interior.Children.Add(caustica);
+        Canvas.SetLeft(grosor, 10); Canvas.SetTop(grosor, 10);
         // destello diagonal que cruza la bola de vez en cuando
         destello.Fill = new LinearGradientBrush(new GradientStopCollection { new(Colors.Transparent, 0), new(Color.FromArgb(70, 255, 255, 255), .5), new(Colors.Transparent, 1) }, 0);
         destello.RenderTransform = new TransformGroup { Children = { new RotateTransform(28, 8, 65), destelloMov } };
@@ -153,7 +158,7 @@ public sealed class Orbe : Viewbox
             lienzo.Children.Add(zz[i]);
         }
         var cuerpo = new Canvas { RenderTransform = new TransformGroup { Children = { respira, aplasta, inclina, salto, flota } } };
-        foreach (var e in new UIElement[] { halo, sombraBola, bola, interior, borde, visor, ojos, puntos, reflejo, chispa }) cuerpo.Children.Add(e);
+        foreach (var e in new UIElement[] { halo, sombraBola, bola, interior, grosor, borde, visor, ojos, puntos, reflejo, chispa }) cuerpo.Children.Add(e);
         lienzo.Children.Insert(0, cuerpo);
         Vestir();
         Respirar(); Flotar(); LuzViva();
@@ -162,6 +167,10 @@ public sealed class Orbe : Viewbox
         gestos.Tick += (_, _) => { Destellar(); gestos.Interval = TimeSpan.FromSeconds(6 + rnd.NextDouble() * 8); };
         gestos.Interval = TimeSpan.FromSeconds(4);
         Loaded += (_, _) => { parpadeo.Start(); gestos.Start(); };
+        System.Windows.Automation.AutomationProperties.SetName(this, "IVO, asistente de Soporte TI");
+        // Accesibilidad: si Windows tiene apagados los efectos de animación (equivalente a «Reducir movimiento»),
+        // el orbe queda quieto y solo hace los gestos que comunican estado.
+        if (!SystemParameters.ClientAreaAnimation) Tranquilo = true;
         Unloaded += (_, _) => { parpadeo.Stop(); gestos.Stop(); };
     }
 
@@ -196,6 +205,9 @@ public sealed class Orbe : Viewbox
         borde.Stroke = new LinearGradientBrush(new GradientStopCollection { new(Color.FromArgb(claro ? (byte)60 : (byte)110, 255, 255, 255), 0), new(Color.FromArgb(10, 255, 255, 255), .5), new(A(t.A, 90), 1) }, 90);
         luzA.Fill = Luz(t.A, claro ? (byte)60 : (byte)150);
         luzB.Fill = Luz(t.B, claro ? (byte)50 : (byte)130);
+        grosor.Stroke = new LinearGradientBrush(new GradientStopCollection { new(Color.FromArgb(claro ? (byte)25 : (byte)40, 255, 255, 255), 0),
+            new(Color.FromArgb(claro ? (byte)18 : (byte)50, 0, 0, 0), .55), new(A(t.B, claro ? (byte)40 : (byte)70), 1) }, 90);
+        caustica.Fill = new RadialGradientBrush(A(t.A, claro ? (byte)45 : (byte)95), A(t.A, 0));
         reflejo.Fill = new LinearGradientBrush(Color.FromArgb(claro ? (byte)150 : (byte)85, 255, 255, 255), Color.FromArgb(0, 255, 255, 255), 90);
         var cara = CaraUsada;
         visor.Visibility = cara == "anime" ? Visibility.Collapsed : Visibility.Visible;
@@ -236,7 +248,16 @@ public sealed class Orbe : Viewbox
         escalaI.CenterY = escalaD.CenterY = h / 2;
     }
 
-    public string Estado { get => estado; set { estado = value; Pintar(); } }
+    public string Estado
+    {
+        get => estado;
+        set
+        {
+            estado = value; Pintar();
+            System.Windows.Automation.AutomationProperties.SetHelpText(this, value switch
+            { "thinking" => "pensando", "attention" => "tiene un aviso", "ok" => "listo", "error" => "sin conexión o con error", _ => "disponible" });
+        }
+    }
 
     void Pintar()
     {
