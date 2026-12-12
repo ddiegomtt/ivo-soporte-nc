@@ -1,27 +1,33 @@
 <!DOCTYPE html>
 <html lang="es" data-modo="oscuro"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#06050f">
+<link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#1a1b1d">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="apple-touch-icon" href="/icon-192.png">
 <!-- Diseño: orbe-visor.css + ivo-temas.css (temas th-*, caras fc-*) y liquid-glass.css (solo globos de aviso) -->
 <link rel="stylesheet" href="/orbe-visor.css"><link rel="stylesheet" href="/ivo-temas.css"><link rel="stylesheet" href="/liquid-glass.css">
 <title>IVO</title>
 <style>
-:root{--ok:#34d399;--warn:#fbbf24;--bad:#f87171;--r:22px;--acc1:#c43ad6;--acc2:#4f7bff;--gw:360px;--gf:15px}
-[data-modo=oscuro]{--bg:#06050f;--g1:#2a1a6b;--g2:#3b0f4d;--glass:rgba(28,24,64,.55);--line:rgba(255,255,255,.08);--txt:#ecebff;--sub:#a5a3c9;
- --card:rgba(255,255,255,.06);--u1:#5b3df5;--u2:#7c3aed;--globo:rgba(18,14,44,.84);--gtxt:#F5F5F7;color-scheme:dark}
-[data-modo=claro]{--bg:#f4f4f8;--g1:#e3dcff;--g2:#ffe1f1;--glass:rgba(255,255,255,.72);--line:rgba(20,20,60,.12);--txt:#16142b;--sub:#5f5c80;
- --card:rgba(255,255,255,.8);--u1:#6d5cff;--u2:#8b5cf6;--globo:rgba(255,255,255,.9);--gtxt:#16142b;color-scheme:light}
+/* Grafito: toda la interfaz es monocroma (mina de lápiz sobre papel); el color queda para el orbe y los estados (ok, aviso, error).
+   La acción principal es la tinta invertida (--ink sobre --on-ink), no un degradado. */
+:root{--r:18px;--gw:360px;--gf:15px}
+[data-modo=oscuro]{--bg:#1a1b1d;--glass:#222326;--card:#28292c;--card2:#303135;--line:#36373b;--txt:#e7e7e4;--sub:#9c9da1;
+ --ink:#e7e7e4;--on-ink:#1a1b1d;--u:#3b3c41;--sel:#46474c;--ok:#5fc48f;--warn:#e0b25c;--bad:#e5735f;--globo:rgba(34,35,38,.9);--gtxt:#ededeb;color-scheme:dark}
+[data-modo=claro]{--bg:#ebebea;--glass:#f6f6f5;--card:#ffffff;--card2:#f1f1f0;--line:#d5d5d3;--txt:#1e1f22;--sub:#5e5f63;
+ --ink:#26272a;--on-ink:#ffffff;--u:#2f3034;--sel:#c9c9c7;--ok:#2f8a5c;--warn:#9a6a12;--bad:#b4442f;--globo:rgba(250,250,249,.92);--gtxt:#1e1f22;color-scheme:light}
 *{box-sizing:border-box}
-body{margin:0;font:15px/1.4 -apple-system,"SF Pro Text","Segoe UI Variable","Segoe UI",system-ui,sans-serif;color:var(--txt);
- background:radial-gradient(120% 80% at 80% -10%,var(--g1) 0,transparent 55%),radial-gradient(90% 60% at -10% 110%,var(--g2) 0,transparent 55%),var(--bg);
- min-height:100vh;-webkit-font-smoothing:antialiased}
+body{margin:0;font:15px/1.45 "Segoe UI Variable Text","Segoe UI Variable","Segoe UI",-apple-system,"SF Pro Text",system-ui,sans-serif;color:var(--txt);
+ background:var(--bg);min-height:100vh;-webkit-font-smoothing:antialiased}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
+.err{color:var(--bad)}
 button,input,select,textarea{font:inherit;color:inherit}
-.glass{background:var(--glass);backdrop-filter:blur(28px) saturate(160%);-webkit-backdrop-filter:blur(28px) saturate(160%);border:1px solid var(--line);border-radius:var(--r)}
-.btn{border:0;border-radius:999px;padding:9px 16px;font-weight:600;cursor:pointer;background:rgba(127,127,127,.18)}
-.btn.pri{background:linear-gradient(90deg,var(--acc1),var(--acc2));color:#fff}.btn.sm{padding:6px 12px;font-size:13px}
-input,select,textarea{width:100%;padding:11px 14px;border-radius:14px;border:1px solid var(--line);background:var(--card);margin:4px 0}
+.glass{background:var(--glass);border:1px solid var(--line);border-radius:var(--r)}
+.btn{border:1px solid var(--line);border-radius:10px;padding:8px 15px;font-weight:600;cursor:pointer;background:var(--card2)}
+.btn:hover{border-color:var(--sel)}
+.btn.pri{background:var(--ink);color:var(--on-ink);border-color:var(--ink)}.btn.pri:hover{filter:brightness(1.08)}.btn.sm{padding:5px 11px;font-size:13px}
+input,select,textarea{width:100%;padding:10px 13px;border-radius:10px;border:1px solid var(--line);background:var(--card);margin:4px 0}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--sub)}
 /* ---------- Avisos flotantes (Windows): orbe en la esquina + globos apilados (máx. 3) ---------- */
 #alerta{display:none;position:fixed;inset:0;align-items:flex-end;gap:12px;padding:12px}
 #alerta.der{flex-direction:row-reverse}#alerta.arriba{align-items:flex-start}
@@ -34,10 +40,10 @@ body.alerta{background:transparent}body.alerta #alerta{display:flex}body.alerta 
  background:linear-gradient(160deg,rgba(255,255,255,.13),rgba(255,255,255,.04) 45%,rgba(255,255,255,.07)),var(--globo);animation:pop .35s cubic-bezier(.2,1.4,.4,1)}
 .globo.out{border-radius:22px 22px 6px 22px}.globo.in{border-radius:22px 22px 22px 6px}.globo::after{background:var(--globo)!important}
 #alerta.arriba .globo.out{border-radius:22px 6px 22px 22px}#alerta.arriba .globo.in{border-radius:6px 22px 22px 22px}#alerta.arriba .globo::after{display:none}
-.globo .tag{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--tc)}
-/* Modo claro: los tonos pastel de la etiqueta no llegan a 4.5:1 sobre blanco; se oscurecen */
-[data-modo=claro] .globo .tag{color:color-mix(in srgb,var(--tc) 45%,#16142b)}
-.globo .tag .hace{font-weight:500;letter-spacing:.02em;text-transform:none;opacity:.9}
+/* Etiqueta: el tipo va en texto normal; solo el ícono lleva el color de la categoría (ámbar, verde, rojo o grafito) */
+.globo .tag{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:600}.globo .tag svg{color:var(--tc)}
+[data-modo=claro] .globo .tag svg{color:color-mix(in srgb,var(--tc) 55%,#1e1f22)}
+.globo .tag .hace{margin-left:auto;font-weight:400;color:color-mix(in srgb,var(--gtxt) 60%,transparent)}
 .globo .tx{font-size:var(--gf);line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .globo .ac{display:flex;align-items:center;justify-content:flex-end;gap:8px}
 .globo .lg-btn.pri{height:34px;padding:0 18px}
@@ -46,100 +52,106 @@ body.alerta{background:transparent}body.alerta #alerta{display:flex}body.alerta 
 @keyframes pop{from{opacity:0;transform:scale(.88)}to{opacity:1;transform:none}}@keyframes sale{to{opacity:0;transform:scale(.92)}}
 /* ---------- App (chat sin cambios) ---------- */
 #app{max-width:520px;margin:auto;padding:max(12px,env(safe-area-inset-top)) 12px 12px;display:flex;flex-direction:column;height:100vh}
-body.tray{background:transparent}body.tray #app{height:100vh;padding:10px;max-width:none;background:color-mix(in srgb,var(--bg) 94%,transparent);border-radius:24px;border:1px solid var(--line)}
+body.tray{background:transparent}body.tray #app{height:100vh;padding:10px;max-width:none;background:var(--bg);border-radius:14px;border:1px solid var(--line)}
 header{display:flex;align-items:center;gap:10px;padding:4px 4px 10px}
 header h1{font-size:19px;margin:0;font-weight:700;letter-spacing:-.01em}header small{color:var(--sub);display:block;font-size:12px}
 header .sp{flex:1}#dot{width:8px;height:8px;border-radius:50%;background:var(--bad);display:inline-block;margin-right:4px}
-nav{display:flex;gap:4px;padding:4px;border-radius:999px;margin-bottom:10px}
-nav button{flex:1;border:0;background:transparent;padding:8px;border-radius:999px;cursor:pointer;color:var(--sub);font-weight:600}
-nav button.on{background:rgba(127,127,127,.2);color:var(--txt)}
-nav .badge{background:var(--bad);color:#fff;border-radius:999px;font-size:11px;padding:1px 6px;margin-left:4px}
+/* Pestañas: subrayado de mina bajo la activa, sin cápsula */
+nav{display:flex;gap:18px;padding:0 6px;margin-bottom:10px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none}
+nav button{border:0;background:transparent;padding:9px 0 10px;cursor:pointer;color:var(--sub);font-weight:600;box-shadow:inset 0 -2px 0 transparent}
+nav button:hover{color:var(--txt)}nav button.on{color:var(--txt);box-shadow:inset 0 -2px 0 var(--ink)}
+nav .badge{background:var(--card2);color:var(--txt);border:1px solid var(--line);border-radius:6px;font-size:11px;padding:0 5px;margin-left:6px;font-variant-numeric:tabular-nums}
 section{display:none;flex:1;min-height:0;flex-direction:column}section.on{display:flex}
 #log{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:4px 2px}
-.msg{padding:9px 13px;border-radius:20px;max-width:85%;white-space:pre-wrap;word-wrap:break-word}
-.msg.u{align-self:flex-end;background:linear-gradient(135deg,var(--u1),var(--u2));color:#fff;border-bottom-right-radius:6px}
-.msg.a{align-self:flex-start;background:var(--card);border-bottom-left-radius:6px}
+.msg{padding:9px 13px;border-radius:16px;max-width:85%;white-space:pre-wrap;word-wrap:break-word}
+.msg.u{align-self:flex-end;background:var(--u);color:#f2f2f0;border-bottom-right-radius:4px}
+.msg.a{align-self:flex-start;background:var(--card);border:1px solid var(--line);border-bottom-left-radius:4px}
 .msg.t{align-self:flex-start;font-size:12px;color:var(--sub);padding:4px 10px;border:1px dashed var(--line)}
-#bar{display:flex;gap:6px;align-items:flex-end;padding:8px;margin-top:6px;border-radius:26px}
-#bar textarea{flex:1;margin:0;resize:none;border:0;background:transparent;max-height:120px}
-#bar label{cursor:pointer;padding:8px;font-size:18px}#adj{font-size:12px;color:var(--sub);padding:2px 10px}
-.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}.chip{padding:6px 12px;border-radius:999px;background:var(--card);font-size:13px}.chip b{font-size:15px;margin-right:4px}
+#bar{display:flex;gap:6px;align-items:flex-end;padding:6px;margin-top:6px;border-radius:14px}
+#bar:focus-within{border-color:var(--sub)}
+#bar textarea{flex:1;margin:0;resize:none;border:0;background:transparent;max-height:120px;padding:9px 6px}#bar textarea:focus{outline:none}
+#bar label{cursor:pointer;padding:9px;color:var(--sub);border-radius:8px}#bar label:hover{color:var(--txt);background:var(--card2)}
+#send{padding:0;width:38px;height:38px;display:grid;place-items:center;border-radius:10px}
+#adj{font-size:12px;color:var(--sub);padding:2px 10px}
+/* Resumen de casos: cifras grandes en fila, sin cápsulas */
+.chips{display:flex;gap:22px;margin:2px 4px 12px}.chip{display:flex;flex-direction:column;font-size:12px;color:var(--sub)}
+.chip b{font-size:24px;line-height:1.1;font-weight:600;color:var(--txt);font-variant-numeric:tabular-nums}
 .list{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:8px}
-.caso{padding:12px 14px;border-radius:18px;background:var(--card);border:1px solid var(--line);cursor:pointer}
+.caso{padding:12px 14px;border-radius:12px;background:var(--card);border:1px solid var(--line);cursor:pointer}.caso:hover{border-color:var(--sel)}
 .caso .h{display:flex;gap:6px;align-items:center;font-size:12px;color:var(--sub)}
-.caso .t{font-weight:600;margin:3px 0}.pill{padding:1px 8px;border-radius:999px;font-size:11px;background:rgba(127,127,127,.18)}
-.p-urgente{background:var(--bad);color:#fff}.p-alta{background:var(--warn);color:#111}
+.caso .t{font-weight:600;margin:3px 0}.pill{padding:0 7px;border-radius:6px;font-size:11.5px;background:var(--card2);border:1px solid var(--line);color:var(--txt)}
+.p-urgente{background:var(--bad);border-color:var(--bad);color:#fff}.p-alta{background:none;border-color:var(--warn);color:var(--warn)}
 .caso .acc{display:none;gap:6px;flex-wrap:wrap;margin-top:8px}.caso.open .acc{display:flex}
 .ev{font-size:12px;color:var(--sub);margin-top:6px;white-space:pre-wrap;max-height:160px;overflow:auto}
-.card{padding:10px 12px;border-radius:16px;background:var(--card);margin:6px 0;white-space:pre-wrap}
+.card{padding:10px 12px;border-radius:12px;background:var(--card);border:1px solid var(--line);margin:6px 0;white-space:pre-wrap}
 .card.ok{border-left:3px solid var(--ok)}.card.warn{border-left:3px solid var(--warn)}
 details summary{cursor:pointer;color:var(--sub);padding:6px 2px}img#prev{max-width:100%;border-radius:12px;display:none}
 /* ---------- Primer uso y Configuración ---------- */
-.capa{display:none;position:fixed;inset:0;z-index:9;background:color-mix(in srgb,var(--bg) 72%,transparent);backdrop-filter:blur(12px);
- -webkit-backdrop-filter:blur(12px);overflow-y:auto;padding:max(16px,env(safe-area-inset-top)) 14px 24px}.capa.on{display:block}
-.panel{max-width:520px;margin:auto;padding:20px;border-radius:26px}
-.panel h2{margin:4px 0 4px;font-size:21px;letter-spacing:-.01em}.panel h3{margin:18px 0 8px;font-size:13px;color:var(--sub);font-weight:600;text-transform:uppercase;letter-spacing:.05em}
-.panel .nota{color:var(--sub);font-size:12px;margin:6px 0 0}.paso{color:var(--sub);font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase}
+.capa{display:none;position:fixed;inset:0;z-index:9;background:color-mix(in srgb,var(--bg) 88%,transparent);overflow-y:auto;padding:max(16px,env(safe-area-inset-top)) 14px 24px}.capa.on{display:block}
+.panel{max-width:520px;margin:auto;padding:22px;border-radius:16px}
+.panel h2{margin:4px 0 6px;font-size:22px;line-height:1.2;font-weight:650;letter-spacing:-.015em}.panel h3{margin:22px 0 8px;font-size:15px;color:var(--txt);font-weight:600}
+.panel .nota{color:var(--sub);font-size:12.5px;margin:6px 0 0}.paso{color:var(--sub);font-size:13px;font-variant-numeric:tabular-nums}
 .opts{display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:8px}
-.opt{border:1px solid var(--line);border-radius:18px;padding:10px 4px 8px;text-align:center;cursor:pointer;background:var(--card);font-size:12px}
-.opt.on{outline:2px solid var(--acc2);outline-offset:-1px}.opt .vo{margin:0 auto 6px}
+.opt{border:1px solid var(--line);border-radius:12px;padding:10px 4px 8px;text-align:center;cursor:pointer;background:var(--card);font-size:12px}
+.opt.on{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}.opt .vo{margin:0 auto 6px}
 .elige{display:flex;flex-direction:column;gap:8px}
-.elige button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:12px 14px;border-radius:16px;border:1px solid var(--line);background:var(--card);cursor:pointer}
-.elige button b{font-size:15px}.elige button span{font-size:12px;color:var(--sub)}.elige button.on{outline:2px solid var(--acc2);outline-offset:-1px}
-.seg{display:flex;gap:4px;padding:4px;border-radius:999px;background:var(--card)}
-.seg button{flex:1;border:0;border-radius:999px;padding:7px;background:transparent;cursor:pointer;color:var(--sub)}.seg button.on{background:rgba(127,127,127,.25);color:var(--txt)}
+.elige button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:11px 14px;border-radius:12px;border:1px solid var(--line);background:var(--card);cursor:pointer}
+.elige button b{font-size:15px}.elige button span{font-size:12px;color:var(--sub)}.elige button.on{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.seg{display:flex;gap:2px;padding:3px;border-radius:10px;background:var(--card2);border:1px solid var(--line)}
+.seg button{flex:1;border:0;border-radius:7px;padding:6px;background:transparent;cursor:pointer;color:var(--sub)}.seg button.on{background:var(--card);color:var(--txt);box-shadow:0 0 0 1px var(--line)}
 .fila{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .resumen{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:14px;margin:12px 0}.resumen dt{color:var(--sub)}.resumen dd{margin:0}
-.pantalla{position:relative;height:120px;border-radius:14px;border:1px solid var(--line);background:linear-gradient(160deg,var(--card),transparent)}
-.pantalla button{position:absolute;width:34px;height:34px;border-radius:50%;border:2px dashed var(--line);background:transparent;cursor:pointer}
-.pantalla button.on{border:0;background:radial-gradient(circle at 50% 42%,#0B1E9C,#05061C);box-shadow:0 0 0 2px var(--acc2)}
+.pantalla{position:relative;height:120px;border-radius:10px;border:1px solid var(--line);background:var(--card2)}
+.pantalla button{position:absolute;width:30px;height:30px;border-radius:50%;border:1.5px dashed var(--sub);background:transparent;cursor:pointer}
+.pantalla button.on{border:0;background:var(--ink)}
 .pantalla [data-p=abajo-derecha]{right:10px;bottom:10px}.pantalla [data-p=abajo-izquierda]{left:10px;bottom:10px}
 .pantalla [data-p=arriba-derecha]{right:10px;top:10px}.pantalla [data-p=arriba-izquierda]{left:10px;top:10px}
-input[type=range]{padding:0;accent-color:var(--acc2)}
+input[type=range]{padding:0;accent-color:var(--ink)}
 /* comandos y recordatorios */
 #sug{display:none;flex-direction:column;gap:2px;padding:6px;margin-top:6px;border-radius:18px;max-height:220px;overflow-y:auto}#sug.on{display:flex}
 #sug button{display:flex;gap:8px;align-items:baseline;text-align:left;border:0;background:transparent;padding:7px 10px;border-radius:12px;cursor:pointer}
-#sug button:hover,#sug button.on{background:rgba(127,127,127,.16)}#sug code,.cmds code{font:600 13px ui-monospace,"Cascadia Code",Consolas,monospace;color:var(--txt)}#sug span{font-size:12px;color:var(--sub)}
-#prox{margin-bottom:8px}#prox .fila{padding:8px 12px;border-radius:14px;background:var(--card);margin:4px 0;font-size:13px}
+#sug button:hover,#sug button.on{background:var(--card2)}#sug code,.cmds code{font:600 13px ui-monospace,"Cascadia Code",Consolas,monospace;color:var(--txt)}#sug span{font-size:12px;color:var(--sub)}
+#prox{margin-bottom:8px}#prox .fila{padding:8px 12px;border-radius:10px;background:var(--card);border:1px solid var(--line);margin:4px 0;font-size:13px}
 #prox .cu{color:var(--sub);font-size:12px;white-space:nowrap}#prox .tx{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #prox .x{border:0;background:transparent;color:var(--sub);cursor:pointer;padding:2px 6px}#nuevoRec{display:flex;gap:6px}#nuevoRec input{margin:0}
 .cmds{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;font-size:13px;margin:10px 0}.cmds span{color:var(--sub)}
 .funcs{margin:10px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:8px}.funcs li{display:flex;gap:10px;align-items:flex-start;font-size:14px}
-.funcs li b{font-size:18px;line-height:1.1;width:24px;text-align:center}.tip{font-size:12px;color:var(--sub);background:var(--card);border-radius:12px;padding:8px 10px;margin-top:10px}
+.funcs li{display:grid;grid-template-columns:96px 1fr;gap:12px}.funcs li b{font-size:13px;font-weight:600}.funcs li span{color:var(--sub)}
+.tip{font-size:12.5px;color:var(--sub);border-left:2px solid var(--line);padding:2px 0 2px 10px;margin-top:12px}
 .horas{display:grid;grid-template-columns:1fr 1fr;gap:8px}.horas label{font-size:12px;color:var(--sub)}
 /* acceso y administración */
 #acceso .panel{text-align:center}#acceso .vo{margin:6px auto 14px}
 .cod{font:600 26px ui-monospace,"Cascadia Code",Consolas,monospace;letter-spacing:.18em;text-align:center;text-transform:uppercase}
-.btn.ms{display:inline-flex;gap:8px;align-items:center;justify-content:center;width:100%;background:var(--card);border:1px solid var(--line)}
+.btn.ms{display:inline-flex;gap:8px;align-items:center;justify-content:center;width:100%;background:var(--card)}
 .sep{display:flex;align-items:center;gap:10px;color:var(--sub);font-size:12px;margin:14px 0}.sep::before,.sep::after{content:"";flex:1;height:1px;background:var(--line)}
-.usr{padding:12px 14px;border-radius:18px;background:var(--card);border:1px solid var(--line);margin:8px 0}
+.usr{padding:12px 14px;border-radius:12px;background:var(--card);border:1px solid var(--line);margin:8px 0}
 .usr.off{opacity:.55}.usr .top{display:flex;gap:8px;align-items:center}.usr .top b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .usr .sub{font-size:12px;color:var(--sub)}.perms{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
 .perm{border:1px solid var(--line);border-radius:999px;padding:4px 10px;font-size:12px;cursor:pointer;background:transparent;color:var(--sub)}
-.perm.on{background:rgba(79,123,255,.25);color:var(--txt);border-color:transparent}
+.perm.on{background:var(--ink);color:var(--on-ink);border-color:var(--ink)}
 .kl{display:flex;align-items:center;gap:8px;font-size:12px;padding:6px 0;border-top:1px solid var(--line)}.kl span{flex:1;color:var(--sub)}
-.revela{font:600 15px ui-monospace,"Cascadia Code",Consolas,monospace;word-break:break-all;padding:12px;border-radius:14px;background:var(--card);border:1px dashed var(--acc2);margin:10px 0}
+.revela{font:600 15px ui-monospace,"Cascadia Code",Consolas,monospace;word-break:break-all;padding:12px;border-radius:14px;background:var(--card);border:1px dashed var(--sub);margin:10px 0}
 .bit{font-size:12px;color:var(--sub);border-top:1px solid var(--line);padding:6px 0}
 @media (prefers-reduced-motion:reduce){.globo,.globo.sale{animation:none}}
 /* ---------- Configuración como programa (app de Windows, ?mode=panel): estética de Ajustes del Sistema de macOS ---------- */
 body.mac{overflow:hidden;background:var(--mbg)}
 body.mac>*:not(#mac):not(.capa){display:none!important}
 body.mac::before,body.mac::after{display:none}
-[data-modo=oscuro] body.mac,body.mac[data-m=oscuro]{--mbg:#1e1e20;--mside:#2a2a2d;--mcard:#2c2c2f;--mline:rgba(255,255,255,.07);--msel:rgba(255,255,255,.11);--mtxt:#f2f2f4;--msub:#9d9da3;--msearch:rgba(255,255,255,.07)}
-[data-modo=claro] body.mac{--mbg:#ececef;--mside:#e2e2e6;--mcard:#ffffff;--mline:rgba(0,0,0,.08);--msel:rgba(0,0,0,.08);--mtxt:#1d1d1f;--msub:#6e6e73;--msearch:rgba(0,0,0,.06)}
+[data-modo=oscuro] body.mac{--mbg:#1a1b1d;--mside:#202124;--mcard:#26272a;--mline:#333438;--msel:#33343a;--mtxt:#e7e7e4;--msub:#9c9da1;--msearch:#2a2b2e}
+[data-modo=claro] body.mac{--mbg:#ebebea;--mside:#e1e1df;--mcard:#ffffff;--mline:#d5d5d3;--msel:#d0d0ce;--mtxt:#1e1f22;--msub:#5e5f63;--msearch:#d9d9d7}
 #mac{position:fixed;inset:0;display:grid;grid-template-columns:260px 1fr;color:var(--mtxt);font-size:13px}
 #mac .side{background:var(--mside);border-right:1px solid var(--mline);padding:14px 10px;overflow:auto}
 #mac .buscar{position:relative;margin:0 2px 12px}#mac .buscar input{width:100%;box-sizing:border-box;margin:0;padding:6px 10px 6px 28px;border-radius:8px;border:0;background:var(--msearch);color:var(--mtxt);font-size:13px}
 #mac .buscar svg{position:absolute;left:9px;top:8px;opacity:.55}
 #mac .cuenta{display:flex;gap:10px;align-items:center;padding:8px;border-radius:8px;cursor:pointer;margin-bottom:10px}
-#mac .cuenta .av{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font-weight:600;color:#fff;background:linear-gradient(135deg,#7b5cff,#2f8cff);flex:none}
+#mac .cuenta .av{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font-weight:600;color:var(--on-ink);background:var(--ink);flex:none}
 #mac .cuenta b{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:170px}#mac .cuenta small{color:var(--msub);font-size:11.5px}
 #mac .cuenta.on,#mac .it.on{background:var(--msel)}
 #mac .grp{margin:0 0 12px}
 #mac .it{display:flex;align-items:center;gap:9px;padding:5px 8px;border-radius:7px;cursor:pointer;line-height:20px;user-select:none}
 #mac .it:hover:not(.on){background:color-mix(in srgb,var(--msel) 55%,transparent)}
-#mac .ic{width:22px;height:22px;border-radius:6px;display:grid;place-items:center;flex:none;box-shadow:inset 0 0 0 .5px rgba(255,255,255,.18)}
-#mac .ic svg{width:14px;height:14px}
+#mac .ic{width:22px;height:22px;display:grid;place-items:center;flex:none;color:var(--msub)}#mac .it.on .ic{color:var(--mtxt)}
+#mac .ic svg{width:16px;height:16px}
 #mac .cont{display:flex;flex-direction:column;min-width:0;background:var(--mbg)}
 #mac .barra{display:flex;align-items:center;gap:10px;padding:12px 26px 6px}
 #mac .barra .nav{display:flex;border-radius:8px;background:var(--msearch)}#mac .barra .nav button{border:0;background:none;color:var(--msub);width:30px;height:26px;cursor:pointer;font-size:15px}
@@ -155,7 +167,7 @@ body.mac::before,body.mac::after{display:none}
 #mac .tarjeta .fila+.fila,#mac .tarjeta .seg+.fila,#mac .tarjeta input[type=range]+.fila,#mac .tarjeta .pantalla+.nota+.fila{border-top:1px solid var(--mline);padding-top:10px}
 #mac .nota{color:var(--msub);font-size:12px}
 #mac .seg{background:var(--msearch);border-radius:8px;max-width:440px}#mac .seg button{border-radius:6px;padding:5px;font-size:12.5px}
-#mac .seg button.on{background:var(--mcard);box-shadow:0 1px 2px rgba(0,0,0,.25)}
+#mac .seg button.on{background:var(--msel);color:var(--mtxt);box-shadow:none}
 #mac .btn{border-radius:7px;font-size:12.5px;padding:6px 12px;font-weight:500}#mac .perm{font-size:12px;padding:3px 10px}#mac .usr b{font-size:13.5px}
 #mac input:not([type=checkbox]):not([type=range]),#mac select{border-radius:7px}
 #mac .usr{background:transparent;border:0;border-bottom:1px solid var(--mline);border-radius:0;padding:10px 2px}
@@ -168,23 +180,23 @@ body.mac::before,body.mac::after{display:none}
 
 <div id="app">
 <header><div class="vo st-idle" data-size="44"></div><div><h1 id="nombre">IVO</h1><small><span id="dot"></span><span id="estado">sin conexión</span></small></div>
- <span class="sp"></span><button class="btn sm" id="push" hidden>🔔 Activar avisos</button>
- <button class="btn sm" id="gear" title="Configuración" aria-label="Configuración">⚙︎</button></header>
-<nav class="glass"><button data-tab="chat" class="on">Chat</button><button data-tab="casos">Por hacer<span class="badge" id="nCasos" hidden></span></button>
+ <span class="sp"></span><button class="btn sm" id="push" hidden>Activar avisos</button>
+ <button class="btn sm" id="gear" title="Configuración" aria-label="Configuración" style="padding:7px"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></header>
+<nav><button data-tab="chat" class="on">Chat</button><button data-tab="casos">Por hacer<span class="badge" id="nCasos" hidden></span></button>
  <button data-tab="aprobar">Aprobar<span class="badge" id="nPend" hidden></span></button></nav>
 
 <section id="tab-chat" class="on">
  <div id="log"></div><div id="adj"></div><div id="sug" class="glass" role="listbox" aria-label="Comandos"></div>
- <div id="bar" class="glass"><label title="Foto, Excel, CSV, PDF o Word">📎<input id="file" type="file" hidden
+ <div id="bar" class="glass"><label title="Adjuntar foto, Excel, CSV, PDF o Word" aria-label="Adjuntar archivo"><svg class="i" viewBox="0 0 24 24"><path d="m21 11.5-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l8.6-8.6a3.7 3.7 0 0 1 5.2 5.2l-8.6 8.6a1.8 1.8 0 0 1-2.6-2.6l7.9-7.9"/></svg><input id="file" type="file" hidden
   accept="image/*,.xlsx,.xlsm,.csv,.tsv,.pdf,.docx,.txt"></label>
-  <textarea id="msg" rows="1" placeholder="Escribe o usa / para comandos"></textarea><button class="btn pri" id="send">↑</button></div>
+  <textarea id="msg" rows="1" placeholder="Escribe o usa / para comandos"></textarea><button class="btn pri" id="send" aria-label="Enviar"><svg class="i" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button></div>
 </section>
 
 <section id="tab-casos">
  <div class="chips" id="chips"></div>
- <div id="prox"><div class="fila" style="background:none;padding:0 2px"><b style="font-size:13px">Próximos recordatorios</b><span class="cu" id="nProx"></span></div>
+ <div id="prox"><div class="fila" style="background:none;border:0;padding:0 2px"><b style="font-size:13px">Próximos recordatorios</b><span class="cu" id="nProx"></span></div>
   <div id="proxLista"></div>
-  <form id="nuevoRec"><input id="recTxt" placeholder="mañana 9:00 llamar a Jean · 15/12 cambio sala 204" aria-label="Nuevo recordatorio"><button class="btn sm">＋</button></form>
+  <form id="nuevoRec"><input id="recTxt" placeholder="mañana 9:00 llamar a Jean, o 15/12 cambio sala 204" aria-label="Nuevo recordatorio"><button class="btn sm">Agregar</button></form>
   <p class="nota" id="recMsg" style="margin:4px 2px 0;color:var(--sub);font-size:12px"></p></div>
  <select id="fEstado"><option value="abiertos">Abiertos</option><option value="hoy">Hechos hoy</option><option value="esperando">Esperando</option>
   <option value="hecho">Hechos</option><option value="descartado">Descartados</option></select>
@@ -207,25 +219,25 @@ body.mac::before,body.mac::after{display:none}
 <!-- Primer uso: 1) presentación 2) cómo se ve 3) cómo te llamo 4) funciones y comandos 5) listo -->
 <div id="wiz" class="capa"><div class="panel glass">
  <div data-w="1">
-  <div class="paso">Bienvenida · 1 de 5</div>
+  <div class="paso">Paso 1 de 5</div>
   <div class="vo st-respond" data-size="84" style="margin:8px 0 14px"></div>
   <h2>¡Hola! Soy IVO, tu asistente de Soporte TI.</h2>
   <p style="color:var(--sub);margin:4px 0 0">Funciono en el servidor local del equipo: nada sale a internet. Te ayudo con lo del día a día:</p>
   <ul class="funcs">
-   <li><b>📬</b><span>Leo los correos que llegan y armo los casos: cuentas, tickets, cambios, asignaciones, devoluciones, préstamos y bajas.</span></li>
-   <li><b>💬</b><span>Te aviso con un globo junto al reloj (y con notificación en el celular).</span></li>
-   <li><b>🏷️</b><span>Leo etiquetas en fotos (COM, serie), busco en el inventario y preparo solicitudes y borradores de correo.</span></li>
-   <li><b>⏰</b><span>Te recuerdo lo agendado y lo que se te está quedando pendiente, como un ticket sin cerrar.</span></li>
-   <li><b>🔒</b><span>Nunca envío correos ni cambio el inventario o Aranda sin que lo apruebes con el código.</span></li></ul>
+   <li><b>Correos</b><span>Leo los correos que llegan y armo los casos: cuentas, tickets, cambios, asignaciones, devoluciones, préstamos y bajas.</span></li>
+   <li><b>Avisos</b><span>Te aviso con un globo junto al reloj (y con notificación en el celular).</span></li>
+   <li><b>Etiquetas</b><span>Leo etiquetas en fotos (COM, serie), busco en el inventario y preparo solicitudes y borradores de correo.</span></li>
+   <li><b>Recordatorios</b><span>Te recuerdo lo agendado y lo que se te está quedando pendiente, como un ticket sin cerrar.</span></li>
+   <li><b>Aprobación</b><span>Nunca envío correos ni cambio el inventario o Aranda sin que lo apruebes con el código.</span></li></ul>
   <div class="fila" style="margin-top:16px"><span class="nota">Toma menos de un minuto.</span><button class="btn pri" data-ir="2">Empezar</button></div></div>
  <div data-w="2" hidden>
-  <div class="paso">Diseño · 2 de 5</div><h2>Elige cómo se ve IVO</h2>
+  <div class="paso">Paso 2 de 5</div><h2>Elige cómo se ve IVO</h2>
   <h3>Tema</h3><div class="opts" id="wTemas"></div><h3>Cara</h3><div class="opts" id="wCaras"></div>
   <h3>Modo</h3><div class="seg" id="wModo"><button data-v="oscuro">Oscuro</button><button data-v="claro">Claro</button><button data-v="sistema">Como Windows</button></div>
-  <p class="nota">Tamaño, esquina y duración de los avisos están en Configuración ⚙︎.</p>
+  <p class="nota">Tamaño, esquina y duración de los avisos están en Configuración.</p>
   <div class="fila" style="margin-top:14px"><button class="btn" data-ir="1">Atrás</button><button class="btn pri" data-ir="3">Continuar</button></div></div>
  <div data-w="3" hidden>
-  <div class="paso">Trato · 3 de 5</div>
+  <div class="paso">Paso 3 de 5</div>
   <div class="vo st-listen" data-size="72" style="margin:6px 0 12px"></div>
   <h2>¿Cómo quieres que te llame?</h2>
   <div class="elige" id="wTrato" style="margin-top:12px">
@@ -236,10 +248,10 @@ body.mac::before,body.mac::after{display:none}
   <p class="nota">Puedes cambiarlo cuando quieras en Configuración › Cómo te llamo.</p>
   <div class="fila" style="margin-top:14px"><button class="btn" data-ir="2">Atrás</button><button class="btn pri" data-ir="4">Continuar</button></div></div>
  <div data-w="4" hidden>
-  <div class="paso">Cómo usarme · 4 de 5</div><h2>Háblame normal o usa comandos</h2>
+  <div class="paso">Paso 4 de 5</div><h2>Háblame normal o usa comandos</h2>
   <p style="color:var(--sub);margin:4px 0 0">Escribe <b>/</b> en el chat y te muestro la lista. Los más usados:</p>
   <div class="cmds" id="wCmds"></div>
-  <div class="tip">Ábreme con el ícono de la bandeja o con <b>Ctrl + Alt + J</b>. Puedes pegar una captura o adjuntar la foto de la etiqueta. Los avisos tienen <b>Revisar</b> y <b>✕</b>: la ✕ solo cierra el globo, el caso sigue en «Por hacer».</div>
+  <div class="tip">Ábreme con el ícono de la bandeja o con <b>Ctrl + Alt + J</b>. Puedes pegar una captura o adjuntar la foto de la etiqueta. Los avisos tienen <b>Revisar</b> y una <b>X</b>: la X solo cierra el globo, el caso sigue en «Por hacer».</div>
   <div class="fila" style="margin-top:14px"><button class="btn" data-ir="3">Atrás</button><button class="btn pri" data-ir="5">Continuar</button></div></div>
  <div data-w="5" hidden>
   <div class="vo st-ok" data-size="72" style="margin:6px 0 12px"></div>
@@ -260,7 +272,7 @@ body.mac::before,body.mac::after{display:none}
   <button class="btn pri" style="width:100%;margin-top:6px">Entrar</button></form>
  <p class="nota" style="margin:6px 0 0">¿Sin contraseña todavía? Pide al administrador tu enlace de acceso.</p>
  <details style="margin-top:12px;text-align:left"><summary>Tengo un código de vinculación</summary>
- <p class="nota" style="margin:4px 0 8px">Se pide en IVO desde otro equipo (⚙︎ › Tu acceso › Vincular otro dispositivo).</p>
+ <p class="nota" style="margin:4px 0 8px">Se pide en IVO desde otro equipo (Configuración, Tu acceso, Vincular otro dispositivo).</p>
  <form id="fVinc"><input id="vCod" class="cod" placeholder="XXXX-XXXX" maxlength="9" autocomplete="one-time-code" autocapitalize="characters" aria-label="Código de vinculación">
   <input id="vOtp" class="cod" placeholder="000000" inputmode="numeric" maxlength="9" autocomplete="one-time-code" aria-label="Código de tu app autenticadora" hidden>
   <button class="btn" style="width:100%;margin-top:6px">Vincular</button></form></details>
@@ -380,7 +392,7 @@ body.mac::before,body.mac::after{display:none}
  <button class="btn sm" id="ajDf">Activar</button>
  <button class="btn sm pri" id="ajAdmin" style="margin-top:10px" hidden>Panel de administración</button>
  <h3>Privacidad</h3><p class="nota" style="margin:0">Todo se procesa en el servidor local de Soporte. Los correos solo se leen; IVO nunca envía, borra ni mueve nada. Los avisos al celular no incluyen asuntos ni nombres.</p>
- <h3>Acerca de IVO</h3><p class="nota" style="margin:0" id="ajVer">IVO · Soporte TI NC</p>
+ <h3>Acerca de IVO</h3><p class="nota" style="margin:0" id="ajVer">IVO, Soporte TI NC</p>
  <button class="btn sm" id="ajIntro" style="margin-top:8px">Ver presentación y comandos</button>
  <p id="ajMsg" class="nota"></p></div></div>
 <script type="module">
@@ -389,7 +401,7 @@ const T=window.__TAURI__, TRAY=qs.get('mode')==='tray'||qs.get('mode')==='bubble
 const MOBILE=/Android|iPhone|iPad/.test(navigator.userAgent);
 if(TRAY) document.body.classList.add('tray');
 // ---------- preferencias (servidor) ----------
-const DEF={trato:'nombre',apodo:'',nombre_cuenta:'',tema:'noche',modo:'oscuro',cara:'pildora',orbe_tam:72,posicion:'abajo-derecha',globo_tam:'m',aviso_seg:15,
+const DEF={trato:'nombre',apodo:'',nombre_cuenta:'',tema:'grafito',modo:'oscuro',cara:'pildora',orbe_tam:72,posicion:'abajo-derecha',globo_tam:'m',aviso_seg:15,
   rec_manana:'09:00',rec_tarde:'15:30',rec_mismo_dia:true,olvido_horas:48,presentado:false};
 let P={...DEF,...JSON.parse(localStorage.prefs||'{}')};
 const TEMAS=[['noche','Noche'],['oceano','Océano'],['boreal','Boreal'],['atardecer','Atardecer'],['grafito','Grafito'],['claro','Claro']];
@@ -417,7 +429,7 @@ function pintarVos(){ for(const v of document.querySelectorAll('.vo:not(.fijo)')
 const setState=s=>{ESTADO=s;pintarVos()};
 for(const v of document.querySelectorAll('.vo')){ if(v.classList.contains('st-listen')) v.dataset.st='st-listen'; if(v.classList.contains('st-ok')) v.dataset.st='st-ok'; montarVo(v) }
 function aplicar(){ document.documentElement.dataset.modo=modoEf();
-  document.querySelector('meta[name=theme-color]').content=modoEf()==='claro'?'#f4f4f8':'#06050f';
+  document.querySelector('meta[name=theme-color]').content=modoEf()==='claro'?'#ebebea':'#1a1b1d';
   tamVo($('orbeAviso'),P.orbe_tam);
   document.documentElement.style.setProperty('--gw',(GW[P.globo_tam]||360)+'px'); document.documentElement.style.setProperty('--gf',(GF[P.globo_tam]||15)+'px');
   $('alerta').classList.toggle('der',P.posicion.endsWith('derecha')); $('alerta').classList.toggle('arriba',P.posicion.startsWith('arriba'));
@@ -434,36 +446,36 @@ $('fVinc').onsubmit=async e=>{ e.preventDefault(); $('accMsg').textContent='';
   try{ const r=await fetch('/v1/vincular',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({codigo:$('vCod').value,etiqueta:etiquetaDisp(),otp:$('vOtp').value.trim()})});
     const j=await r.json();
     if(r.status===401&&j.detail==='2fa_requerido'){ const nuevo=$('vOtp').hidden; $('vOtp').hidden=false; $('vOtp').focus();
-      $('accMsg').textContent=nuevo?'Esta cuenta tiene verificación en dos pasos: escribe los 6 dígitos de tu app.':'⚠ Código de la app incorrecto.'; return }
+      $('accMsg').textContent=nuevo?'Esta cuenta tiene verificación en dos pasos: escribe los 6 dígitos de tu app.':'Código de la app incorrecto.'; return }
     if(!r.ok) throw new Error(j.detail||r.status); $('vCod').value=''; $('vOtp').value=''; $('vOtp').hidden=true; entrar(j.clave) }
-  catch(err){ $('accMsg').textContent='⚠ '+err.message } };
+  catch(err){ $('accMsg').textContent=err.message } };
 $('fLogin').onsubmit=async e=>{ e.preventDefault(); $('accMsg').textContent='';
   try{ const r=await fetch('/v1/login',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({usuario:$('lUsr').value.trim(),password:$('lPw').value,otp:$('lOtp').value.trim(),etiqueta:etiquetaDisp()})});
     const j=await r.json();
     if(r.status===401&&j.detail==='2fa_requerido'){ const nuevo=$('lOtp').hidden; $('lOtp').hidden=false; $('lOtp').value=''; $('lOtp').focus();
-      $('accMsg').textContent=nuevo?'Escribe los 6 dígitos de tu app autenticadora.':'⚠ Código de la app incorrecto.'; return }
+      $('accMsg').textContent=nuevo?'Escribe los 6 dígitos de tu app autenticadora.':'Código de la app incorrecto.'; return }
     if(!r.ok) throw new Error(j.detail||r.status);
     $('lPw').value=''; $('lOtp').value=''; $('lOtp').hidden=true; entrar(j.clave) }   // arrancar() abre la configuración de 2FA si falta
-  catch(err){ $('lPw').value=''; $('accMsg').textContent='⚠ '+err.message } };
+  catch(err){ $('lPw').value=''; $('accMsg').textContent=err.message } };
 // Enlace de invitación: ?invitacion=<token> (un solo uso). Se quita de la barra de direcciones al leerlo.
 const INV=qs.get('invitacion');
 if(INV){ history.replaceState(null,'',location.pathname); $('invita').classList.add('on');
   fetch('/v1/invitacion/'+encodeURIComponent(INV)).then(async r=>{ const j=await r.json(); if(!r.ok) throw new Error(j.detail||r.status);
     $('ivUsr').value=j.upn; $('ivT').textContent=j.tipo==='restablecer'?'Nueva contraseña':'Crea tu contraseña';
     $('ivN').textContent=`Hola${j.nombre?' '+j.nombre:''}: este enlace sirve una sola vez.` })
-  .catch(err=>{ $('fInv').hidden=true; $('ivMsg').textContent='⚠ '+err.message }) }
+  .catch(err=>{ $('fInv').hidden=true; $('ivMsg').textContent=err.message }) }
 $('fInv').onsubmit=async e=>{ e.preventDefault(); $('ivMsg').textContent='';
-  if($('ivPw').value!==$('ivPw2').value){ $('ivMsg').textContent='⚠ Las contraseñas no coinciden.'; return }
+  if($('ivPw').value!==$('ivPw2').value){ $('ivMsg').textContent='Las contraseñas no coinciden.'; return }
   try{ const r=await fetch('/v1/invitacion/'+encodeURIComponent(INV),{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({password:$('ivPw').value,etiqueta:etiquetaDisp()})}); const j=await r.json();
     if(!r.ok) throw new Error(j.detail||r.status); $('ivPw').value=''; $('ivPw2').value=''; $('invita').classList.remove('on');
     entrar(j.clave) }   // arrancar() abre la configuración de 2FA si falta
-  catch(err){ $('ivMsg').textContent='⚠ '+err.message } };
+  catch(err){ $('ivMsg').textContent=err.message } };
 $('keyOk').onclick=()=>{ const k=$('key').value.trim(); if(k){ $('key').value=''; entrar(k) } };
 $('vCod').oninput=e=>{ let v=e.target.value.toUpperCase().replace(/[^A-Z0-9]/g,''); if(v.length>4) v=v.slice(0,4)+'-'+v.slice(4,8); e.target.value=v };
 function revelar(titulo,valor,nota){ $('rvT').textContent=titulo; $('rvV').textContent=valor; $('rvN').textContent=nota||'Cópiala ahora: no se vuelve a mostrar.'; $('revelar').classList.add('on') }
-$('rvCopiar').onclick=()=>navigator.clipboard?.writeText($('rvV').textContent).then(()=>$('rvCopiar').textContent='Copiada ✓');
+$('rvCopiar').onclick=()=>navigator.clipboard?.writeText($('rvV').textContent).then(()=>$('rvCopiar').textContent='Copiada');
 $('rvOk').onclick=()=>{ $('revelar').classList.remove('on'); $('rvV').textContent=''; $('rvCopiar').textContent='Copiar' };
 if(!localStorage.k&&!INV) pedirAcceso();
 fetch('/health').then(r=>r.json()).then(j=>{if(j.nombre){$('nombre').textContent=j.nombre;document.title=j.nombre}});
@@ -487,12 +499,14 @@ const IC={mail:'<path d="M4 7h16v10H4zM4 7l8 6 8-6"/>',user:'<path d="M12 12a4 4
   swap:'<path d="M7 7h11l-3-3M17 17H6l3 3"/>',box:'<path d="M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8"/>',alert:'<path d="M12 4l9 16H3zM12 10v4M12 17v.5"/>',
   x:'<path d="M6 6l12 12M18 6L6 18"/>',clock:'<path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2"/>'};
 const svg=(k,n=13)=>`<svg viewBox="0 0 24 24" width="${n}" height="${n}" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[k]}</svg>`;
-const TAG={ticket:['Ticket nuevo','#FFC46B','mail'],cuenta:['Cuenta','#FF8FBF','user'],cambio:['Solicitud de cambio','#9AA6FF','swap'],
-  asignacion:['Asignación','#7FE3C4','box'],devolucion:['Devolución','#7FE3C4','box'],prestamo:['Préstamo','#7FE3C4','box'],
-  baja:['Baja / daño','#FF9A8A','alert'],respuesta:['Respuesta','#9AA6FF','mail'],asignado:['Te asignaron','#C9B6FF','user'],
-  recordatorio:['Recordatorio','#7FD4FF','clock'],olvido:['Pendiente sin cerrar','#FFC46B','clock'],otro:['Aviso','#C9B6FF','mail']};
+// Color solo cuando informa: ámbar = llega trabajo, verde = movimiento de equipos, rojo = baja; el resto en grafito.
+const G='#B9BABD', AM='#E0B25C', VE='#6FC79A', RO='#E5806C';
+const TAG={ticket:['Ticket nuevo',AM,'mail'],cuenta:['Cuenta',AM,'user'],cambio:['Solicitud de cambio',AM,'swap'],
+  asignacion:['Asignación',VE,'box'],devolucion:['Devolución',VE,'box'],prestamo:['Préstamo',VE,'box'],
+  baja:['Baja o daño',RO,'alert'],respuesta:['Respuesta',G,'mail'],asignado:['Te asignaron',G,'user'],
+  recordatorio:['Recordatorio',G,'clock'],olvido:['Pendiente sin cerrar',AM,'clock'],otro:['Aviso',G,'mail']};
 let sinRevisar=0;
-const hace=t=>{const m=Math.floor((Date.now()-t)/60000);return m<1?'ahora':m+' min'};
+const hace=t=>{const m=Math.floor((Date.now()-t)/60000);return m<1?'ahora':'hace '+m+' min'};
 function contador(){ if(T) T.core.invoke('contador',{n:sinRevisar}).catch(()=>{}) }
 function cerrarGlobo(g){ clearTimeout(g._t); g.classList.add('sale'); setTimeout(()=>{ g.remove();
     if(!$('pila').children.length){ document.body.classList.remove('alerta'); modo('oculto'); setState('idle') } else modo('alerta') },250) }
@@ -505,7 +519,7 @@ function mostrarAlerta(n){ if(MAC) return; const [et,col,ic]=TAG[n.tipo]||TAG.ot
   const g=document.createElement('div'); g.className='globo lg bub '+(P.posicion.endsWith('derecha')?'out':'in'); g._ts=Date.now();
   g.innerHTML=`<div class="tag" style="--tc:${col}">${svg(ic)}<span class="et"></span><span class="hace"></span></div><div class="tx"></div>
     <div class="ac"><button class="lg-btn pri">Revisar</button><button class="lg-fill lg-press gx" aria-label="Descartar aviso (el caso sigue pendiente)">${svg('x',14)}</button></div>`;
-  g.querySelector('.et').textContent=et; g.querySelector('.hace').textContent='· ahora'; g.querySelector('.tx').textContent=n.cuerpo||n.titulo; g.querySelector('.tx').title=n.cuerpo||n.titulo;
+  g.querySelector('.et').textContent=et; g.querySelector('.hace').textContent='ahora'; g.querySelector('.tx').textContent=n.cuerpo||n.titulo; g.querySelector('.tx').title=n.cuerpo||n.titulo;
   g.querySelector('.pri').onclick=async()=>{ sinRevisar=Math.max(0,sinRevisar-1); contador(); clearTimeout(g._t);
     for(const x of [...$('pila').children]) clearTimeout(x._t); $('pila').replaceChildren(); document.body.classList.remove('alerta');
     await modo('chat'); tab(n.tipo==='olvido'&&!n.caso_id?'aprobar':'casos'); abrirCaso(n.caso_id) };
@@ -513,7 +527,7 @@ function mostrarAlerta(n){ if(MAC) return; const [et,col,ic]=TAG[n.tipo]||TAG.ot
   g._etq=et; $('pila').prepend(g);
   while($('pila').children.length>3) $('pila').lastElementChild.remove();   // máx. 3; el resto queda en el contador
   document.body.classList.add('alerta'); requestAnimationFrame(()=>modo('alerta')); programar(g) }
-setInterval(()=>{for(const g of document.querySelectorAll('.globo')) g.querySelector('.hace').textContent='· '+hace(g._ts)},30000);
+setInterval(()=>{for(const g of document.querySelectorAll('.globo')) g.querySelector('.hace').textContent=hace(g._ts)},30000);
 
 // ---------- stream de avisos (fetch + SSE, porque EventSource no admite cabeceras) ----------
 let streamCtl=null;
@@ -534,16 +548,16 @@ function online(on){$('dot').style.background=on?'var(--ok)':'var(--bad)';$('est
 let hist=JSON.parse(sessionStorage.h||'[]'), fileId=sessionStorage.f||'', att=null;
 function bubbleMsg(t,c){const d=document.createElement('div');d.className='msg '+c;d.textContent=t;$('log').append(d);$('log').scrollTop=1e9;return d}
 for(const m of hist) bubbleMsg(m.content,m.role==='user'?'u':'a');
-function setAtt(f){att=f;$('adj').textContent=f?'📎 '+(f.name||'imagen'):(fileId?'Archivo activo: '+fileId:'')}
+function setAtt(f){att=f;$('adj').textContent=f?'Adjunto: '+(f.name||'imagen'):(fileId?'Archivo activo: '+fileId:'')}
 setAtt(null); $('file').onchange=e=>setAtt(e.target.files[0]||null);
-function resumen(a){const r=a.resultado||{}; if(r.error) return `⚠ ${a.herramienta}: ${r.error}`;
-  switch(a.herramienta){case 'crear_solicitud':case 'ticket_respaldo': return `Solicitud ${r.id} · ${r.estado} · hash ${r.hash8}`;
-   case 'generar_borrador': return `Borrador: ${r.asunto} → ${(r.para||[]).join(', ')}`;
+function resumen(a){const r=a.resultado||{}; if(r.error) return `${a.herramienta} falló: ${r.error}`;
+  switch(a.herramienta){case 'crear_solicitud':case 'ticket_respaldo': return `Solicitud ${r.id}, ${r.estado}, hash ${r.hash8}`;
+   case 'generar_borrador': return `Borrador: ${r.asunto}, para ${(r.para||[]).join(', ')}`;
    case 'buscar_equipo': return `Inventario: ${r.total} resultado(s)`; case 'listar_casos': return `Casos: ${r.total}`;
-   case 'gestionar_caso': return `Caso ${r.id} → ${r.estado}`;
-   case 'recordar': return `Recordatorio: ${r.legible}`; case 'agendar': return `Agendado ${r.fecha}${r.hora?' '+r.hora:''} · avisos: ${(r.recordatorios||[]).join(', ')||'—'}`; default: return `${a.herramienta} ✓`}}
+   case 'gestionar_caso': return `Caso ${r.id}: ${r.estado}`;
+   case 'recordar': return `Recordatorio: ${r.legible}`; case 'agendar': return `Agendado ${r.fecha}${r.hora?' '+r.hora:''}. Avisos: ${(r.recordatorios||[]).join(', ')||'—'}`; default: return `${a.herramienta}: hecho`}}
 async function send(){const t=$('msg').value.trim(); if(!t&&!att) return; const texto=t||'¿Qué ves en el adjunto?';
-  bubbleMsg(texto+(att?`\n📎 ${att.name}`:''),'u'); $('msg').value=''; setState('thinking');
+  bubbleMsg(texto+(att?`\nAdjunto: ${att.name}`:''),'u'); $('msg').value=''; setState('thinking');
   const fd=new FormData(); fd.append('mensaje',texto); fd.append('historial',JSON.stringify(hist)); fd.append('canal',MOBILE?'movil':'windows');
   if(fileId) fd.append('archivo_id',fileId); if(att) fd.append('archivo',att,att.name);
   const wait=bubbleMsg('…','a');
@@ -600,7 +614,7 @@ function tarjetaCaso(c){ const d=document.createElement('div'); d.className='cas
   const h=document.createElement('div'); h.className='h';
   const p=document.createElement('span'); p.className='pill p-'+c.prioridad; p.textContent=c.prioridad;
   h.append(Object.assign(document.createElement('span'),{className:'pill',textContent:ETQ[c.tipo]||c.tipo}),p,
-    document.createTextNode(` ${c.estado.replace('_',' ')} · ${c.creado_en.slice(5,16)}${c.asignado_a?' · '+c.asignado_a.split('@')[0]:''}`));
+    document.createTextNode(` ${c.estado.replace('_',' ')}, ${c.creado_en.slice(5,16).replace('T',' ')}${c.asignado_a?', '+c.asignado_a.split('@')[0]:''}`));
   const t=Object.assign(document.createElement('div'),{className:'t',textContent:c.titulo});
   const s=Object.assign(document.createElement('div'),{className:'h',textContent:c.solicitante||''});
   const acc=document.createElement('div'); acc.className='acc'; const ev=document.createElement('div'); ev.className='ev';
@@ -608,9 +622,9 @@ function tarjetaCaso(c){ const d=document.createElement('div'); d.className='cas
     x.onclick=async e=>{e.stopPropagation();try{await fn();cargarCasos();cargarPend()}catch(err){alertCard(ev,err.message)}};return x};
   const patch=body=>api('/v1/casos/'+c.id,{method:'PATCH',body:JSON.stringify(body)});
   acc.append(b('Lo tomo',()=>patch({estado:'en_curso',asignado_a:yo()})), b('Esperando',()=>patch({estado:'esperando'})),
-    b('Hecho ✓',()=>patch({estado:'hecho'}),'pri'),
+    b('Hecho',()=>patch({estado:'hecho'}),'pri'),
     b('Ticket de respaldo',async()=>{const r=await api(`/v1/casos/${c.id}/ticket-respaldo`,{method:'POST',body:'{}'});
-       alertCard(ev,`Solicitud ${r.id} · ${r.estado} · hash ${r.payload_hash.slice(0,8)}`+(r.propuesta.preguntas.length?'\n'+r.propuesta.preguntas.join('\n'):''))}),
+       alertCard(ev,`Solicitud ${r.id}, ${r.estado}, hash ${r.payload_hash.slice(0,8)}`+(r.propuesta.preguntas.length?'\n'+r.propuesta.preguntas.join('\n'):''))}),
     b('Nota',async()=>{const n=prompt('Nota para el registro'); if(n) await patch({nota:n})}),
     b('Descartar',()=>patch({estado:'descartado'})));
   d.append(h,t,s,acc,ev);
@@ -624,11 +638,11 @@ async function cargarProx(){ if(!localStorage.k) return; try{ const l=await api(
     $('proxLista').replaceChildren(...l.slice(0,6).map(r=>{ const f=document.createElement('div'); f.className='fila';
       const x=Object.assign(document.createElement('button'),{className:'x',textContent:'✕',title:r.evento_id?'Cancelar el evento y sus avisos':'Cancelar'});
       x.setAttribute('aria-label','Cancelar recordatorio');
-      x.onclick=async()=>{ try{ await api('/v1/recordatorios/'+r.id,{method:'DELETE'}); cargarProx() }catch(e){ $('recMsg').textContent='⚠ '+e.message } };
+      x.onclick=async()=>{ try{ await api('/v1/recordatorios/'+r.id,{method:'DELETE'}); cargarProx() }catch(e){ $('recMsg').textContent=e.message } };
       f.append(Object.assign(document.createElement('span'),{className:'cu',textContent:r.legible}),Object.assign(document.createElement('span'),{className:'tx',textContent:r.texto,title:r.texto}),x); return f })) }catch(e){} }
 $('nuevoRec').onsubmit=async e=>{ e.preventDefault(); const t=$('recTxt').value.trim(); if(!t) return;
   try{ const r=await api('/v1/recordatorios',{method:'POST',body:JSON.stringify({cuando:t})}); $('recTxt').value=''; $('recMsg').textContent='Te aviso '+r.legible+'.'; cargarProx() }
-  catch(err){ $('recMsg').textContent='⚠ '+err.message+'. Ej: «mañana 9:00 llamar a Jean».' } };
+  catch(err){ $('recMsg').textContent=err.message+'. Ej: «mañana 9:00 llamar a Jean».' } };
 function yo(){return localStorage.u||''}
 async function abrirCaso(id){ if(!id) return; $('fEstado').value='abiertos'; await cargarCasos(); const el=$('caso-'+id); if(el){el.click();el.scrollIntoView({block:'center'})} }
 
@@ -636,7 +650,7 @@ async function abrirCaso(id){ if(!id) return; $('fEstado').value='abiertos'; awa
 async function cargarPend(){ if(!localStorage.k) return; const r=await fetch('/v1/solicitudes',{headers:H()}); if(!r.ok) return;
   const lista=await r.json(); $('nPend').textContent=lista.length; $('nPend').hidden=!lista.length;
   const box=$('pend'); box.replaceChildren();
-  for(const s of lista){ const d=Object.assign(document.createElement('div'),{className:'card',textContent:`${s.id} · ${s.accion} · ${s.solicitante}\nhash ${s.payload_hash.slice(0,8)}`});
+  for(const s of lista){ const d=Object.assign(document.createElement('div'),{className:'card',textContent:`${s.id}: ${s.accion} de ${s.solicitante}\nhash ${s.payload_hash.slice(0,8)}`});
     const b=Object.assign(document.createElement('button'),{className:'btn pri sm',textContent:'Aprobar (escribe el hash)'});
     b.onclick=async()=>{ const h=prompt('Escribe los 8 caracteres del hash para confirmar'); if(!h) return;
       let ok=true,y; try{ y=await api(`/v1/solicitudes/${s.id}/decision`,{method:'POST',body:JSON.stringify({aprobar:true,hash_prefix:h})}) }catch(e){ ok=false; y={detail:e.message} }
@@ -650,7 +664,7 @@ $('go').onclick=async()=>{ setState('thinking'); const fd=new FormData(); fd.app
   fd.append('destinatario',$('dest').value); fd.append('texto',$('texto').value); if(blob) fd.append('imagen',blob,'img.jpg');
   const r=await fetch('/v1/solicitudes',{method:'POST',headers:H(),body:fd}); const j=await r.json(); setState('idle');
   if(!r.ok) return $('out').replaceChildren(card('Error: '+(j.detail||r.status),'warn'));
-  let t=`${j.id} · ${j.estado}\n${j.resumen}`; if(j.propuesta.preguntas.length) t+='\n\n'+j.propuesta.preguntas.join('\n');
+  let t=`${j.id}, ${j.estado}\n${j.resumen}`; if(j.propuesta.preguntas.length) t+='\n\n'+j.propuesta.preguntas.join('\n');
   $('out').replaceChildren(card(t,j.estado==='pending_approval'?'ok':'warn')); cargarPend()};
 
 // ---------- push en el celular (PWA instalada; en iPhone: Compartir → Agregar a inicio) ----------
@@ -677,7 +691,7 @@ async function cargarPrefs(){ if(!localStorage.k) return; try{ const j=await api
     if(T&&j.primera_vez){ try{ const n=await T.core.invoke('nombre_equipo'); if(n) P.nombre_cuenta=n }catch(_){} }
     aplicar(); if(MAC){ pintarAjustes(); pintarCuentaMac() } if(!MAC&&(j.primera_vez||!P.presentado)) abrirWizard() }catch(e){} }
 async function guardarPrefs(c,msg){ Object.assign(P,c); aplicar(); try{ const j=await api('/v1/preferencias',{method:'PUT',body:JSON.stringify(c)});
-    P={...DEF,...j.datos}; aplicar(); if(msg) msg.textContent=''; return true }catch(e){ if(msg) msg.textContent='⚠ '+e.message; return false } }
+    P={...DEF,...j.datos}; aplicar(); if(msg) msg.textContent=''; return true }catch(e){ if(msg) msg.textContent=e.message; return false } }
 // Primer uso
 const CMD_INTRO=['asignar','devolucion','prestamo','pendientes','ticket','cerrar','recordar','agendar'];
 function pintarCmds(){ const l=CMDS.filter(c=>CMD_INTRO.includes(c.cmd));
@@ -686,7 +700,7 @@ function irPaso(n){ for(const d of document.querySelectorAll('#wiz [data-w]')) d
   if(n===2) for(const b of $('wModo').children) b.classList.toggle('on',b.dataset.v===P.modo);
   if(n===4) cargarCmds().then(pintarCmds);
   if(n===5){ $('rRec').textContent=`día anterior ${P.rec_manana} y ${P.rec_tarde}`; $('wListo').textContent=`¡Listo, ${nombreTrato()||'listo'}!`;
-    $('rTema').textContent=`${TEMAS.find(t=>t[0]===P.tema)[1]} · ${CARAS.find(c=>c[0]===P.cara)[1]}`; $('rTrato').textContent=nombreTrato(); $('rPos').textContent=POS[P.posicion] } }
+    $('rTema').textContent=`${TEMAS.find(t=>t[0]===P.tema)[1]}, cara ${CARAS.find(c=>c[0]===P.cara)[1]}`; $('rTrato').textContent=nombreTrato(); $('rPos').textContent=POS[P.posicion] } }
 function abrirWizard(){ nombres(); const re=abrirWizard.re=()=>{ opciones($('wTemas'),TEMAS,P.tema,id=>{P.tema=id;aplicar();re()},'tema'); opciones($('wCaras'),CARAS,P.cara,id=>{P.cara=id;aplicar();re()},'cara') }; re();
   marcarTrato($('wTrato'),$('wApodo')); irPaso(1); $('wiz').classList.add('on'); if(TRAY) modo('chat') }
 for(const b of $('wTrato').children) b.onclick=()=>{ P.trato=b.dataset.t; marcarTrato($('wTrato'),$('wApodo')); if(P.trato==='apodo') $('wApodo').focus() };
@@ -729,23 +743,23 @@ for(const b of $('ajOlv').children) b.onclick=()=>guardarPrefs({olvido_horas:+b.
 $('ajIntro').onclick=()=>{ $('ajustes').classList.remove('on'); abrirWizard() };
 // Tu acceso
 let YO={};
-async function pintarAcceso(){ try{ YO=await api('/v1/yo'); $('ajYo').textContent=`Conectado como ${YO.usuario}${YO.admin?' · administrador':''}${YO.aprobador?' · aprueba solicitudes':''}.`;
+async function pintarAcceso(){ try{ YO=await api('/v1/yo'); $('ajYo').textContent=`Conectado como ${YO.usuario}${YO.admin?', administrador':''}${YO.aprobador?', aprueba solicitudes':''}.`;
     $('ajAdmin').hidden=!YO.admin; const df=await api('/v1/yo/2fa');
-    $('ajDfV').textContent=df.activo?`Activa · ${df.respaldos} códigos de respaldo`:'Desactivada'; $('ajDf').textContent=df.activo?'Desactivar':'Activar'; $('ajDf').dataset.on=df.activo?'1':'';
+    $('ajDfV').textContent=df.activo?`Activa, ${df.respaldos} códigos de respaldo`:'Desactivada'; $('ajDf').textContent=df.activo?'Desactivar':'Activar'; $('ajDf').dataset.on=df.activo?'1':'';
     const ks=await api('/v1/yo/claves');
     $('ajClaves').replaceChildren(...ks.map(k=>{ const d=document.createElement('div'); d.className='kl';
-      d.append(Object.assign(document.createElement('span'),{textContent:`${k.etiqueta} · …${k.fin} · ${k.ultimo_uso?'usada '+k.ultimo_uso.slice(5,16):'sin uso'}`})); return d })) }catch(e){} }
+      d.append(Object.assign(document.createElement('span'),{textContent:`${k.etiqueta}, termina en ${k.fin}, ${k.ultimo_uso?'usada '+k.ultimo_uso.slice(5,16):'sin uso'}`})); return d })) }catch(e){} }
 $('ajCodigo').onclick=async()=>{ try{ const j=await api('/v1/yo/codigo',{method:'POST',body:JSON.stringify({etiqueta:''})});
     $('ajCodV').replaceChildren(Object.assign(document.createElement('div'),{className:'revela cod',textContent:j.codigo}),
       Object.assign(document.createElement('p'),{className:'nota',textContent:`Escríbelo en el otro dispositivo (vence en ${j.minutos} min, sirve una vez).`})) }
-  catch(e){ $('ajMsg').textContent='⚠ '+e.message } };
+  catch(e){ $('ajMsg').textContent=e.message } };
 $('ajRotar').onclick=async()=>{ if(!confirm('¿Cambiar la clave de este dispositivo? La actual deja de funcionar al instante.')) return;
   try{ const j=await api('/v1/yo/clave',{method:'POST',body:JSON.stringify({etiqueta:etiquetaDisp()})}); localStorage.k=j.clave;
     revelar('Clave nueva de este dispositivo',j.clave,'Este dispositivo ya la guardó. Cópiala solo si la usas en otro lado (por ejemplo, en instalar-ivo.ps1 para los agentes).'); pintarAcceso() }
-  catch(e){ $('ajMsg').textContent='⚠ '+e.message } };
+  catch(e){ $('ajMsg').textContent=e.message } };
 $('ajDf').onclick=async()=>{ try{
     if($('ajDf').dataset.on){ if(!confirm('¿Desactivar la verificación en dos pasos?')) return; await api('/v1/yo/2fa/desactivar',{method:'POST',body:'{}'}); return pintarAcceso() }
-    $('ajustes').classList.remove('on'); await abrirDosfa(false) }catch(e){ $('ajMsg').textContent='⚠ '+e.message } };
+    $('ajustes').classList.remove('on'); await abrirDosfa(false) }catch(e){ $('ajMsg').textContent=e.message } };
 async function abrirDosfa(obligatoria){ const j=await api('/v1/yo/2fa/iniciar',{method:'POST',body:'{}'});
   $('dfQr').innerHTML=j.qr_svg; $('dfSec').textContent=j.secreto; $('dfCod').value=''; $('dfMsg').textContent='';
   $('dfApp').hidden=!MOBILE; $('dfApp').href=j.uri; $('dfObl').hidden=!obligatoria; $('dfCerrar').hidden=!!obligatoria;
@@ -753,13 +767,13 @@ async function abrirDosfa(obligatoria){ const j=await api('/v1/yo/2fa/iniciar',{
 $('fDf').onsubmit=async e=>{ e.preventDefault();
   try{ const j=await api('/v1/yo/2fa/confirmar',{method:'POST',body:JSON.stringify({codigo:$('dfCod').value})}); $('dosfa').classList.remove('on'); $('dfQr').replaceChildren(); $('dfSec').textContent='';
     revelar('Códigos de respaldo',j.respaldo.join('   '),'Guárdalos fuera del teléfono (ej. impresos). Cada uno sirve una vez si pierdes el teléfono. No se vuelven a mostrar.') }
-  catch(err){ $('dfMsg').textContent='⚠ '+err.message } };
+  catch(err){ $('dfMsg').textContent=err.message } };
 $('dfCerrar').onclick=()=>{ $('dosfa').classList.remove('on'); $('dfQr').replaceChildren(); $('dfSec').textContent='' };
 $('ajSalir').onclick=async()=>{ if(!confirm('¿Desconectar este dispositivo? Tendrás que iniciar sesión de nuevo.')) return;
   await fetch('/v1/yo/salir',{method:'POST',headers:H()}).catch(()=>{}); delete localStorage.k; location.reload() };
 $('fPw').onsubmit=async e=>{ e.preventDefault();
-  try{ await api('/v1/yo/password',{method:'POST',body:JSON.stringify({actual:$('pwA').value,nueva:$('pwN').value})}); $('ajMsg').textContent='Contraseña actualizada ✓' }
-  catch(err){ $('ajMsg').textContent='⚠ '+err.message } $('pwA').value=''; $('pwN').value='' };
+  try{ await api('/v1/yo/password',{method:'POST',body:JSON.stringify({actual:$('pwA').value,nueva:$('pwN').value})}); $('ajMsg').textContent='Contraseña actualizada.' }
+  catch(err){ $('ajMsg').textContent=err.message } $('pwA').value=''; $('pwN').value='' };
 $('ajAdmin').onclick=()=>{ $('ajustes').classList.remove('on'); abrirAdmin() };
 // Panel de administración
 const PERM={chat:'Chat',crear:'Crear',aprobar:'Aprobar',borradores:'Borradores',correos:'Correos',agente:'Agente'};
@@ -776,33 +790,33 @@ async function pintarSmtp(){ try{ const c=await api('/v1/admin/correo');
   catch(e){} }
 $('fSmtp').onsubmit=async e=>{ e.preventDefault();
   try{ await api('/v1/admin/correo',{method:'PUT',body:JSON.stringify({host:$('smHost').value.trim(),puerto:+$('smPort').value,usuario:$('smUsr').value.trim(),remitente:$('smDe').value.trim(),
-      password:$('smPw').value||null,nombre:$('smNom').value})}); $('smPw').value=''; $('adMsg').textContent='Casilla guardada ✓ Envía un correo de prueba.'; pintarSmtp() }
-  catch(err){ $('adMsg').textContent='⚠ '+err.message } };
+      password:$('smPw').value||null,nombre:$('smNom').value})}); $('smPw').value=''; $('adMsg').textContent='Casilla guardada. Envía un correo de prueba.'; pintarSmtp() }
+  catch(err){ $('adMsg').textContent=err.message } };
 $('smPrueba').onclick=async()=>{ $('adMsg').textContent='Enviando prueba…';
-  try{ const j=await api('/v1/admin/correo/prueba',{method:'POST',body:'{}'}); $('adMsg').textContent=`Prueba enviada a ${j.para} ✓ Revisa tu bandeja (y spam).` }
-  catch(err){ $('adMsg').textContent='⚠ '+err.message } };
+  try{ const j=await api('/v1/admin/correo/prueba',{method:'POST',body:'{}'}); $('adMsg').textContent=`Prueba enviada a ${j.para}. Revisa tu bandeja (y spam).` }
+  catch(err){ $('adMsg').textContent=err.message } };
 $('smQuitar').onclick=async()=>{ if(!confirm('¿Quitar la casilla? Los correos de acceso volverán a salir desde tu Outlook.')) return;
-  try{ await api('/v1/admin/correo',{method:'DELETE'}); pintarSmtp() }catch(err){ $('adMsg').textContent='⚠ '+err.message } };
+  try{ await api('/v1/admin/correo',{method:'DELETE'}); pintarSmtp() }catch(err){ $('adMsg').textContent=err.message } };
 async function pintarAdmin(){ try{ const j=await api('/v1/admin/usuarios'); PERMISOS=j.permisos;
     $('adLista').replaceChildren(...j.usuarios.map(tarjetaUsr)); chipsPerm($('adPerms'),['chat','crear','borradores','correos']);
     const b=await api('/v1/admin/bitacora'); $('adBit').replaceChildren(...b.slice(0,30).map(x=>Object.assign(document.createElement('div'),{className:'bit',
-      textContent:`${x.ts.slice(5,16)} · ${x.usuario} · ${x.evento.replace('admin:','')} · ${x.detalle||''}`}))) }
-  catch(e){ $('adMsg').textContent='⚠ '+e.message } }
+      textContent:`${x.ts.slice(5,16)}  ${x.usuario}: ${x.evento.replace('admin:','')} ${x.detalle||''}`}))) }
+  catch(e){ $('adMsg').textContent=e.message } }
 function tarjetaUsr(u){ const d=document.createElement('div'); d.className='usr'+(u.activo?'':' off');
   const top=document.createElement('div'); top.className='top';
-  top.append(Object.assign(document.createElement('b'),{textContent:u.nombre||u.upn}),...(u.dosfa?[Object.assign(document.createElement('span'),{className:'pill',textContent:'🔐 2FA'})]:[]),
+  top.append(Object.assign(document.createElement('b'),{textContent:u.nombre||u.upn}),...(u.dosfa?[Object.assign(document.createElement('span'),{className:'pill',textContent:'2FA'})]:[]),
     Object.assign(document.createElement('span'),{className:'pill',textContent:u.rol==='admin'?'admin':u.activo?'activo':'desactivado'}));
   const sub=Object.assign(document.createElement('div'),{className:'sub',textContent:u.nombre?u.upn:''});
   const perms=document.createElement('div'); perms.className='perms';
-  const patch=async body=>{ try{ await api('/v1/admin/usuarios/'+encodeURIComponent(u.upn),{method:'PATCH',body:JSON.stringify(body)}); $('adMsg').textContent='' }catch(e){ $('adMsg').textContent='⚠ '+e.message } pintarAdmin() };
+  const patch=async body=>{ try{ await api('/v1/admin/usuarios/'+encodeURIComponent(u.upn),{method:'PATCH',body:JSON.stringify(body)}); $('adMsg').textContent='' }catch(e){ $('adMsg').textContent=e.message } pintarAdmin() };
   chipsPerm(perms,u.scopes,sc=>patch({scopes:sc}));
   const ks=document.createElement('div');
   for(const k of u.claves){ const r=document.createElement('div'); r.className='kl';
-    r.append(Object.assign(document.createElement('span'),{textContent:`🔑 ${k.etiqueta} · …${k.fin} · ${k.ultimo_uso?'usada '+k.ultimo_uso.slice(5,16):'sin uso'}`}));
+    r.append(Object.assign(document.createElement('span'),{textContent:`${k.etiqueta}, termina en ${k.fin}, ${k.ultimo_uso?'usada '+k.ultimo_uso.slice(5,16):'sin uso'}`}));
     const bt=(t,fn)=>Object.assign(document.createElement('button'),{className:'btn sm',textContent:t,onclick:fn});
     r.append(bt('Rotar',async()=>{ if(!confirm(`¿Rotar «${k.etiqueta}»? La clave actual deja de funcionar.`)) return;
-        try{ const j=await api(`/v1/admin/claves/${k.id}/rotar`,{method:'POST',body:'{}'}); revelar(`Clave nueva · ${k.etiqueta}`,j.clave); pintarAdmin() }catch(e){ $('adMsg').textContent='⚠ '+e.message } }),
-      bt('Revocar',async()=>{ if(!confirm(`¿Revocar «${k.etiqueta}»?`)) return; try{ await api('/v1/admin/claves/'+k.id,{method:'DELETE'}); pintarAdmin() }catch(e){ $('adMsg').textContent='⚠ '+e.message } }));
+        try{ const j=await api(`/v1/admin/claves/${k.id}/rotar`,{method:'POST',body:'{}'}); revelar(`Clave nueva para ${k.etiqueta}`,j.clave); pintarAdmin() }catch(e){ $('adMsg').textContent=e.message } }),
+      bt('Revocar',async()=>{ if(!confirm(`¿Revocar «${k.etiqueta}»?`)) return; try{ await api('/v1/admin/claves/'+k.id,{method:'DELETE'}); pintarAdmin() }catch(e){ $('adMsg').textContent=e.message } }));
     ks.append(r) }
   const acc=document.createElement('div'); acc.className='fila'; acc.style.cssText='flex-wrap:wrap;justify-content:flex-start;margin-top:8px';
   const b=(t,fn,cls='')=>Object.assign(document.createElement('button'),{className:'btn sm '+cls,textContent:t,onclick:fn});
@@ -811,14 +825,14 @@ function tarjetaUsr(u){ const d=document.createElement('div'); d.className='usr'
                       :`¿Crear un enlace nuevo para ${u.upn}? El anterior deja de servir.`)) return;
     try{ const j=await api(`/v1/admin/usuarios/${encodeURIComponent(u.upn)}/invitacion`,{method:'POST',body:JSON.stringify({tipo,enviar})});
       revelar(enviar?'Correo de acceso':'Enlace de acceso',j.url,(enviar?notaCorreo(j,u.upn):'Envíaselo por Teams o correo. ')+
-        `Sirve una vez y vence en ${j.horas} h. Al abrirlo crea su contraseña y su verificación en dos pasos.`); pintarAdmin() }catch(e){ $('adMsg').textContent='⚠ '+e.message } };
-  acc.append(b(u.con_pass?'✉ Restablecer contraseña':'✉ Enviar correo de acceso',()=>invitar(true)),b('Copiar enlace',()=>invitar(false)),
+        `Sirve una vez y vence en ${j.horas} h. Al abrirlo crea su contraseña y su verificación en dos pasos.`); pintarAdmin() }catch(e){ $('adMsg').textContent=e.message } };
+  acc.append(b(u.con_pass?'Restablecer contraseña':'Enviar correo de acceso',()=>invitar(true)),b('Copiar enlace',()=>invitar(false)),
     b('Código para vincular',async()=>{ try{ const j=await api(`/v1/admin/usuarios/${encodeURIComponent(u.upn)}/codigo`,{method:'POST',body:'{}'});
-        revelar('Código de vinculación',j.codigo,`Para ${u.upn}. Vence en ${j.minutos} min y sirve una sola vez.`) }catch(e){ $('adMsg').textContent='⚠ '+e.message } }),
+        revelar('Código de vinculación',j.codigo,`Para ${u.upn}. Vence en ${j.minutos} min y sirve una sola vez.`) }catch(e){ $('adMsg').textContent=e.message } }),
     b('Clave para agente',async()=>{ const etq=prompt('¿Para qué es la clave? (ej. Agentes PC Diego)','Agentes de Windows'); if(!etq) return;
-        try{ const j=await api(`/v1/admin/usuarios/${encodeURIComponent(u.upn)}/claves`,{method:'POST',body:JSON.stringify({etiqueta:etq})}); revelar('Clave nueva · '+etq,j.clave); pintarAdmin() }catch(e){ $('adMsg').textContent='⚠ '+e.message } }),
+        try{ const j=await api(`/v1/admin/usuarios/${encodeURIComponent(u.upn)}/claves`,{method:'POST',body:JSON.stringify({etiqueta:etq})}); revelar('Clave nueva para '+etq,j.clave); pintarAdmin() }catch(e){ $('adMsg').textContent=e.message } }),
     ...(u.dosfa?[b('Restablecer 2FA',async()=>{ if(!confirm(`¿Quitar la verificación en dos pasos de ${u.upn}? Deberá activarla de nuevo.`)) return;
-        try{ await api(`/v1/admin/usuarios/${encodeURIComponent(u.upn)}/2fa/restablecer`,{method:'POST',body:'{}'}); pintarAdmin() }catch(e){ $('adMsg').textContent='⚠ '+e.message } })]:[]),
+        try{ await api(`/v1/admin/usuarios/${encodeURIComponent(u.upn)}/2fa/restablecer`,{method:'POST',body:'{}'}); pintarAdmin() }catch(e){ $('adMsg').textContent=e.message } })]:[]),
     b(u.rol==='admin'?'Quitar admin':'Hacer admin',()=>patch({rol:u.rol==='admin'?'usuario':'admin'})),
     b(u.activo?'Desactivar':'Activar',()=>{ if(!u.activo||confirm(`¿Desactivar a ${u.upn}? Todas sus claves dejan de funcionar.`)) patch({activo:!u.activo}) }));
   d.append(top,sub,perms,ks,acc); return d }
@@ -830,8 +844,8 @@ $('adNuevo').onsubmit=async e=>{ e.preventDefault();
     const j=await api(`/v1/admin/usuarios/${encodeURIComponent(upn)}/invitacion`,{method:'POST',body:JSON.stringify({tipo:'invitacion',enviar})});
     revelar('Usuario creado',j.url,(enviar?notaCorreo(j,upn):'Envíale este enlace por Teams o correo. ')+
       `Sirve una vez y vence en ${j.horas} h: ahí crea su contraseña y su verificación en dos pasos.`); pintarAdmin() }
-  catch(err){ $('adMsg').textContent='⚠ '+err.message } };
-function notaCorreo(j,upn){ if(j.via==='smtp') return `Correo enviado a ${upn} ✓ `;
+  catch(err){ $('adMsg').textContent=err.message } };
+function notaCorreo(j,upn){ if(j.via==='smtp') return `Correo enviado a ${upn}. `;
   if(j.smtp_error) return `La casilla de envío falló (${j.smtp_error}); quedó en cola en tu Outlook. `;
   return j.agente_activo?`IVO le envía el correo a ${upn} desde tu Outlook en menos de un minuto; te aviso cuando salga. `
   :`El correo quedó en cola: sale apenas el agente de IVO de tu PC (Outlook) se conecte, y te aviso. Si es urgente, copia el enlace. ` }
@@ -839,7 +853,7 @@ $('adCerrar').onclick=()=>$('admin').classList.remove('on');
 $('ajProbar').onclick=()=>{ $('ajustes').classList.remove('on'); if(!TRAY) document.body.classList.add('demo');
   mostrarAlerta({tipo:'ticket',titulo:'Ticket',cuerpo:'Así se verán tus avisos.',caso_id:null});
   if(!TRAY) setTimeout(()=>{document.body.classList.remove('demo');sinRevisar--},100) };
-fetch('/health').then(r=>r.json()).then(j=>$('ajVer').textContent=`${j.nombre||'IVO'} ${j.version||''} · Soporte TI NC · servidor en línea`).catch(()=>{});
+fetch('/health').then(r=>r.json()).then(j=>$('ajVer').textContent=`${j.nombre||'IVO'} ${j.version||''}, Soporte TI NC. Servidor en línea.`).catch(()=>{});
 
 
 // ---------- Configuración como programa (ventana «panel» de la app de Windows) ----------
@@ -848,8 +862,8 @@ fetch('/health').then(r=>r.json()).then(j=>$('ajVer').textContent=`${j.nombre||'
 const ICO={
   cuenta:'<path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 8a7 7 0 0 1 14 0"/>',
   general:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',
-  apariencia:'<circle cx="12" cy="12" r="9"/><path d="M12 3v18" /><path d="M12 3a9 9 0 0 1 0 18z" fill="#fff"/>',
-  burbuja:'<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5" fill="#fff"/>',
+  apariencia:'<circle cx="12" cy="12" r="9"/><path d="M12 3v18" /><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/>',
+  burbuja:'<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/>',
   recordatorios:'<path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 20a2 2 0 0 0 4 0"/>',
   seguridad:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
   privacidad:'<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/>',
@@ -904,7 +918,7 @@ function montarMac(){
   const side=$('macSide');
   for(const g of GRUPOS_SIDE){ const d=document.createElement('div'); d.className='grp';
     for(const id of g){ const s=SECC.find(x=>x[0]===id); const it=document.createElement('div'); it.className='it'; it.dataset.s=id; if(s[4]) it.dataset.admin='1';
-      it.innerHTML=`<span class="ic" style="background:${s[2]}"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICO[id]}</svg></span><span></span>`;
+      it.innerHTML=`<span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICO[id]}</svg></span><span></span>`;
       it.lastChild.textContent=s[1]; d.append(it) }
     side.append(d) }
   for(const el of mac.querySelectorAll('[data-s]')) el.onclick=()=>irSeccion(el.dataset.s);
@@ -916,7 +930,7 @@ function montarMac(){
   pintarAjustes(); pintarCuentaMac(); irSeccion(qs.get('s')||'general') }
 async function pintarCuentaMac(){ try{ YO=await api('/v1/yo'); }catch(e){ return }
   const nom=P.nombre_cuenta||YO.usuario||''; $('macNom').textContent=nom;
-  $('macSub').textContent=YO.admin?'Administrador · IVO':'Cuenta de IVO';
+  $('macSub').textContent=YO.admin?'Administrador':'Cuenta de IVO';
   $('macAv').textContent=nom.split(/[\s.@]+/).filter(Boolean).slice(0,2).map(x=>x[0].toUpperCase()).join('')||'·';
   for(const it of document.querySelectorAll('#macSide .it[data-admin]')) it.hidden=!YO.admin;
   for(const g of document.querySelectorAll('#macSide .grp')) g.hidden=![...g.children].some(x=>!x.hidden) }
@@ -934,7 +948,7 @@ window.addEventListener('storage',e=>{
   if(e.key==='prefs'&&e.newValue){ try{ P={...P,...JSON.parse(e.newValue)}; aplicar(); if(MAC) pintarAjustes() }catch(_){} }
   if(e.key==='k') location.reload();
   if(e.key==='probar'&&TRAY) mostrarAlerta({tipo:'ticket',titulo:'Ticket',cuerpo:'Así se verán tus avisos.',caso_id:null}) });
-if(MAC) $('ajProbar').onclick=()=>{ localStorage.probar=Date.now(); $('ajMsg').textContent='Mira la esquina de la pantalla ✓' };
+if(MAC) $('ajProbar').onclick=()=>{ localStorage.probar=Date.now(); $('ajMsg').textContent='Mira la esquina de la pantalla.' };
 
 function arrancar(){ cargarPrefs(); stream(); cargarCasos(); cargarPend(); cargarProx(); cargarCmds(); initPush(); fetch('/v1/yo',{headers:H()}).then(r=>r.ok&&r.json()).then(j=>{if(j){localStorage.u=j.usuario;YO=j; if(j.configurar_2fa&&!$('dosfa').classList.contains('on')) abrirDosfa(true).catch(()=>{})}}) }
 if(MAC) montarMac();
