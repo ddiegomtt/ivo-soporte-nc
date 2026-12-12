@@ -110,3 +110,10 @@ section.on{animation:entra .35s var(--suave)}
 .rec b{font-size:13px}.rec span{font-size:12.5px;color:var(--sub)}
 .rec.alto{border-left-color:var(--bad)}.rec.medio{border-left-color:var(--warn)}.rec.info{border-left-color:var(--ok)}
 #actualizado .btn{margin-left:4px}
+
+/* ---- app nativa (Windows): sin gestos de página web ---- */
+body.nativa{user-select:none;-webkit-user-select:none;overscroll-behavior:none}
+body.nativa .msg,body.nativa input,body.nativa textarea,body.nativa .revela,body.nativa .bit{user-select:text;-webkit-user-select:text}
+body.nativa button,body.nativa .it,body.nativa summary,body.nativa label,body.nativa a.btn{cursor:default}
+body.nativa :focus:not(:focus-visible){outline:none}
+body.nativa img,body.nativa svg,body.nativa a{-webkit-user-drag:none}

@@ -531,13 +531,24 @@ for(const b of document.querySelectorAll('nav button')) b.onclick=()=>tab(b.data
 let modoActual='oculto';
 function medidas(){ const pila=$('pila').getBoundingClientRect();
   return {ancho:Math.ceil(P.orbe_tam+(GW[P.globo_tam]||360)+2*PAD()+12), alto:Math.ceil(Math.max(P.orbe_tam,pila.height)+2*PAD())} }
-async function modo(m){ if(!T) return; try{ const r=await T.core.invoke('modo',{modo:m,...(m==='alerta'?medidas():{}),tam:P.orbe_tam,pos:P.posicion});
-    if(r&&typeof r==='object'){ LADO=r; aplicar() } }catch(e){console.warn(e)} }
-if(T&&TRAY){ T.event.listen('modo',e=>{ modoActual=e.payload; document.body.classList.toggle('alerta',e.payload==='alerta'||e.payload==='orbe');
-    if(e.payload==='chat'){ $('msg').focus(); tocar() } else vida.despertar(false) });
-  T.event.listen('lado',e=>{ LADO=e.payload; aplicar() }) }
+function enModo(m){ modoActual=m; document.body.classList.toggle('alerta',m==='alerta'||m==='orbe');
+  if(m==='chat'){ $('msg').focus(); tocar() } else vida.despertar(false) }
+async function modo(m){ if(!T) return; await ESCUCHA;
+  // antes de mover la ventana se deja la página en el modo nuevo: así nunca se ve el chat dentro del marco del orbe
+  if(m==='orbe'||m==='alerta') document.body.classList.add('alerta');
+  try{ const r=await T.core.invoke('modo',{modo:m,...(m==='alerta'?medidas():{}),tam:P.orbe_tam,pos:P.posicion});
+    if(r&&typeof r==='object'){ LADO=r; aplicar() } if(m!=='reposo') enModo(m) }catch(e){console.warn(e)} }
+// los oyentes quedan registrados antes del primer cambio de modo (si no, el primer aviso de la app se pierde)
+const ESCUCHA=T&&TRAY?Promise.all([T.event.listen('modo',e=>enModo(e.payload)),T.event.listen('lado',e=>{ LADO=e.payload; aplicar() })]):Promise.resolve();
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&TRAY&&modoActual==='chat') modo('reposo')});
 if(TRAY) $('minimizar').onclick=()=>modo('reposo');
+if(T&&(TRAY||MAC)){ document.body.classList.add('nativa');
+  document.addEventListener('contextmenu',e=>{ if(!e.target.closest('input,textarea,.msg,.revela')) e.preventDefault() });
+  document.addEventListener('keydown',e=>{ const k=e.key.toLowerCase(), c=e.ctrlKey||e.metaKey;
+    if(k==='f5'||k==='f3'||k==='f7'||k==='f12'||(c&&['r','p','f','g','j','h','u','s','o','n','t','w','+','-','=','0'].includes(k))||(c&&e.shiftKey&&['i','j','c'].includes(k))||(e.altKey&&['arrowleft','arrowright','home'].includes(k)))
+      e.preventDefault() },true);
+  document.addEventListener('wheel',e=>{ if(e.ctrlKey) e.preventDefault() },{passive:false});
+  document.addEventListener('dragstart',e=>{ if(!e.target.closest('input,textarea')) e.preventDefault() }) }
 // El orbe: clic abre el chat, arrastrar lo mueve (la app recuerda dónde lo dejas), clic derecho abre el menú
 (()=>{ const o=$('orbeAviso'); let ini=null;
   o.addEventListener('pointerdown',e=>{ if(e.button!==0) return; ini={x:e.screenX,y:e.screenY} });
@@ -1117,7 +1128,7 @@ $('adSisB').onclick=pintarSistema;
 
 function arrancar(){ cargarPrefs(); stream(); cargarCasos(); cargarPend(); cargarProx(); cargarCmds(); initPush(); prepararAgentes(); fetch('/v1/yo',{headers:H()}).then(r=>r.ok&&r.json()).then(j=>{if(j){localStorage.u=j.usuario;YO=j; if(j.configurar_2fa&&!$('dosfa').classList.contains('on')) abrirDosfa(true).catch(()=>{})}}) }
 if(MAC) montarMac();
-if(TRAY&&T) modo('reposo');
+if(TRAY&&T) ESCUCHA.then(()=>modo('reposo'));
 arrancar(); if(qs.get('caso')){tab('casos');abrirCaso(qs.get('caso'))}
 setInterval(()=>{if(!document.hidden){cargarPend()}},60000);
 </script></body></html>

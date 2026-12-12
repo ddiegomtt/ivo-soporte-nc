@@ -46,8 +46,14 @@ if (-not (Resuelve)) {
   Log "hosts: $nombre -> $ServidorIP"
 }
 
-# 2) certificado raíz (confianza al primer uso, comprobado contra la cadena del servidor)
-if (-not (Confiable) -or -not (Test-Path $destCA)) {
+# 2a) Windows ya confía en el servidor: basta con dejar la copia de la CA para el agente de Outlook
+if ((Confiable) -and -not (Test-Path $destCA)) {
+  New-Item -ItemType Directory -Force (Split-Path $destCA) | Out-Null
+  Invoke-WebRequest -UseBasicParsing -TimeoutSec 10 -Uri "https://$nombre/ca.crt" -OutFile $destCA
+  Log "CA copiada para el agente: $destCA"
+}
+# 2b) certificado raíz (confianza al primer uso, comprobado contra la cadena del servidor)
+if (-not (Confiable)) {
   [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
   $script:hoja = $null; $script:inter = @()
   [Net.ServicePointManager]::ServerCertificateValidationCallback = {
