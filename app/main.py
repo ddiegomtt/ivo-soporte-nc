@@ -26,7 +26,7 @@ from app.mail_templates import render as render_plantilla
 from app.security import is_approver, require_admin, require_principal, require_scope, require_user, setup_logging
 
 setup_logging()
-app = FastAPI(title="IVO · Soporte TI", version="0.10.1", docs_url="/docs")
+app = FastAPI(title="IVO · Soporte TI", version="0.10.2", docs_url="/docs")
 con = db.connect()
 User = Annotated[str, Depends(require_user)]
 Creador = Annotated[str, Depends(require_scope("crear"))]
@@ -72,7 +72,7 @@ def _planificador():
 
 @app.get("/health")
 def health():
-    return {"ok": True, "nombre": assistant.NAME}
+    return {"ok": True, "nombre": assistant.NAME, "version": app.version}
 
 
 @app.get("/v1/yo")
@@ -482,7 +482,8 @@ def icon(n: int):
 
 @app.get("/")
 def pwa():
-    return FileResponse(WEB / "index.html")
+    # sin caché: la app de Windows y el celular cargan siempre la interfaz de la versión instalada en el servidor
+    return FileResponse(WEB / "index.html", headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/{nombre}.css")

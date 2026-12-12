@@ -794,7 +794,7 @@ $('adCerrar').onclick=()=>$('admin').classList.remove('on');
 $('ajProbar').onclick=()=>{ $('ajustes').classList.remove('on'); if(!TRAY) document.body.classList.add('demo');
   mostrarAlerta({tipo:'ticket',titulo:'Ticket',cuerpo:'Así se verán tus avisos.',caso_id:null});
   if(!TRAY) setTimeout(()=>{document.body.classList.remove('demo');sinRevisar--},100) };
-fetch('/health').then(r=>r.json()).then(j=>$('ajVer').textContent=`${j.nombre||'IVO'} · Soporte TI NC · servidor en línea`).catch(()=>{});
+fetch('/health').then(r=>r.json()).then(j=>$('ajVer').textContent=`${j.nombre||'IVO'} ${j.version||''} · Soporte TI NC · servidor en línea`).catch(()=>{});
 
 function arrancar(){ cargarPrefs(); stream(); cargarCasos(); cargarPend(); cargarProx(); cargarCmds(); initPush(); fetch('/v1/yo',{headers:H()}).then(r=>r.ok&&r.json()).then(j=>{if(j){localStorage.u=j.usuario;YO=j; if(j.configurar_2fa&&!$('dosfa').classList.contains('on')) abrirDosfa(true).catch(()=>{})}}) }
 arrancar(); if(qs.get('caso')){tab('casos');abrirCaso(qs.get('caso'))}
