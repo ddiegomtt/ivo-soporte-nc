@@ -205,6 +205,25 @@ public static class Ui
         return s;
     }
 
+    /// <summary>Sombra sin efecto de píxel, para ventanas transparentes (chat, avisos): anillos concéntricos muy
+    /// tenues. Un DropShadowEffect ahí se recalcula entero en cada cuadro de cualquier animación y traba todo.</summary>
+    public static UIElement SombraSuave(double radio, double alcance = 14, double fuerza = .22)
+    {
+        var g = new Grid { IsHitTestVisible = false };
+        int pasos = 7;
+        for (int i = pasos; i >= 1; i--)
+        {
+            double t = i / (double)pasos, m = alcance * t;
+            byte a = (byte)Math.Round(255 * fuerza * (1 - t) * (1 - t) * 0.9 + 2);
+            g.Children.Add(new Border
+            {
+                Margin = new Thickness(-m * .8, -m * .55, -m * .8, -m * 1.05), CornerRadius = new CornerRadius(radio + m),
+                Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(a, 0, 0, 0)),
+            });
+        }
+        return g;
+    }
+
     public static DropShadowEffect Sombra(double blur = 24, double op = .28) => new() { BlurRadius = blur, ShadowDepth = 6, Opacity = op, Direction = 270 };
 
     /// <summary>Entrada con resorte, como las animaciones de iOS.</summary>
@@ -247,7 +266,7 @@ public static class Dialogo
     static StackPanel Cabeza(string titulo, string mensaje)
     {
         var sp = new StackPanel { Margin = new Thickness(24, 22, 24, 18) };
-        var o = new Orbe { Width = 44, Height = 44, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 10) };
+        var o = new Orbe { Width = 44, Height = 44, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 10), Tranquilo = true };
         sp.Children.Add(o);
         var t = Ui.Texto(titulo, 14, FontWeights.Bold); t.TextAlignment = TextAlignment.Center; sp.Children.Add(t);
         var m = Ui.Texto(mensaje, 12.5); m.TextAlignment = TextAlignment.Center; m.Margin = new Thickness(0, 4, 0, 0); sp.Children.Add(m);

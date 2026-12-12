@@ -55,7 +55,7 @@ public sealed class AvisosVentana : Window
         var g = new Border
         {
             Width = AnchoGlobo, CornerRadius = new CornerRadius(22), Padding = new Thickness(13, 12, 14, 12), Margin = new Thickness(0, 5, 0, 5),
-            BorderThickness = new Thickness(1), Effect = Ui.Sombra(26, .3), Cursor = Cursors.Hand, Tag = DateTime.Now,
+            BorderThickness = new Thickness(1), Cursor = Cursors.Hand, Tag = DateTime.Now,
         };
         g.SetResourceReference(Border.BackgroundProperty, "GloboFondo");
         g.BorderBrush = Ui.Brillo();
@@ -81,7 +81,7 @@ public sealed class AvisosVentana : Window
         sp.Children.Add(acc);
         Grid.SetColumn(sp, 1); grid.Children.Add(sp);
         // botón de cerrar flotante, arriba a la izquierda (como en macOS al pasar el mouse)
-        var cerrar = new Border { Width = 20, Height = 20, CornerRadius = new CornerRadius(10), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(-22, -20, 0, 0), Visibility = Visibility.Hidden, BorderThickness = new Thickness(.5), Effect = Ui.Sombra(6, .25),
+        var cerrar = new Border { Width = 20, Height = 20, CornerRadius = new CornerRadius(10), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(-22, -20, 0, 0), Visibility = Visibility.Hidden, BorderThickness = new Thickness(.5),
             Child = Ui.Glifo("\uE711", 8, "Tinta") };
         ((TextBlock)cerrar.Child).HorizontalAlignment = HorizontalAlignment.Center;
         cerrar.SetResourceReference(Border.BackgroundProperty, "Tarjeta");
@@ -97,7 +97,7 @@ public sealed class AvisosVentana : Window
         g.MouseLeftButtonUp += (_, e) => { if (e.OriginalSource is not Button && !(e.OriginalSource is FrameworkElement fe && fe.TemplatedParent is Button)) Abrir(); };
         Poner(g, arriba);
         var reloj = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
-        reloj.Tick += (_, _) => { var m = (int)(DateTime.Now - (DateTime)g.Tag).TotalMinutes; hace.Text = m < 1 ? "ahora" : $"hace {m} min"; if (!pila.Children.Contains(g)) reloj.Stop(); };
+        reloj.Tick += (_, _) => { var m = (int)(DateTime.Now - (DateTime)g.Tag).TotalMinutes; hace.Text = m < 1 ? "ahora" : $"hace {m} min"; if (!Vivo(g)) reloj.Stop(); };
         reloj.Start();
     }
 
@@ -116,10 +116,12 @@ public sealed class AvisosVentana : Window
         var burbuja = new Border
         {
             Child = tb, Padding = new Thickness(14, 9, 14, 10), CornerRadius = OrbeDerecha ? new CornerRadius(20, 20, 6, 20) : new CornerRadius(20, 20, 20, 6), BorderThickness = new Thickness(1),
-            HorizontalAlignment = derecha, Effect = Ui.Sombra(22, .28), BorderBrush = Ui.Brillo(),
+            HorizontalAlignment = derecha, BorderBrush = Ui.Brillo(),
         };
         burbuja.SetResourceReference(Border.BackgroundProperty, "GloboFondo");
-        cont.Children.Add(burbuja);
+        var conSombra = new Grid { HorizontalAlignment = derecha };
+        conSombra.Children.Add(Ui.SombraSuave(20, 10, .2)); conSombra.Children.Add(burbuja);
+        cont.Children.Add(conSombra);
         var resp = Ui.Enlace("Responder", () => { });
         resp.HorizontalAlignment = derecha; resp.Margin = new Thickness(10, 4, 10, 0); resp.FontSize = 12;
         cont.Children.Add(resp);
@@ -132,13 +134,19 @@ public sealed class AvisosVentana : Window
         return g;
     }
 
+    bool Vivo(Border g) => g.Parent is UIElement w && pila.Children.Contains(w);
+
     void Poner(Border g, bool arriba)
     {
-        g.RenderTransform = new TranslateTransform(0, arriba ? -18 : 18); g.Opacity = 0;
-        if (arriba) pila.Children.Add(g); else pila.Children.Insert(0, g);
+        // envoltorio: sombra suave (sin efecto de píxel) + el globo; se anima el conjunto
+        var w = new Grid { Margin = g.Margin, RenderTransform = new TranslateTransform(0, arriba ? -18 : 18), Opacity = 0 };
+        g.Margin = new Thickness(0);
+        if (g.Child is not StackPanel) w.Children.Add(Ui.SombraSuave(22, 12, .2));   // el globo de chat trae su propia sombra
+        w.Children.Add(g);
+        if (arriba) pila.Children.Add(w); else pila.Children.Insert(0, w);
         while (pila.Children.Count > 3) pila.Children.RemoveAt(arriba ? 0 : pila.Children.Count - 1);
-        g.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(220)));
-        ((TranslateTransform)g.RenderTransform).BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(520))
+        w.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(220)));
+        ((TranslateTransform)w.RenderTransform).BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(520))
             { EasingFunction = new ElasticEase { Oscillations = 1, Springiness = 7, EasingMode = EasingMode.EaseOut } });
         var vence = new DispatcherTimer { Interval = TimeSpan.FromSeconds(Math.Max(Segundos, g.Child is StackPanel ? 25 : 0)) };
         vence.Tick += (_, _) => { if (g.IsMouseOver) return; vence.Stop(); Quitar(g); };
@@ -152,16 +160,17 @@ public sealed class AvisosVentana : Window
 
     void Quitar(Border g)
     {
-        if (!pila.Children.Contains(g)) return;
-        g.IsHitTestVisible = false;
+        if (!Vivo(g)) return;
+        var w = (Grid)g.Parent;
+        w.IsHitTestVisible = false;
         var a = new DoubleAnimation(0, TimeSpan.FromMilliseconds(180));
-        ((TranslateTransform)g.RenderTransform).BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(24, TimeSpan.FromMilliseconds(200)) { EasingFunction = new CubicEase() });
+        ((TranslateTransform)w.RenderTransform).BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(24, TimeSpan.FromMilliseconds(200)) { EasingFunction = new CubicEase() });
         a.Completed += (_, _) =>
         {
-            pila.Children.Remove(g);
+            pila.Children.Remove(w);
             if (pila.Children.Count == 0) { Hide(); Vacia?.Invoke(); } else Recolocar?.Invoke();
         };
-        g.BeginAnimation(OpacityProperty, a);
+        w.BeginAnimation(OpacityProperty, a);
     }
 
     public void Limpiar() { pila.Children.Clear(); Hide(); }

@@ -420,9 +420,9 @@ public sealed class ConfigVentana : Window
             sp.Children.Add(w);
             return w;
         }
-        Opciones<string>("Colores", Orbe.Temas.Select(k => (k.Key, k.Value.Nombre)), tema, id => new Orbe { Tema = id, Cara = cara },
+        Opciones<string>("Colores", Orbe.Temas.Select(k => (k.Key, k.Value.Nombre)), tema, id => new Orbe { Tema = id, Cara = cara, Tranquilo = true },
             id => { grande.Tema = id; _ = Pref("tema", id); });
-        Opciones<string>("Cara", Orbe.Caras.Select(c => (c.Id, c.Nombre)), cara, id => new Orbe { Tema = tema, Cara = id },
+        Opciones<string>("Cara", Orbe.Caras.Select(c => (c.Id, c.Nombre)), cara, id => new Orbe { Tema = tema, Cara = id, Tranquilo = true },
             id => { grande.Cara = id; _ = Pref("cara", id); });
         return sp;
     }

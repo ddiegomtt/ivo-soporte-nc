@@ -51,6 +51,32 @@ public sealed class Orbe : Viewbox
     static Color C(string h) => (Color)ColorConverter.ConvertFromString(h);
     static Color A(Color c, byte a) => Color.FromArgb(a, c.R, c.G, c.B);
 
+    readonly Ellipse sombraBola;
+    /// <summary>Orbe quieto (vistas previas y el mini orbe del chat): sin animaciones continuas, solo gestos.</summary>
+    public bool Tranquilo
+    {
+        get => tranquilo;
+        set { tranquilo = value; if (value) Calmar(); else { Respirar(); Flotar(); LuzViva(); Pintar(); } }
+    }
+    bool tranquilo;
+    DateTime gestoHasta;
+    double ultimoMx = double.NaN, ultimoMy = double.NaN;
+
+    /// <summary>Animaciones de ambiente a 30 cuadros por segundo: igual de suaves para movimientos lentos y la mitad
+    /// de trabajo (el orbe vive en una ventana transparente que Windows recompone en cada cuadro).</summary>
+    static T Lenta<T>(T a) where T : Timeline { Timeline.SetDesiredFrameRate(a, 30); return a; }
+
+    void Calmar()
+    {
+        respira.BeginAnimation(ScaleTransform.ScaleXProperty, null); respira.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+        flota.BeginAnimation(TranslateTransform.YProperty, null);
+        luzMov.BeginAnimation(TranslateTransform.XProperty, null); luzMov.BeginAnimation(TranslateTransform.YProperty, null);
+        foreach (var e in new UIElement[] { luzA, luzB, chispa, halo }) e.BeginAnimation(OpacityProperty, null);
+        giroLuz.BeginAnimation(RotateTransform.AngleProperty, null);
+    }
+
+    void Gesto(int ms) { var h = DateTime.Now.AddMilliseconds(ms); if (h > gestoHasta) gestoHasta = h; ultimoMx = ultimoMy = double.NaN; }
+
     readonly Canvas lienzo = new() { Width = 100, Height = 100, ClipToBounds = false };
     readonly Ellipse halo = new() { Width = 100, Height = 100 }, bola = new() { Width = 84, Height = 84 }, borde = new() { Width = 84, Height = 84, StrokeThickness = 1.2 };
     readonly Ellipse luzA = new() { Width = 46, Height = 46 }, luzB = new() { Width = 38, Height = 38 }, reflejo = new() { Width = 30, Height = 14 }, chispa = new() { Width = 5, Height = 5 };
@@ -77,14 +103,17 @@ public sealed class Orbe : Viewbox
         Stretch = Stretch.Uniform;
         Child = lienzo;
         vivos.Add(new WeakReference<Orbe>(this));
-        halo.Effect = new BlurEffect { Radius = 12 };
+        // Sin efectos de píxel (Blur/DropShadow): en una ventana transparente se recalculan en cada cuadro y traban
+        // la animación. Las luces y la sombra son degradados radiales, que la GPU dibuja gratis.
+        var sombraBola = new Ellipse { Width = 92, Height = 92, IsHitTestVisible = false,
+            Fill = new RadialGradientBrush(new GradientStopCollection { new(Color.FromArgb(110, 0, 0, 0), .55), new(Color.FromArgb(0, 0, 0, 0), 1) }) { Center = new Point(.5, .56), GradientOrigin = new Point(.5, .56) } };
+        Canvas.SetLeft(sombraBola, 4); Canvas.SetTop(sombraBola, 7);
+        this.sombraBola = sombraBola;
         Canvas.SetLeft(bola, 8); Canvas.SetTop(bola, 8);
-        bola.Effect = new DropShadowEffect { BlurRadius = 12, ShadowDepth = 3, Opacity = .45, Direction = 270 };
         Canvas.SetLeft(borde, 8); Canvas.SetTop(borde, 8);
         // luz interior: dos manchas de color que giran dentro de la bola (recortadas a su forma)
         interior.Clip = new EllipseGeometry(new Point(42, 42), 41.5, 41.5);
         Canvas.SetLeft(interior, 8); Canvas.SetTop(interior, 8);
-        luzA.Effect = new BlurEffect { Radius = 14 }; luzB.Effect = new BlurEffect { Radius = 12 };
         Canvas.SetLeft(luzA, 6); Canvas.SetTop(luzA, 34); Canvas.SetLeft(luzB, 44); Canvas.SetTop(luzB, 40);
         var giro = new Canvas { Width = 84, Height = 84, RenderTransform = new TransformGroup { Children = { giroLuz, luzMov } } };
         giro.Children.Add(luzA); giro.Children.Add(luzB);
@@ -97,7 +126,7 @@ public sealed class Orbe : Viewbox
         // reflejo especular (se mueve al revés de la mirada, como un vidrio de verdad)
         reflejo.RenderTransform = new TransformGroup { Children = { new RotateTransform(-24, 15, 7), reflejoMov } };
         Canvas.SetLeft(reflejo, 23); Canvas.SetTop(reflejo, 17);
-        chispa.Fill = new SolidColorBrush(Color.FromArgb(200, 255, 255, 255)); chispa.Effect = new BlurEffect { Radius = 1.5 };
+        chispa.Fill = new SolidColorBrush(Color.FromArgb(200, 255, 255, 255)); 
         chispa.RenderTransform = reflejoMov;
         Canvas.SetLeft(chispa, 30); Canvas.SetTop(chispa, 24);
         // cara
@@ -119,12 +148,12 @@ public sealed class Orbe : Viewbox
         for (int i = 0; i < 3; i++)
         {
             zz[i] = new TextBlock { Text = "z", FontWeight = FontWeights.Bold, FontSize = 20 - i * 5, Foreground = new SolidColorBrush(C("#D9DADC")), Opacity = 0,
-                RenderTransform = new TranslateTransform(), Effect = new DropShadowEffect { BlurRadius = 4, ShadowDepth = 1, Opacity = .6 } };
+                RenderTransform = new TranslateTransform() };
             Canvas.SetLeft(zz[i], 78); Canvas.SetTop(zz[i], 6);
             lienzo.Children.Add(zz[i]);
         }
         var cuerpo = new Canvas { RenderTransform = new TransformGroup { Children = { respira, aplasta, inclina, salto, flota } } };
-        foreach (var e in new UIElement[] { halo, bola, interior, borde, visor, ojos, puntos, reflejo, chispa }) cuerpo.Children.Add(e);
+        foreach (var e in new UIElement[] { halo, sombraBola, bola, interior, borde, visor, ojos, puntos, reflejo, chispa }) cuerpo.Children.Add(e);
         lienzo.Children.Insert(0, cuerpo);
         Vestir();
         Respirar(); Flotar(); LuzViva();
@@ -138,7 +167,7 @@ public sealed class Orbe : Viewbox
 
     static Rectangle OjoRect(double x, ScaleTransform esc)
     {
-        var r = new Rectangle { Width = 9, Height = 15, RadiusX = 4.5, RadiusY = 4.5, Effect = new DropShadowEffect { BlurRadius = 6, ShadowDepth = 0, Opacity = .8 }, RenderTransform = esc };
+        var r = new Rectangle { Width = 9, Height = 15, RadiusX = 4.5, RadiusY = 4.5, RenderTransform = esc };
         Canvas.SetLeft(r, x); Canvas.SetTop(r, 43.5);
         return r;
     }
@@ -165,8 +194,8 @@ public sealed class Orbe : Viewbox
         bool claro = TemaUsado == "claro";
         bola.Fill = new RadialGradientBrush(new GradientStopCollection { new(t.K1, 0), new(t.K2, .62), new(t.K3, 1) }) { GradientOrigin = new Point(.36, .3), Center = new Point(.45, .4), RadiusX = .66, RadiusY = .66 };
         borde.Stroke = new LinearGradientBrush(new GradientStopCollection { new(Color.FromArgb(claro ? (byte)60 : (byte)110, 255, 255, 255), 0), new(Color.FromArgb(10, 255, 255, 255), .5), new(A(t.A, 90), 1) }, 90);
-        luzA.Fill = new RadialGradientBrush(A(t.A, claro ? (byte)60 : (byte)150), Colors.Transparent);
-        luzB.Fill = new RadialGradientBrush(A(t.B, claro ? (byte)50 : (byte)130), Colors.Transparent);
+        luzA.Fill = Luz(t.A, claro ? (byte)60 : (byte)150);
+        luzB.Fill = Luz(t.B, claro ? (byte)50 : (byte)130);
         reflejo.Fill = new LinearGradientBrush(Color.FromArgb(claro ? (byte)150 : (byte)85, 255, 255, 255), Color.FromArgb(0, 255, 255, 255), 90);
         var cara = CaraUsada;
         visor.Visibility = cara == "anime" ? Visibility.Collapsed : Visibility.Visible;
@@ -188,6 +217,13 @@ public sealed class Orbe : Viewbox
             irisI.Fill = irisD.Fill = g;
         }
         Pintar();
+    }
+
+    static RadialGradientBrush Luz(Color c, byte a)
+    {
+        var b = new RadialGradientBrush(new GradientStopCollection { new(A(c, a), 0), new(A(c, (byte)(a * .55)), .45), new(A(c, 0), 1) });
+        b.Freeze();
+        return b;
     }
 
     void Forma(double w, double h, double r, double xi, double xd, double y)
@@ -216,7 +252,6 @@ public sealed class Orbe : Viewbox
         };
         var b = new SolidColorBrush(ojo);
         ojoIp.Fill = ojoDp.Fill = b; felizI.Stroke = felizD.Stroke = b;
-        ((DropShadowEffect)ojoIp.Effect).Color = ((DropShadowEffect)ojoDp.Effect).Color = ojo;
         halo.Fill = new RadialGradientBrush(new GradientStopCollection { new(A(color, estado == "attention" ? (byte)170 : (byte)110), 0), new(A(color, 40), .6), new(Colors.Transparent, 1) });
         foreach (Ellipse p in puntos.Children) p.Fill = b;
         bool pensando = estado == "thinking";
@@ -224,9 +259,12 @@ public sealed class Orbe : Viewbox
         ojos.Visibility = pensando ? Visibility.Collapsed : Visibility.Visible;
         if (pensando) AnimarPuntos();
         // la luz interior gira más rápido al pensar y se agita al llamar la atención
-        giroLuz.BeginAnimation(RotateTransform.AngleProperty, new DoubleAnimation(giroLuz.Angle, giroLuz.Angle + 360, TimeSpan.FromSeconds(pensando ? 3.5 : estado == "attention" ? 5 : 14)) { RepeatBehavior = RepeatBehavior.Forever });
-        var pulso = new DoubleAnimation(estado == "attention" ? .55 : .75, 1, TimeSpan.FromSeconds(estado == "attention" ? .6 : 2.6)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = new SineEase() };
-        halo.BeginAnimation(OpacityProperty, pulso);
+        if (!tranquilo)
+        {
+            giroLuz.BeginAnimation(RotateTransform.AngleProperty, Lenta(new DoubleAnimation(giroLuz.Angle, giroLuz.Angle + 360, TimeSpan.FromSeconds(pensando ? 3.5 : estado == "attention" ? 5 : 14)) { RepeatBehavior = RepeatBehavior.Forever }));
+            var pulso = Lenta(new DoubleAnimation(estado == "attention" ? .55 : .75, 1, TimeSpan.FromSeconds(estado == "attention" ? .6 : 2.6)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = new SineEase() });
+            halo.BeginAnimation(OpacityProperty, pulso);
+        }
         if (estado == "ok") { Feliz(1600); Asentir(); }
         if (estado == "attention") Saltar();
         if (estado == "error") Negar();
@@ -237,7 +275,7 @@ public sealed class Orbe : Viewbox
         int i = 0;
         foreach (Ellipse p in puntos.Children)
         {
-            var a = new DoubleAnimationUsingKeyFrames { RepeatBehavior = RepeatBehavior.Forever, BeginTime = TimeSpan.FromMilliseconds(150 * i++), Duration = TimeSpan.FromSeconds(1.2) };
+            var a = Lenta(new DoubleAnimationUsingKeyFrames { RepeatBehavior = RepeatBehavior.Forever, BeginTime = TimeSpan.FromMilliseconds(150 * i++), Duration = TimeSpan.FromSeconds(1.2) });
             a.KeyFrames.Add(new EasingDoubleKeyFrame(0, KeyTime.FromPercent(0)));
             a.KeyFrames.Add(new EasingDoubleKeyFrame(-4, KeyTime.FromPercent(.4), new SineEase()));
             a.KeyFrames.Add(new EasingDoubleKeyFrame(0, KeyTime.FromPercent(.8), new SineEase()));
@@ -247,7 +285,8 @@ public sealed class Orbe : Viewbox
 
     void Respirar()
     {
-        var a = new DoubleAnimation(1, 1.025, TimeSpan.FromSeconds(dormido ? 2.4 : 1.8)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = new SineEase() };
+        if (tranquilo) return;
+        var a = Lenta(new DoubleAnimation(1, 1.025, TimeSpan.FromSeconds(dormido ? 2.4 : 1.8)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = new SineEase() });
         respira.BeginAnimation(ScaleTransform.ScaleXProperty, a);
         respira.BeginAnimation(ScaleTransform.ScaleYProperty, a);
     }
@@ -255,17 +294,19 @@ public sealed class Orbe : Viewbox
     /// <summary>Flota suavemente arriba y abajo.</summary>
     void Flotar()
     {
-        flota.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(-1.6, 1.6, TimeSpan.FromSeconds(dormido ? 4.5 : 3.2)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut } });
+        if (tranquilo) return;
+        flota.BeginAnimation(TranslateTransform.YProperty, Lenta(new DoubleAnimation(-1.6, 1.6, TimeSpan.FromSeconds(dormido ? 4.5 : 3.2)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut } }));
     }
 
     /// <summary>La luz interior respira y se desplaza (como un líquido dentro del vidrio).</summary>
     void LuzViva()
     {
-        luzMov.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(-4, 4, TimeSpan.FromSeconds(5.3)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = new SineEase() });
-        luzMov.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(3, -3, TimeSpan.FromSeconds(4.1)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = new SineEase() });
-        luzA.BeginAnimation(OpacityProperty, new DoubleAnimation(.65, 1, TimeSpan.FromSeconds(2.9)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = new SineEase() });
-        luzB.BeginAnimation(OpacityProperty, new DoubleAnimation(1, .55, TimeSpan.FromSeconds(3.7)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = new SineEase() });
-        chispa.BeginAnimation(OpacityProperty, new DoubleAnimation(.35, 1, TimeSpan.FromSeconds(1.9)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = new SineEase() });
+        if (tranquilo) return;
+        luzMov.BeginAnimation(TranslateTransform.XProperty, Lenta(new DoubleAnimation(-4, 4, TimeSpan.FromSeconds(5.3)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = new SineEase() }));
+        luzMov.BeginAnimation(TranslateTransform.YProperty, Lenta(new DoubleAnimation(3, -3, TimeSpan.FromSeconds(4.1)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = new SineEase() }));
+        luzA.BeginAnimation(OpacityProperty, Lenta(new DoubleAnimation(.65, 1, TimeSpan.FromSeconds(2.9)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = new SineEase() }));
+        luzB.BeginAnimation(OpacityProperty, Lenta(new DoubleAnimation(1, .55, TimeSpan.FromSeconds(3.7)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = new SineEase() }));
+        chispa.BeginAnimation(OpacityProperty, Lenta(new DoubleAnimation(.35, 1, TimeSpan.FromSeconds(1.9)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = new SineEase() }));
     }
 
     /// <summary>Un destello de luz cruza la bola, como un reflejo en el vidrio.</summary>
@@ -299,9 +340,13 @@ public sealed class Orbe : Viewbox
     public void Mirar(double dx, double dy, bool siguiendo)
     {
         double dist = Math.Max(1, Math.Sqrt(dx * dx + dy * dy)), k = siguiendo && !dormido ? 6 * Math.Min(1, dist / 260) : 0;
-        var d = new Duration(TimeSpan.FromMilliseconds(260));
-        var e = new QuadraticEase();
+        Duration d;
+        QuadraticEase e;
         double mx = dx / dist * k, my = dy / dist * k * .7;
+        // solo si cambió lo suficiente, y nunca encima de un gesto en curso (antes se pisaban y se veía a saltos)
+        if (DateTime.Now < gestoHasta || (Math.Abs(mx - ultimoMx) < .35 && Math.Abs(my - ultimoMy) < .35)) return;
+        ultimoMx = mx; ultimoMy = my;
+        d = new Duration(TimeSpan.FromMilliseconds(420)); e = new QuadraticEase { EasingMode = EasingMode.EaseOut };
         mirada.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(mx, d) { EasingFunction = e });
         mirada.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(my, d) { EasingFunction = e });
         reflejoMov.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(-mx * .45, d) { EasingFunction = e });
@@ -312,6 +357,7 @@ public sealed class Orbe : Viewbox
     /// <summary>Mira a un lado y al otro, curioso.</summary>
     public void MirarAlrededor()
     {
+        Gesto(1800);
         if (dormido) return;
         var a = new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromSeconds(2.2) };
         a.KeyFrames.Add(new EasingDoubleKeyFrame(-6, KeyTime.FromPercent(.2), new SineEase()));
@@ -363,6 +409,7 @@ public sealed class Orbe : Viewbox
 
     public void Bostezar()
     {
+        Gesto(1600);
         var a = new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromSeconds(1.6) };
         a.KeyFrames.Add(new EasingDoubleKeyFrame(1.07, KeyTime.FromPercent(.35), new SineEase()));
         a.KeyFrames.Add(new EasingDoubleKeyFrame(.98, KeyTime.FromPercent(.7), new SineEase()));
@@ -374,6 +421,7 @@ public sealed class Orbe : Viewbox
     /// <summary>Salto con aplastamiento al caer (squash and stretch).</summary>
     public void Saltar()
     {
+        Gesto(700);
         var a = new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromMilliseconds(760) };
         a.KeyFrames.Add(new EasingDoubleKeyFrame(-13, KeyTime.FromPercent(.4), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
         a.KeyFrames.Add(new EasingDoubleKeyFrame(1, KeyTime.FromPercent(.72), new QuadraticEase { EasingMode = EasingMode.EaseIn }));
@@ -396,6 +444,7 @@ public sealed class Orbe : Viewbox
     /// <summary>Asiente (sí).</summary>
     public void Asentir()
     {
+        Gesto(900);
         var a = new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromMilliseconds(700) };
         a.KeyFrames.Add(new EasingDoubleKeyFrame(3.5, KeyTime.FromPercent(.25), new SineEase()));
         a.KeyFrames.Add(new EasingDoubleKeyFrame(-1, KeyTime.FromPercent(.5), new SineEase()));
@@ -407,6 +456,7 @@ public sealed class Orbe : Viewbox
     /// <summary>Niega con un pequeño temblor (error).</summary>
     public void Negar()
     {
+        Gesto(900);
         var a = new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromMilliseconds(520) };
         foreach (var (v, p) in new[] { (-7.0, .15), (6.0, .35), (-4.0, .55), (2.0, .75), (0.0, 1.0) }) a.KeyFrames.Add(new EasingDoubleKeyFrame(v, KeyTime.FromPercent(p), new SineEase()));
         inclina.BeginAnimation(RotateTransform.AngleProperty, a);
@@ -415,6 +465,7 @@ public sealed class Orbe : Viewbox
     /// <summary>Da una vuelta coqueta sobre sí mismo (la cara pasa de un lado al otro).</summary>
     public void Girar()
     {
+        Gesto(1300);
         if (dormido) return;
         var a = new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromMilliseconds(1100) };
         a.KeyFrames.Add(new EasingDoubleKeyFrame(-14, KeyTime.FromPercent(.25), new SineEase()));

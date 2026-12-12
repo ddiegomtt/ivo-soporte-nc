@@ -54,7 +54,18 @@ public static class Nativo
         public int Alto => Area.Bottom - Area.Top;
     }
 
+    static List<Pantalla>? pantallas;
+    static long pantallasHasta;
+    /// <summary>Pantallas conectadas (se consultan como mucho cada 2 s: el orbe pregunta varias veces por segundo).</summary>
     public static List<Pantalla> Pantallas()
+    {
+        var ahora = Environment.TickCount64;
+        if (pantallas != null && ahora < pantallasHasta) return pantallas;
+        pantallas = LeerPantallas(); pantallasHasta = ahora + 2000;
+        return pantallas;
+    }
+
+    static List<Pantalla> LeerPantallas()
     {
         var l = new List<Pantalla>();
         EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (IntPtr h, IntPtr _, ref RECT __, IntPtr ___) =>

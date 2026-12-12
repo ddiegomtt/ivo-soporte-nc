@@ -23,7 +23,7 @@ public sealed class ChatVentana : Window
 {
     readonly App app;
     readonly Api api;
-    readonly Orbe mini = new() { Width = 30, Height = 30 };
+    readonly Orbe mini = new() { Width = 30, Height = 30, Tranquilo = true };
     readonly TextBlock estado = Ui.Texto("conectando…", 11.5, null, "Tenue", false);
     readonly StackPanel log = new() { Margin = new Thickness(14, 10, 14, 10) };
     readonly ScrollViewer desliz = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
@@ -81,7 +81,7 @@ public sealed class ChatVentana : Window
         marco.BorderBrush = Ui.Brillo(1.3);
         marco.Child = raiz;
         marco.Clip = null;
-        var sombra = new Border { CornerRadius = new CornerRadius(26), Effect = Ui.Sombra(28, .35), Background = Brushes.Black, Opacity = .55, Margin = new Thickness(2) };
+        var sombra = Ui.SombraSuave(26, Margen - 2, .3);
         var raizV = new Grid { Margin = new Thickness(Margen) };
         raizV.Children.Add(sombra); raizV.Children.Add(marco);
         raizV.RenderTransformOrigin = new Point(1, 1);
@@ -185,7 +185,7 @@ public sealed class ChatVentana : Window
     void Bienvenida()
     {
         bienvenida = new StackPanel { Margin = new Thickness(0, 60, 0, 0), HorizontalAlignment = HorizontalAlignment.Center };
-        bienvenida.Children.Add(new Orbe { Width = 72, Height = 72, HorizontalAlignment = HorizontalAlignment.Center });
+        bienvenida.Children.Add(new Orbe { Width = 72, Height = 72, HorizontalAlignment = HorizontalAlignment.Center, Tranquilo = true });
         var t = Ui.Texto("¿En qué te ayudo?", 19, FontWeights.SemiBold); t.TextAlignment = TextAlignment.Center; t.Margin = new Thickness(0, 14, 0, 4);
         bienvenida.Children.Add(t);
         var n = Ui.Nota("Escribe, arrastra un archivo o usa / para comandos."); n.TextAlignment = TextAlignment.Center;
@@ -315,6 +315,7 @@ public sealed class ChatVentana : Window
             var p = new Ellipse { Width = 7, Height = 7, Margin = new Thickness(2, 0, 2, 0), Opacity = .4 };
             p.SetResourceReference(Shape.FillProperty, "Tenue");
             var a = new DoubleAnimationUsingKeyFrames { RepeatBehavior = RepeatBehavior.Forever, BeginTime = TimeSpan.FromMilliseconds(180 * i), Duration = TimeSpan.FromSeconds(1.2) };
+            Timeline.SetDesiredFrameRate(a, 24);
             a.KeyFrames.Add(new EasingDoubleKeyFrame(.35, KeyTime.FromPercent(0)));
             a.KeyFrames.Add(new EasingDoubleKeyFrame(1, KeyTime.FromPercent(.3), new SineEase()));
             a.KeyFrames.Add(new EasingDoubleKeyFrame(.35, KeyTime.FromPercent(.6), new SineEase()));
