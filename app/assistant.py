@@ -372,18 +372,6 @@ def para_modelo(nombre: str, res: dict) -> str:
     return json.dumps(res, ensure_ascii=False, default=str)[:MAX_TOOL_CHARS]
 
 
-def lista_correos(res: dict, n: int = 10) -> str:
-    """Respuesta sin modelo (si Ollama no alcanza a responder): los correos encontrados, uno por línea."""
-    cs = res.get("correos") or []
-    if not cs:
-        return f"No encontré correos ({res.get('periodo', '')})."
-    out = [f"Encontré {res.get('total')} correo(s) ({res.get('periodo')}):"]
-    for c in cs[:n]:
-        de = (c.get("de") or "").split("<")[0].strip()
-        out.append(f"• {c.get('fecha', '')[5:16]} · {de} · {c.get('asunto', '')}")
-    return "\n".join(out)
-
-
 def _consulta_directa(ctx: Ctx, mensaje: str, acciones: list) -> str:
     """El modelo local (4B) a veces no llama la herramienta y dice que no tiene acceso: si el mensaje pide revisar
     correos o las apps del PC, se consulta antes y el resultado va con la pregunta."""
@@ -391,9 +379,13 @@ def _consulta_directa(ctx: Ctx, mensaje: str, acciones: list) -> str:
     if _PIDE_CORREOS.search(m) and _VERBO_CORREO.search(m) and not ctx.archivo_id:
         cuando = m if buzon.rango(m) != (None, None) else ""
         carpeta = "enviados" if __import__("re").search(r"(?i)\b(envi[eé]|mand[eé]|enviados)\b", m) else "todos"
-        res = _correos(ctx, buzon.terminos(m), cuando, carpeta)
-        acciones.append({"herramienta": "buscar_correos", "resultado": res})
-        return "[Resultado de buscar_correos en su Outlook]\n" + para_modelo("buscar_correos", res) + "\n"
+        texto = buzon.terminos(m)
+        res = buzon.resumen(ctx.con, ctx.user, texto, cuando, carpeta)
+        acciones.append({"herramienta": "resumen_correos", "resultado": {k: v for k, v in res.items() if k != "grupos"} |
+                         {"grupos": [{"tipo": g["tipo"], "nombre": g["nombre"], "total": g["total"]} for g in res.get("grupos", [])],
+                          "consulta": {"cuando": cuando, "texto": texto, "carpeta": carpeta}}})
+        acciones[-1]["_completo"] = res
+        return "[Correos de su Outlook ya clasificados por tipo]\n" + buzon.texto_resumen(res) + "\n"
     if _PIDE_APPS.search(m):
         res = _apps(ctx)
         acciones.append({"herramienta": "apps_m365", "resultado": res})
@@ -403,31 +395,33 @@ def _consulta_directa(ctx: Ctx, mensaje: str, acciones: list) -> str:
 
 def _resumir_correos(ctx: Ctx, sistema: str, hist: list, mensaje: str, previo: str, acciones: list,
                      client: httpx.Client, own: bool) -> dict:
-    """Pedido de correos: ya se buscó; el modelo solo resume (sin herramientas, una llamada corta). Si no hay
-    correos, si falló la búsqueda o si el modelo no alcanza, se responde igual sin él."""
-    res = acciones[0]["resultado"]
+    """Pedido de correos: el código ya buscó (hasta 200) y clasificó; el modelo solo redacta 3-4 líneas a partir de
+    los totales. Sin correos, con error o si el modelo no alcanza, responde igual sin él. El detalle queda en el
+    Panel › Correos."""
+    res = acciones[0].pop("_completo")
     try:
         if res.get("error"):
             return {"respuesta": res["error"], "acciones": acciones}
-        if not res.get("correos"):
+        if not res.get("grupos"):
             return {"respuesta": f"No encontré correos para eso ({res.get('periodo', '')}). "
                                  "Si quieres, dime otro periodo o una palabra clave (COM, nombre, asignación…).",
                     "acciones": acciones}
         t0 = time.monotonic()
         r = client.post(f"{settings.ollama_url}/api/chat", json={
             "model": settings.llm_model, "stream": False, "think": False,
-            "options": {"temperature": 0.2, "num_predict": 350},
-            "messages": [{"role": "system", "content": sistema}, *hist[-4:],
+            "options": {"temperature": 0.2, "num_predict": 300},
+            "messages": [{"role": "system", "content": sistema},
                          {"role": "user", "content": previo + "\nPedido: " + mensaje +
-                          "\nResponde breve: agrupa por tipo de solicitud (asignación, devolución, cambio, préstamo, "
-                          "cuenta, ticket u otro) con fecha, remitente y asunto. No inventes nada que no esté arriba."}]})
+                          "\nResponde en 3 a 6 líneas: totales por tipo y lo más importante (urgentes, asignaciones, "
+                          "devoluciones, cambios) con fecha y remitente. No inventes nada. Termina diciendo que el detalle "
+                          "completo está en el Panel › Correos."}]})
         r.raise_for_status()
         maquina.registrar_latencia(time.monotonic() - t0)
         texto = r.json()["message"].get("content", "").strip()
-        return {"respuesta": texto or lista_correos(res), "acciones": acciones}
+        return {"respuesta": texto or buzon.texto_resumen(res), "acciones": acciones}
     except httpx.HTTPError as e:
         log.warning("ollama error al resumir correos: %s", e)
-        return {"respuesta": lista_correos(res) + "\n\n(El modelo local tardó demasiado en resumir; te dejo la lista.)",
+        return {"respuesta": buzon.texto_resumen(res) + "\n\nEl detalle completo está en el Panel › Correos.",
                 "acciones": acciones}
     finally:
         if own:
@@ -461,7 +455,7 @@ def chat(ctx: Ctx, mensaje: str, historial: list[dict] | None = None, client: ht
     previo = _consulta_directa(ctx, mensaje, acciones)
     own = client is None
     client = client or httpx.Client(timeout=300)
-    if acciones and acciones[0]["herramienta"] == "buscar_correos":
+    if acciones and acciones[0]["herramienta"] == "resumen_correos":
         return _resumir_correos(ctx, sistema, hist, mensaje, previo, acciones, client, own)
     messages = [{"role": "system", "content": sistema}, *hist,
                 {"role": "user", "content": previo + _preambulo(ctx, mensaje)}]

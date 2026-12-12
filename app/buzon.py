@@ -19,6 +19,7 @@ from app.security import redact_secrets
 
 ESPERA_SEG = 60
 MAX_RESULTADOS = 15
+MAX_RESUMEN = 200
 DIAS_DEFECTO = 120
 _PALABRAS_VACIAS = set("""a al algo alguna algun algún ayer anteayer antes busca buscame búscame buscar busques correo correos
 cual cuál cuales cuáles da dame de del desde dia día dias días dice dijo el ella en entre era es esa ese eso esta este
@@ -91,13 +92,13 @@ def terminos(texto: str) -> str:
 
 
 def encolar(con, usuario: str, texto: str = "", desde: date | None = None, hasta: date | None = None,
-            carpeta: str = "todos") -> str:
+            carpeta: str = "todos", maximo: int = MAX_RESULTADOS) -> str:
     bid = uuid.uuid4().hex[:12]
     if desde is None and hasta is None:
         desde = fechas.ahora().date() - timedelta(days=DIAS_DEFECTO)
     consulta = {"texto": (texto or "").strip()[:200], "desde": desde.isoformat() if desde else None,
                 "hasta": hasta.isoformat() if hasta else None, "carpeta": carpeta if carpeta in ("entrada", "enviados", "todos") else "todos",
-                "max": MAX_RESULTADOS}
+                "max": max(1, min(int(maximo), MAX_RESUMEN))}
     con.execute("DELETE FROM busquedas_correo WHERE creado_en < datetime('now','-1 hour')")
     con.execute("INSERT INTO busquedas_correo(id, usuario, consulta, estado) VALUES (?,?,?, 'pendiente')",
                 (bid, usuario, json.dumps(consulta)))
@@ -125,7 +126,7 @@ def responder(con, usuario: str, bid: str, resultados: list[dict], error: str = 
     f = con.execute("SELECT usuario FROM busquedas_correo WHERE id=?", (bid,)).fetchone()
     if not f or f["usuario"] != usuario:
         return False
-    datos = {"error": error[:300]} if error else {"resultados": [_limpio(r) for r in resultados[:MAX_RESULTADOS]]}
+    datos = {"error": error[:300]} if error else {"resultados": [_limpio(r) for r in resultados[:MAX_RESUMEN]]}
     con.execute("UPDATE busquedas_correo SET estado='lista', resultado=? WHERE id=?", (json.dumps(datos, ensure_ascii=False), bid))
     return True
 
@@ -142,9 +143,10 @@ def esperar(con, bid: str, segundos: float = ESPERA_SEG, paso: float = 0.5) -> d
     return None
 
 
-def buscar(con, usuario: str, texto: str = "", cuando: str = "", carpeta: str = "todos", espera: float = ESPERA_SEG) -> dict:
+def buscar(con, usuario: str, texto: str = "", cuando: str = "", carpeta: str = "todos", espera: float = ESPERA_SEG,
+           maximo: int = MAX_RESULTADOS) -> dict:
     desde, hasta = rango(cuando) if cuando else (None, None)
-    bid = encolar(con, usuario, texto, desde, hasta, carpeta)
+    bid = encolar(con, usuario, texto, desde, hasta, carpeta, maximo)
     r = esperar(con, bid, espera)
     periodo = (f"{desde:%d/%m}" + (f" al {hasta:%d/%m}" if hasta and hasta != desde else "")) if desde else f"últimos {DIAS_DEFECTO} días"
     if r is None:
@@ -154,6 +156,46 @@ def buscar(con, usuario: str, texto: str = "", cuando: str = "", carpeta: str = 
         return {"error": "Outlook: " + r["error"], "periodo": periodo}
     res = r.get("resultados", [])
     return {"periodo": periodo, "busqueda": texto or "(todo)", "carpeta": carpeta, "total": len(res), "correos": res}
+
+
+# --- Resumen de muchos correos: lo clasifica el código (reglas), no el modelo ----------
+GRUPOS = [("asignacion", "Asignaciones"), ("devolucion", "Devoluciones"), ("cambio", "Cambios de equipo"),
+          ("prestamo", "Préstamos"), ("cuenta", "Cuentas y contraseñas"), ("baja", "Bajas y daños"),
+          ("ticket", "Tickets"), ("otro", "Otros")]
+
+
+def resumen(con, usuario: str, texto: str = "", cuando: str = "", carpeta: str = "todos",
+            espera: float = ESPERA_SEG, maximo: int = MAX_RESUMEN) -> dict:
+    """Hasta 200 correos agrupados por tipo de solicitud con las mismas reglas que crean los casos."""
+    from app.classifier import por_reglas
+    r = buscar(con, usuario, texto, cuando, carpeta, espera, maximo)
+    if r.get("error"):
+        return r
+    grupos: dict[str, list] = {k: [] for k, _ in GRUPOS}
+    for c in r["correos"]:
+        cl = por_reglas(c.get("asunto", ""), c.get("extracto", ""))
+        grupos[cl.tipo if cl.tipo in grupos else "otro"].append({**c, "tipo": cl.tipo, "prioridad": cl.prioridad,
+                                                                   "ticket": cl.ticket_ref})
+    return {**{k: v for k, v in r.items() if k != "correos"},
+            "grupos": [{"tipo": k, "nombre": n, "total": len(grupos[k]), "correos": grupos[k]} for k, n in GRUPOS if grupos[k]],
+            "urgentes": sum(1 for g in grupos.values() for c in g if c["prioridad"] == "urgente")}
+
+
+def texto_resumen(res: dict, destacados: int = 3) -> str:
+    """Resumen en texto (para el modelo o, si no responde, para el usuario)."""
+    if res.get("error"):
+        return res["error"]
+    if not res.get("grupos"):
+        return f"No encontré correos ({res.get('periodo', '')})."
+    out = [f"{res['total']} correo(s) · {res.get('periodo')}" + (f" · {res['urgentes']} urgente(s)" if res.get("urgentes") else "")]
+    for g in res["grupos"]:
+        out.append(f"{g['nombre']}: {g['total']}")
+        if g["tipo"] == "otro":
+            continue
+        for c in g["correos"][:destacados]:
+            de = (c.get("de") or "").split("<")[0].strip()
+            out.append(f"  • {c.get('fecha', '')[5:16]} · {de[:40]} · {c.get('asunto', '')[:80]}")
+    return "\n".join(out)
 
 
 # --- Apps de Microsoft 365 del PC -------------------------------------------------

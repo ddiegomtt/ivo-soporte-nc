@@ -88,7 +88,7 @@ public sealed class PanelVentana : Window
         var cab = Ui.Texto("Mis listas", 11.5, FontWeights.SemiBold, "Tenue", false); cab.Margin = new Thickness(8, 10, 0, 0);
         DockPanel.SetDock(cab, Dock.Top); d.Children.Add(cab);
         var estilo = (Style)Application.Current.Resources["ItemLateral"];
-        foreach (var (id, t, gl, col) in new[] { ("agenda", "Agenda", "\uE787", "Mal"), ("tiempos", "Tiempos", "\uE823", "Indigo") })
+        foreach (var (id, t, gl, col) in new[] { ("correos", "Correos", "\uE715", "Acento"), ("agenda", "Agenda", "\uE787", "Mal"), ("tiempos", "Tiempos", "\uE823", "Indigo") })
         {
             var sp = new DockPanel();
             var n = new TextBlock { FontSize = 12.5, Opacity = .7, VerticalAlignment = VerticalAlignment.Center };
@@ -141,6 +141,12 @@ public sealed class PanelVentana : Window
     public void Ir(string v, string? caso = null)
     {
         if (v == "casos") v = "pendientes";
+        if (v == "correos" && caso != null)
+        {   // desde el chat: «cuando|texto|carpeta» de la misma búsqueda
+            var p = caso.Split('|');
+            corCuando = p.ElementAtOrDefault(0) ?? ""; corTexto = p.ElementAtOrDefault(1) ?? ""; corCarpeta = p.ElementAtOrDefault(2) is { Length: > 0 } c ? c : "todos";
+            correos = null; caso = null;
+        }
         casoAbierto = caso ?? (v == vista ? casoAbierto : null);
         vista = v;
         MarcarSeleccion();
@@ -187,6 +193,7 @@ public sealed class PanelVentana : Window
             case "asignar": VistaAsignar(); break;
             case "agenda": VistaAgenda(); break;
             case "tiempos": VistaTiempos(); break;
+            case "correos": VistaCorreos(); break;
             default: VistaHoy(); break;
         }
         Ui.Entrar(cuerpo, 6);
@@ -411,6 +418,73 @@ public sealed class PanelVentana : Window
         cuerpo.Children.Add(Ui.Bloque($"Equipos disponibles ({pa.I("equipos_total")})",
             "Según el inventario: estado Disponible, Bodega, Stock o Sin asignar. Se actualiza al importar el Excel desde el chat.",
             filas.Length == 0 ? [Vacio("El inventario no tiene equipos marcados como disponibles.")] : filas));
+    }
+
+    // ---------------- correos (Outlook del usuario, agrupados por tipo) ----------------
+    JsonNode? correos;
+    string corCuando = "esta semana", corTexto = "", corCarpeta = "todos";
+    bool buscandoCorreos;
+
+    async Task BuscarCorreos()
+    {
+        if (buscandoCorreos) return;
+        buscandoCorreos = true; correos = null; Pintar();
+        try
+        {
+            correos = await app.Api.Get($"/v1/correos/resumen?cuando={Uri.EscapeDataString(corCuando)}&texto={Uri.EscapeDataString(corTexto)}&carpeta={corCarpeta}");
+        }
+        catch (Exception ex) { correos = new JsonObject { ["error"] = ex.Message }; }
+        finally { buscandoCorreos = false; }
+        if (vista == "correos") Pintar();
+    }
+
+    static readonly Dictionary<string, (string Glifo, string Color)> TiposCorreo = new()
+    {
+        ["asignacion"] = ("\uE7F8", "Bien"), ["devolucion"] = ("\uE7A7", "Bien"), ["cambio"] = ("\uE8AB", "Indigo"),
+        ["prestamo"] = ("\uE823", "Celeste"), ["cuenta"] = ("\uE77B", "Rosa"), ["baja"] = ("\uE7BA", "Mal"),
+        ["ticket"] = ("\uE8EC", "Ojo"), ["otro"] = ("\uE715", "Gris"),
+    };
+
+    void VistaCorreos()
+    {
+        Encabezado("Correos", buscandoCorreos ? "Buscando en tu Outlook…" : correos == null ? "Tu Outlook, agrupado por tipo de solicitud"
+            : correos.S("error").Length > 0 ? correos.S("error") : $"{correos.I("total")} correo(s) · {correos.S("periodo")}" + (correos.I("urgentes") > 0 ? $" · {correos.I("urgentes")} urgente(s)" : ""));
+        // periodo (segmentado) + búsqueda, como la barra de Mail
+        var periodo = Ui.Opciones([("hoy", "Hoy"), ("ayer", "Ayer"), ("esta semana", "Semana"), ("últimos 30 días", "30 días")], corCuando,
+            v => { corCuando = v; _ = BuscarCorreos(); });
+        filtros.Content = periodo;
+        var caja = new TextBox { Text = corTexto, Width = 280, Padding = new Thickness(8, 5, 8, 5) };
+        caja.KeyDown += (_, e) => { if (e.Key == Key.Enter) { corTexto = caja.Text.Trim(); _ = BuscarCorreos(); } };
+        var carpeta = Ui.Opciones([("todos", "Todo"), ("entrada", "Recibidos"), ("enviados", "Enviados")], corCarpeta, v => { corCarpeta = v; _ = BuscarCorreos(); });
+        var barra = Ui.Fila(caja, Ui.Boton("Buscar", () => { corTexto = caja.Text.Trim(); _ = BuscarCorreos(); }, true, "\uE721"), carpeta);
+        barra.Margin = new Thickness(0, 0, 0, 8);
+        cuerpo.Children.Add(barra);
+        cuerpo.Children.Add(Ui.Nota("Busca en tu Bandeja (con subcarpetas) y Enviados mediante el agente de Outlook de tu PC; nada queda guardado en el servidor. Palabras: COM, serie, nombre, «devolución»…"));
+        if (correos == null && !buscandoCorreos) { _ = BuscarCorreos(); return; }
+        if (buscandoCorreos || correos == null || correos.S("error").Length > 0) return;
+        var grupos = correos.A("grupos");
+        if (grupos.Count == 0) { cuerpo.Children.Add(Ui.Grupo(Vacio("No hay correos para ese periodo o búsqueda."))); return; }
+        // resumen en tarjetas (como Hoy), un toque lleva al grupo
+        var stats = new UniformGrid { Columns = Math.Min(4, grupos.Count), Margin = new Thickness(-4, 12, -4, 4) };
+        foreach (var g in grupos)
+        {
+            var (_, col) = TiposCorreo.GetValueOrDefault(g.S("tipo"), TiposCorreo["otro"]);
+            stats.Children.Add(Stat(g.I("total"), g.S("nombre"), col, () => { }));
+        }
+        cuerpo.Children.Add(stats);
+        foreach (var g in grupos)
+        {
+            var (gl, col) = TiposCorreo.GetValueOrDefault(g.S("tipo"), TiposCorreo["otro"]);
+            var filas = g.A("correos").Select(c =>
+            {
+                var de = c.S("de").Split('<')[0].Trim();
+                var sub = $"{c.S("fecha")} · {de}" + (c.S("prioridad") == "urgente" ? " · urgente" : "") + (c.S("ticket").Length > 0 ? " · caso " + c.S("ticket") : "")
+                          + (c.S("extracto").Length > 0 ? "\n" + (c.S("extracto").Length > 160 ? c.S("extracto")[..160] + "…" : c.S("extracto")) : "");
+                var copiar = Ui.Pildora("Copiar", () => { Clipboard.SetText($"{c.S("fecha")} · {c.S("de")}\n{c.S("asunto")}\n\n{c.S("extracto")}"); subtitulo.Text = "Copiado: " + c.S("asunto"); });
+                return (UIElement)Ui.Ajuste(c.S("asunto").Length > 0 ? c.S("asunto") : "(sin asunto)", sub, copiar, gl, col);
+            }).ToArray();
+            cuerpo.Children.Add(Ui.Bloque($"{g.S("nombre")} ({g.I("total")})", null, filas));
+        }
     }
 
     // ---------------- agenda ----------------

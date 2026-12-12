@@ -341,6 +341,7 @@ public sealed class ChatVentana : Window
             "recordar" => $"Recordatorio: {r.S("legible")}",
             "agendar" => $"Agendado {r.S("fecha")} {r.S("hora")}",
             "importar_inventario" => $"Importación lista para revisar",
+            "resumen_correos" => r?["error"] != null ? "" : $"Revisé tu Outlook ({r.S("periodo")}): {r.S("total")} correo(s)",
             "buscar_correos" => r?["error"] != null ? "" : $"Busqué en tu Outlook ({r.S("periodo")}): {r.S("total")} correo(s)",
             "apps_m365" => "Revisé las apps de Microsoft 365 de tu PC",
             _ => "",
@@ -367,6 +368,14 @@ public sealed class ChatVentana : Window
             Mensaje(j.S("respuesta", "(sin respuesta)"), false);
             Sonidos.Tocar("recibe");
             if (!IsVisible) app.GloboRespuesta(j.S("respuesta", "(sin respuesta)"));   // chat minimizado: globo junto al orbe
+            foreach (var a in j.A("acciones"))
+                if (a.S("herramienta") == "resumen_correos" && a?["resultado"]?["grupos"] is JsonArray gs && gs.Count > 0)
+                {   // el detalle completo, agrupado por tipo, en el Panel
+                    var q = a["resultado"]!["consulta"];
+                    var b = Ui.Pildora("Ver los correos en el Panel", () => app.AbrirPanel("correos", $"{q.S("cuando")}|{q.S("texto")}|{q.S("carpeta")}"));
+                    b.HorizontalAlignment = HorizontalAlignment.Left; b.Margin = new Thickness(0, 2, 0, 4);
+                    Agregar(b);
+                }
             foreach (var a in j.A("acciones"))
                 if (a.S("herramienta") == "importar_inventario" && a?["resultado"]?["id"] != null) TarjetaImportacion(a!["resultado"]!);
             historial.Add(new JsonObject { ["role"] = "user", ["content"] = t });
