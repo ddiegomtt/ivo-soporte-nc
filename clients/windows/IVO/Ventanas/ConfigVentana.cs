@@ -373,7 +373,7 @@ public sealed class ConfigVentana : Window
         }
         sp.Children.Add(Ui.Bloque(null, null, Ui.Pila(Fila("Apariencia", null, new TextBlock()), modos)));
         sp.Children.Add(Ui.Bloque("Aspecto del orbe", "Se aplica al orbe, al chat, a los avisos y al ícono de IVO al guardar.", ElegirOrbe()));
-        var tam = new Slider { Minimum = 48, Maximum = 112, TickFrequency = 8, IsSnapToTickEnabled = true, Width = 200, Value = P("orbe_tam", 72.0) };
+        var tam = new Slider { Minimum = 56, Maximum = 112, TickFrequency = 8, IsSnapToTickEnabled = true, Width = 200, Value = P("orbe_tam", 72.0) };
         tam.PreviewMouseLeftButtonUp += (_, _) => { if ((int)tam.Value != P("orbe_tam", 72)) _ = Pref("orbe_tam", (int)tam.Value); };
         tam.KeyUp += (_, _) => { if ((int)tam.Value != P("orbe_tam", 72)) _ = Pref("orbe_tam", (int)tam.Value); };
         sp.Children.Add(Ui.Bloque("Orbe", null,

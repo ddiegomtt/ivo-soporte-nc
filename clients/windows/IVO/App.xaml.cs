@@ -190,7 +190,8 @@ public partial class App : Application
         avisos = new AvisosVentana();
         avisos.Recolocar = RecolocarAvisos;
         avisos.Revisar += a => AbrirPanel(a.Tipo == "aprobar" ? "aprobar" : "pendientes", a.CasoId);
-        avisos.Vacia += () => EstadoOrbe("idle");
+        avisos.Vacia += () => { EstadoOrbe("idle"); PendientesOrbe(); };
+        avisos.Quitado += PendientesOrbe;
         chat = new ChatVentana(this, Api);
         vida.Tick += (_, _) => Vida();
         AplicarPrefs();
@@ -241,7 +242,7 @@ public partial class App : Application
         var tema = Prefs.S("tema", "grafito"); var cara = Prefs.S("cara", "pildora");
         if (tema != Orbe.TemaGlobal || cara != Orbe.CaraGlobal || logo == null) { Orbe.Aplicar(tema, cara); PonerLogo(); }
         Sonidos.Activos = P("sonidos", true);
-        Esc.TamOrbe = Math.Clamp(P("orbe_tam", 72.0), 48, 112);
+        Esc.TamOrbe = Math.Clamp(P("orbe_tam", 72.0), 56, 112);
         Esc.Esquina = Prefs.S("posicion", "abajo-derecha");
         if (avisos != null)
         {
@@ -309,12 +310,28 @@ public partial class App : Application
         {
             logo = Orbe.Imagen(64);
             foreach (Window w in Windows) if (w is not OrbeVentana and not AvisosVentana) w.Icon = logo;
-            if (bandeja != null) bandeja.Icon = IconoDe(Orbe.Imagen(32));   // la bandeja no acepta RenderTargetBitmap
+            IconoBandeja();
         }
         catch (Exception ex) { Registro("logo: " + ex.Message); }
     }
 
     public ImageSource? Logo => logo;
+
+    /// <summary>Ícono plantilla de la bandeja: blanco o negro según la barra de tareas, con punto naranja si hay avisos.</summary>
+    void IconoBandeja()
+    {
+        if (bandeja == null) return;
+        bool barraClara = false;
+        try { barraClara = Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "SystemUsesLightTheme", 0) is int v && v == 1; } catch { }
+        bandeja.Icon = IconoDe(Orbe.IconoBandeja(32, barraClara, (avisos?.Cantidad ?? 0) > 0));   // la bandeja no acepta RenderTargetBitmap
+    }
+
+    /// <summary>Insignia del orbe e ícono de bandeja con la cantidad de avisos sin revisar.</summary>
+    void PendientesOrbe()
+    {
+        if (orbe != null) orbe.Orbe.Pendientes = avisos?.Cantidad ?? 0;
+        try { IconoBandeja(); } catch (Exception ex) { Registro("bandeja: " + ex.Message); }
+    }
 
     /// <summary>Ícono de Windows (.ico con PNG adentro) a partir de una imagen de WPF.</summary>
     static System.Drawing.Icon IconoDe(BitmapSource img)
@@ -518,6 +535,8 @@ public partial class App : Application
         cursorQuieto = DateTime.Now;
         EstadoOrbe("attention");
         avisos.Mostrar(a, Esc.Arriba);
+        orbe.Activar();
+        PendientesOrbe();
     }
 
     // ---------------- vida del orbe ----------------
@@ -535,20 +554,18 @@ public partial class App : Application
             if (dist < 180 * esc && (DateTime.Now - cursorQuieto).TotalSeconds < 1) o.Despertar(true);
             return;
         }
-        o.Mirar(dx, dy, dist < 900 * esc);
+        o.Mirar(dx, dy, dist < 320 * esc);   // solo sigue al cursor cuando está cerca
         bool ocupado = o.Estado != "idle" || (avisos?.Cantidad ?? 0) > 0;
         if (!ocupado && (DateTime.Now - cursorQuieto).TotalSeconds > 75) { o.Dormir(); return; }
         if (!ocupado && DateTime.Now > proximoGesto)
         {
-            proximoGesto = DateTime.Now.AddSeconds(30 + azar.Next(50));
-            switch (azar.Next(7))
+            // gestos espontáneos poco frecuentes y discretos (nada de saltos ni giros sin motivo)
+            proximoGesto = DateTime.Now.AddSeconds(90 + azar.Next(90));
+            switch (azar.Next(4))
             {
-                case 0: o.Saltar(); break;
-                case 1: o.Feliz(1400); break;
-                case 2: o.Guinar(); break;
-                case 3: o.MirarAlrededor(); break;
-                case 4: o.Girar(); break;
-                case 5: o.Destellar(); break;
+                case 0: o.Feliz(1400); break;
+                case 1: o.Guinar(); break;
+                case 2: o.MirarAlrededor(); break;
                 default: o.Bostezar(); break;
             }
         }
