@@ -34,12 +34,14 @@ body.alerta{background:transparent}body.alerta #alerta{display:flex}body.alerta 
  background:linear-gradient(160deg,rgba(255,255,255,.13),rgba(255,255,255,.04) 45%,rgba(255,255,255,.07)),var(--globo);animation:pop .35s cubic-bezier(.2,1.4,.4,1)}
 .globo.out{border-radius:22px 22px 6px 22px}.globo.in{border-radius:22px 22px 22px 6px}.globo::after{background:var(--globo)!important}
 #alerta.arriba .globo.out{border-radius:22px 6px 22px 22px}#alerta.arriba .globo.in{border-radius:6px 22px 22px 22px}#alerta.arriba .globo::after{display:none}
-.globo .tag{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase}
+.globo .tag{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--tc)}
+/* Modo claro: los tonos pastel de la etiqueta no llegan a 4.5:1 sobre blanco; se oscurecen */
+[data-modo=claro] .globo .tag{color:color-mix(in srgb,var(--tc) 45%,#16142b)}
+.globo .tag .hace{font-weight:500;letter-spacing:.02em;text-transform:none;opacity:.9}
 .globo .tx{font-size:var(--gf);line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .globo .ac{display:flex;align-items:center;justify-content:flex-end;gap:8px}
 .globo .lg-btn.pri{height:34px;padding:0 18px}
-.gx{width:34px;height:34px;border:0;border-radius:50%;color:#D9D6E6;display:flex;align-items:center;justify-content:center;cursor:pointer}
-[data-modo=claro] .gx{color:#3b3760}
+.gx{width:34px;height:34px;border:0;border-radius:50%;color:var(--gtxt);display:flex;align-items:center;justify-content:center;cursor:pointer}
 .globo.sale{animation:sale .25s ease forwards}
 @keyframes pop{from{opacity:0;transform:scale(.88)}to{opacity:1;transform:none}}@keyframes sale{to{opacity:0;transform:scale(.92)}}
 /* ---------- App (chat sin cambios) ---------- */
@@ -118,7 +120,7 @@ input[type=range]{padding:0;accent-color:var(--acc2)}
 .kl{display:flex;align-items:center;gap:8px;font-size:12px;padding:6px 0;border-top:1px solid var(--line)}.kl span{flex:1;color:var(--sub)}
 .revela{font:600 15px ui-monospace,"Cascadia Code",Consolas,monospace;word-break:break-all;padding:12px;border-radius:14px;background:var(--card);border:1px dashed var(--acc2);margin:10px 0}
 .bit{font-size:12px;color:var(--sub);border-top:1px solid var(--line);padding:6px 0}
-@media (prefers-reduced-motion:reduce){.globo{animation:none}}
+@media (prefers-reduced-motion:reduce){.globo,.globo.sale{animation:none}}
 /* ---------- Configuración como programa (app de Windows, ?mode=panel): estética de Ajustes del Sistema de macOS ---------- */
 body.mac{overflow:hidden;background:var(--mbg)}
 body.mac>*:not(#mac):not(.capa){display:none!important}
@@ -162,7 +164,7 @@ body.mac::before,body.mac::after{display:none}
 #mac .vacio{color:var(--msub);text-align:center;padding:40px 0}
 #mac .aviso{position:sticky;bottom:0;margin:12px auto 0;max-width:720px;min-height:18px}
 </style></head><body>
-<div id="alerta"><div id="orbeAviso" class="vo st-idle" data-size="72" data-tauri-drag-region title="Arrastra para mover"></div><div id="pila"></div></div>
+<div id="alerta"><div id="orbeAviso" class="vo st-idle" data-size="72" data-tauri-drag-region title="Arrastra para mover"></div><div id="pila" role="region" aria-label="Avisos de IVO" aria-live="polite"></div></div>
 
 <div id="app">
 <header><div class="vo st-idle" data-size="44"></div><div><h1 id="nombre">IVO</h1><small><span id="dot"></span><span id="estado">sin conexión</span></small></div>
@@ -494,16 +496,16 @@ const hace=t=>{const m=Math.floor((Date.now()-t)/60000);return m<1?'ahora':m+' m
 function contador(){ if(T) T.core.invoke('contador',{n:sinRevisar}).catch(()=>{}) }
 function cerrarGlobo(g){ clearTimeout(g._t); g.classList.add('sale'); setTimeout(()=>{ g.remove();
     if(!$('pila').children.length){ document.body.classList.remove('alerta'); modo('oculto'); setState('idle') } else modo('alerta') },250) }
-function programar(g){ clearTimeout(g._t); g._t=setTimeout(function fin(){ if(g.matches(':hover')) return g._t=setTimeout(fin,3000); cerrarGlobo(g) },P.aviso_seg*1000) }
+function programar(g){ clearTimeout(g._t); g._t=setTimeout(function fin(){ if(g.matches(':hover,:focus-within')) return g._t=setTimeout(fin,3000); cerrarGlobo(g) },P.aviso_seg*1000) }
 function mostrarAlerta(n){ if(MAC) return; const [et,col,ic]=TAG[n.tipo]||TAG.otro; sinRevisar++; contador(); setState('attention');
   if(TRAY&&modoActual==='chat') return;                                   // chat abierto: solo se marca el orbe
   if(!TRAY){ if('Notification' in window&&Notification.permission==='granted'&&document.hidden)
       navigator.serviceWorker?.ready.then(r=>r.showNotification(et,{body:n.cuerpo||n.titulo,tag:n.caso_id||'ivo',icon:'/icon-192.png',data:{caso_id:n.caso_id}}));
     if(!document.body.classList.contains('demo')) return }
   const g=document.createElement('div'); g.className='globo lg bub '+(P.posicion.endsWith('derecha')?'out':'in'); g._ts=Date.now();
-  g.innerHTML=`<div class="tag" style="color:${col}">${svg(ic)}<span class="et"></span></div><div class="tx"></div>
-    <div class="ac"><button class="lg-btn pri">Revisar</button><button class="lg gx" aria-label="Descartar aviso (el caso sigue pendiente)">${svg('x',14)}</button></div>`;
-  g.querySelector('.et').textContent=`${et} · ahora`; g.querySelector('.tx').textContent=n.cuerpo||n.titulo; g.querySelector('.tx').title=n.cuerpo||n.titulo;
+  g.innerHTML=`<div class="tag" style="--tc:${col}">${svg(ic)}<span class="et"></span><span class="hace"></span></div><div class="tx"></div>
+    <div class="ac"><button class="lg-btn pri">Revisar</button><button class="lg-fill lg-press gx" aria-label="Descartar aviso (el caso sigue pendiente)">${svg('x',14)}</button></div>`;
+  g.querySelector('.et').textContent=et; g.querySelector('.hace').textContent='· ahora'; g.querySelector('.tx').textContent=n.cuerpo||n.titulo; g.querySelector('.tx').title=n.cuerpo||n.titulo;
   g.querySelector('.pri').onclick=async()=>{ sinRevisar=Math.max(0,sinRevisar-1); contador(); clearTimeout(g._t);
     for(const x of [...$('pila').children]) clearTimeout(x._t); $('pila').replaceChildren(); document.body.classList.remove('alerta');
     await modo('chat'); tab(n.tipo==='olvido'&&!n.caso_id?'aprobar':'casos'); abrirCaso(n.caso_id) };
@@ -511,7 +513,7 @@ function mostrarAlerta(n){ if(MAC) return; const [et,col,ic]=TAG[n.tipo]||TAG.ot
   g._etq=et; $('pila').prepend(g);
   while($('pila').children.length>3) $('pila').lastElementChild.remove();   // máx. 3; el resto queda en el contador
   document.body.classList.add('alerta'); requestAnimationFrame(()=>modo('alerta')); programar(g) }
-setInterval(()=>{for(const g of document.querySelectorAll('.globo')) g.querySelector('.et').textContent=`${g._etq} · ${hace(g._ts)}`},30000);
+setInterval(()=>{for(const g of document.querySelectorAll('.globo')) g.querySelector('.hace').textContent='· '+hace(g._ts)},30000);
 
 // ---------- stream de avisos (fetch + SSE, porque EventSource no admite cabeceras) ----------
 let streamCtl=null;

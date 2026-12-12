@@ -1,10 +1,41 @@
-/* Liquid glass de Jarvis TI: SOLO para los globos flotantes de aviso de la burbuja (decisión de Diego). .lg = vidrio; .bub.out = globo con cola hacia el orbe; .lg-btn / .lg-btn.pri = botones. */
-.lg{position:relative;background:linear-gradient(160deg,rgba(255,255,255,.13),rgba(255,255,255,.04) 45%,rgba(255,255,255,.07));-webkit-backdrop-filter:blur(22px) saturate(170%);backdrop-filter:blur(22px) saturate(170%);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),inset 0 -1px 1px rgba(255,255,255,.08),0 14px 40px -10px rgba(0,0,0,.6)}
-.lg::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1.2px;background:linear-gradient(140deg,rgba(255,255,255,.75),rgba(255,255,255,.12) 26%,rgba(255,255,255,.04) 60%,rgba(255,255,255,.45));-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none}
+/* Liquid glass de IVO: SOLO capa funcional flotante (globos de aviso de la burbuja). El chat, la bandeja y los paneles no llevan vidrio (decisión de Diego).
+   Reglas (skill liquid-glass, adaptado a web): nada de vidrio sobre vidrio (lo que va encima usa rellenos .lg-fill); el tinte solo marca la acción principal;
+   texto sobre vidrio en color primario (jerarquía con tamaño y peso); accesibilidad: menos transparencia, más contraste, menos movimiento, colores forzados. */
+:root{--lg-blur:24px;--lg-sat:180%;--lg-spec:rgba(255,255,255,.55);--lg-edge:rgba(0,0,0,.38);--lg-ease:cubic-bezier(.2,1.25,.4,1)}
+/* .lg = vidrio «regular»: difusión, borde oscurecido y brillo especular arriba (refinado iOS 27) */
+.lg{position:relative;isolation:isolate;
+ background:linear-gradient(160deg,rgba(255,255,255,.14),rgba(255,255,255,.04) 45%,rgba(255,255,255,.08));
+ -webkit-backdrop-filter:blur(var(--lg-blur)) saturate(var(--lg-sat));backdrop-filter:blur(var(--lg-blur)) saturate(var(--lg-sat));
+ box-shadow:inset 0 1px 0 var(--lg-spec),inset 0 -1px 1px rgba(255,255,255,.08),0 0 0 .5px var(--lg-edge),0 2px 6px -2px rgba(0,0,0,.35),0 16px 44px -12px rgba(0,0,0,.6)}
+.lg::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1.2px;pointer-events:none;
+ background:linear-gradient(140deg,rgba(255,255,255,.8),rgba(255,255,255,.12) 26%,rgba(255,255,255,.03) 60%,rgba(255,255,255,.5));
+ -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude}
+[data-modo=claro] .lg{--lg-spec:rgba(255,255,255,.95);--lg-edge:rgba(20,20,60,.16)}
 .lg-tint{background:linear-gradient(160deg,rgba(150,120,255,.30),rgba(110,80,220,.14) 50%,rgba(150,120,255,.22))}
+/* Relleno para controles que van ENCIMA del vidrio (en vez de otro vidrio) */
+.lg-fill{background:rgba(255,255,255,.12);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.18)}
+[data-modo=claro] .lg-fill{background:rgba(20,20,60,.07);box-shadow:inset 0 0 0 .5px rgba(20,20,60,.10)}
+/* Globo con cola hacia el orbe */
 .bub{position:relative;border-radius:20px;padding:10px 14px;font-size:15px;line-height:1.42}
 .bub.in{border-bottom-left-radius:6px}.bub.out{border-bottom-right-radius:6px}
-.bub.in::after,.bub.out::after{content:"";position:absolute;bottom:0;width:8px;height:16px;background:rgba(255,255,255,.09);-webkit-backdrop-filter:blur(22px);backdrop-filter:blur(22px)}
+.bub.in::after,.bub.out::after{content:"";position:absolute;bottom:0;width:8px;height:16px;background:rgba(255,255,255,.09);-webkit-backdrop-filter:blur(var(--lg-blur));backdrop-filter:blur(var(--lg-blur))}
 .bub.in::after{left:-7px;clip-path:path('M8 0 L8 16 L0 16 C5 15 7.5 11 8 5 Z')}.bub.out::after{right:-7px;clip-path:path('M0 0 L0 16 L8 16 C3 15 .5 11 0 5 Z')}
-.lg-btn{border:0;border-radius:999px;height:36px;padding:0 15px;font:500 13px Inter,system-ui,sans-serif;color:#F5F5F7;cursor:pointer}
-.lg-btn.pri{background:linear-gradient(180deg,#9C7BFF,#6D4BEA);box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 6px 18px -6px rgba(120,80,255,.8);font-weight:600}
+/* Botones: cápsulas; respuesta táctil tipo .interactive() (se encogen y se iluminan al pulsar) */
+.lg-btn{border:0;border-radius:999px;height:36px;padding:0 15px;font:500 13px Inter,system-ui,sans-serif;color:#F5F5F7;cursor:pointer;
+ transition:transform .18s var(--lg-ease),filter .18s ease,background-color .18s ease}
+.lg-btn.pri{background:linear-gradient(180deg,#9C7BFF,#6D4BEA);color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 6px 18px -6px rgba(120,80,255,.8);font-weight:600}
+.lg-btn:hover,.lg-press:hover{filter:brightness(1.08)}
+.lg-btn:active,.lg-press:active{transform:scale(.94);filter:brightness(1.18)}
+.lg-press{transition:transform .18s var(--lg-ease),filter .18s ease}
+.lg-btn:focus-visible,.lg-press:focus-visible{outline:2px solid #fff;outline-offset:2px}
+[data-modo=claro] .lg-btn:focus-visible,[data-modo=claro] .lg-press:focus-visible{outline-color:#16142b}
+/* Accesibilidad: el sistema no lo hace por nosotros en web */
+@media (prefers-reduced-transparency:reduce){
+ .lg{-webkit-backdrop-filter:none;backdrop-filter:none;background:var(--globo,rgba(22,18,48,.97))}
+ .lg::before{opacity:.5}.bub.in::after,.bub.out::after{-webkit-backdrop-filter:none;backdrop-filter:none}}
+@media (prefers-contrast:more){
+ .lg{--lg-edge:rgba(255,255,255,.7);background:var(--globo,rgba(16,12,40,.98))}
+ [data-modo=claro] .lg{--lg-edge:rgba(20,20,60,.7)}
+ .lg-fill{box-shadow:inset 0 0 0 1px currentColor}}
+@media (prefers-reduced-motion:reduce){.lg-btn,.lg-press{transition:none}.lg-btn:active,.lg-press:active{transform:none}}
+@media (forced-colors:active){.lg{border:1px solid CanvasText;box-shadow:none}.lg::before{display:none}.lg-btn,.lg-fill{border:1px solid ButtonText}}
