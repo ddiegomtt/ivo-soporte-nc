@@ -120,7 +120,9 @@ public sealed class Orbe : Viewbox
     readonly Canvas lienzo = new() { Width = 100, Height = 100, ClipToBounds = false };
     readonly Ellipse halo = new() { Width = 100, Height = 100, Opacity = 0 }, bola = new() { Width = 84, Height = 84 },
         contorno = new() { Width = 85.5, Height = 85.5, StrokeThickness = 1 }, borde = new() { Width = 84, Height = 84 };
-    readonly Ellipse luzA = new() { Width = 46, Height = 46, Opacity = .9 }, luzB = new() { Width = 38, Height = 38, Opacity = .8 }, reflejo = new() { Width = 30, Height = 14 };
+    /// <summary>Brillos y reflejos del vidrio (reflejo, canto, cáustica y filo del borde en reposo) al 50 % (Diego, v0.16.2).</summary>
+    const double Brillo = .5;
+    readonly Ellipse luzA = new() { Width = 46, Height = 46, Opacity = .9 }, luzB = new() { Width = 38, Height = 38, Opacity = .8 }, reflejo = new() { Width = 30, Height = 14, Opacity = Brillo };
     readonly Canvas interior = new() { Width = 84, Height = 84 };
     readonly Border visor = new();
     readonly Canvas ojos = new();
@@ -133,8 +135,8 @@ public sealed class Orbe : Viewbox
     readonly TextBlock[] zz = new TextBlock[3];
     readonly TranslateTransform mirada = new(), salto = new(), reflejoMov = new();
     // vidrio líquido: espesor del canto (lente) y luz concentrada abajo (cáustica); capas quietas, sin animación
-    readonly Ellipse grosor = new() { Width = 84, Height = 84, StrokeThickness = 3, IsHitTestVisible = false },
-        caustica = new() { Width = 54, Height = 20, IsHitTestVisible = false };
+    readonly Ellipse grosor = new() { Width = 84, Height = 84, StrokeThickness = 3, IsHitTestVisible = false, Opacity = Brillo },
+        caustica = new() { Width = 54, Height = 20, IsHitTestVisible = false, Opacity = Brillo };
     readonly ScaleTransform escalaOjos = new(1, 1, 50, 51), formaOjos = new(1, 1, 50, 51), respira = new(1, 1, 50, 50), aplasta = new(1, 1, 50, 92),
         escalaI = new(1, 1, 0, 7.5), escalaD = new(1, 1, 0, 7.5), escalaInsignia = new(0, 0, 9, 9);
     readonly RotateTransform inclina = new(0, 50, 50), giroLuz = new(0, 42, 42), rotI = new(), rotD = new();
@@ -346,11 +348,12 @@ public sealed class Orbe : Viewbox
         if (pendientes > 0) insignia.Background = new SolidColorBrush(Rojo(claro));
 
         // borde: el color del estado vive aquí (se ve de reojo); en reposo, el filo de vidrio de siempre
-        if (Contraste) { borde.Stroke = SystemColors.WindowTextBrush; borde.StrokeThickness = 2; }
-        else if (acento is { } ac) { borde.Stroke = new SolidColorBrush(pensandoBorde(ac)); borde.StrokeThickness = 2.4; }
+        if (Contraste) { borde.Stroke = SystemColors.WindowTextBrush; borde.StrokeThickness = 2; borde.Opacity = 1; }
+        else if (acento is { } ac) { borde.Stroke = new SolidColorBrush(pensandoBorde(ac)); borde.StrokeThickness = 2.4; borde.Opacity = 1; }
         else
         {
             borde.StrokeThickness = 1.2;
+            borde.Opacity = Brillo;   // filo de vidrio en reposo: brillo al 50 %; el color de estado va siempre entero
             borde.Stroke = new LinearGradientBrush(new GradientStopCollection { new(Color.FromArgb(claro ? (byte)60 : (byte)110, 255, 255, 255), 0), new(Color.FromArgb(10, 255, 255, 255), .5), new(A(t.A, 90), 1) }, 90);
         }
         Color pensandoBorde(Color c) => estado == "thinking" ? A(c, 150) : c;   // pensando: más suave que los estados que piden algo
