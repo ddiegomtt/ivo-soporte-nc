@@ -1,12 +1,13 @@
-// IVO para Windows: vive en el área de notificación (bandeja). Con un aviso aparece como
-// burbuja flotante encima de todo, con un globo de texto; clic en el icono abre el chat.
+// IVO para Windows: vive en el área de notificación (bandeja). Solo la burbuja (orbe + globo de aviso)
+// flota encima de todo. El chat es una ventana normal junto a la bandeja y la Configuración se abre como
+// programa de Windows (ventana con marco, redimensionable, con barra lateral al estilo de Ajustes de macOS).
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::sync::Mutex;
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    AppHandle, Emitter, LogicalSize, Manager, WindowEvent,
+    AppHandle, Emitter, LogicalSize, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent,
 };
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use tauri_plugin_positioner::{Position, WindowExt};
@@ -48,12 +49,15 @@ fn modo(app: AppHandle, modo: String, ancho: Option<f64>, alto: Option<f64>, pos
             w.set_size(LogicalSize::new(a, h)).map_err(|e| e.to_string())?;
             let _ = w.move_window(esquina(&pos));
             w.set_always_on_top(true).map_err(|e| e.to_string())?;
+            let _ = w.set_skip_taskbar(true);
             w.show().map_err(|e| e.to_string())?;
         }
         "chat" => {
+            // ventana normal: no queda encima de los demás programas y aparece en la barra de tareas
             w.set_size(LogicalSize::new(420.0, 680.0)).map_err(|e| e.to_string())?;
             let _ = w.move_window(esquina(&pos));
-            w.set_always_on_top(true).map_err(|e| e.to_string())?;
+            w.set_always_on_top(false).map_err(|e| e.to_string())?;
+            let _ = w.set_skip_taskbar(false);
             w.show().map_err(|e| e.to_string())?;
             w.set_focus().map_err(|e| e.to_string())?;
         }
@@ -61,6 +65,36 @@ fn modo(app: AppHandle, modo: String, ancho: Option<f64>, alto: Option<f64>, pos
     }
     *app.state::<Modo>().0.lock().unwrap() = modo.clone();
     let _ = app.emit("modo", modo);
+    Ok(())
+}
+
+/// Configuración como programa de Windows. Async: crear ventanas desde un comando síncrono bloquea en Windows.
+#[tauri::command]
+async fn abrir_panel(app: AppHandle, seccion: Option<String>) -> Result<(), String> {
+    let sec: String = seccion.unwrap_or_default().chars().filter(|c| c.is_ascii_lowercase()).take(20).collect();
+    if let Some(p) = app.get_webview_window("panel") {
+        let _ = p.unminimize();
+        p.show().map_err(|e| e.to_string())?;
+        p.set_focus().map_err(|e| e.to_string())?;
+        if !sec.is_empty() {
+            let _ = p.eval(&format!("window.irSeccion&&window.irSeccion('{sec}')"));
+        }
+        return Ok(());
+    }
+    let mut url = app.get_webview_window("bubble").ok_or("sin ventana")?.url().map_err(|e| e.to_string())?;
+    url.set_path("/");
+    url.set_query(Some(&if sec.is_empty() { "mode=panel".to_string() } else { format!("mode=panel&s={sec}") }));
+    url.set_fragment(None);
+    WebviewWindowBuilder::new(&app, "panel", WebviewUrl::External(url))
+        .title("Configuración de IVO")
+        .inner_size(1000.0, 700.0)
+        .min_inner_size(760.0, 520.0)
+        .center()
+        .resizable(true)
+        .decorations(true)
+        .always_on_top(false)
+        .build()
+        .map_err(|e| e.to_string())?;
     Ok(())
 }
 
@@ -115,15 +149,16 @@ fn main() {
                 })
                 .build(),
         )
-        .invoke_handler(tauri::generate_handler![modo, nombre_equipo, contador])
+        .invoke_handler(tauri::generate_handler![modo, nombre_equipo, contador, abrir_panel])
         .setup(|app| {
             use tauri_plugin_autostart::ManagerExt;
             let _ = app.autolaunch().enable();             // arranca con Windows
             siempre_activo();
             app.global_shortcut().register("ctrl+alt+j")?;
             let abrir = MenuItem::with_id(app, "abrir", "Abrir chat (Ctrl+Alt+J)", true, None::<&str>)?;
+            let config = MenuItem::with_id(app, "config", "Configuración…", true, None::<&str>)?;
             let salir = MenuItem::with_id(app, "salir", "Salir", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&abrir, &salir])?;
+            let menu = Menu::with_items(app, &[&abrir, &config, &salir])?;
             TrayIconBuilder::with_id("ivo")
                 .icon(app.default_window_icon().unwrap().clone())
                 .tooltip("IVO · Soporte TI")
@@ -131,6 +166,10 @@ fn main() {
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, ev| match ev.id.as_ref() {
                     "abrir" => { let _ = modo(app.clone(), "chat".into(), None, None, None); }
+                    "config" => {
+                        let a = app.clone();
+                        tauri::async_runtime::spawn(async move { let _ = abrir_panel(a, None).await; });
+                    }
                     "salir" => app.exit(0),
                     _ => {}
                 })
@@ -144,8 +183,12 @@ fn main() {
             Ok(())
         })
         .on_window_event(|w, ev| {
-            // Cerrar = volver a la bandeja; el asistente sigue escuchando avisos.
+            // Cerrar la burbuja/chat = volver a la bandeja; el asistente sigue escuchando avisos.
+            // La ventana de Configuración sí se cierra (se crea de nuevo al abrirla).
             if let WindowEvent::CloseRequested { api, .. } = ev {
+                if w.label() != "bubble" {
+                    return;
+                }
                 api.prevent_close();
                 let _ = modo(w.app_handle().clone(), "oculto".into(), None, None, None);
             }

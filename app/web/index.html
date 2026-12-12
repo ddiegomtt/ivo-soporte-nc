@@ -119,6 +119,48 @@ input[type=range]{padding:0;accent-color:var(--acc2)}
 .revela{font:600 15px ui-monospace,"Cascadia Code",Consolas,monospace;word-break:break-all;padding:12px;border-radius:14px;background:var(--card);border:1px dashed var(--acc2);margin:10px 0}
 .bit{font-size:12px;color:var(--sub);border-top:1px solid var(--line);padding:6px 0}
 @media (prefers-reduced-motion:reduce){.globo{animation:none}}
+/* ---------- Configuración como programa (app de Windows, ?mode=panel): estética de Ajustes del Sistema de macOS ---------- */
+body.mac{overflow:hidden;background:var(--mbg)}
+body.mac>*:not(#mac):not(.capa){display:none!important}
+body.mac::before,body.mac::after{display:none}
+[data-modo=oscuro] body.mac,body.mac[data-m=oscuro]{--mbg:#1e1e20;--mside:#2a2a2d;--mcard:#2c2c2f;--mline:rgba(255,255,255,.07);--msel:rgba(255,255,255,.11);--mtxt:#f2f2f4;--msub:#9d9da3;--msearch:rgba(255,255,255,.07)}
+[data-modo=claro] body.mac{--mbg:#ececef;--mside:#e2e2e6;--mcard:#ffffff;--mline:rgba(0,0,0,.08);--msel:rgba(0,0,0,.08);--mtxt:#1d1d1f;--msub:#6e6e73;--msearch:rgba(0,0,0,.06)}
+#mac{position:fixed;inset:0;display:grid;grid-template-columns:260px 1fr;color:var(--mtxt);font-size:13px}
+#mac .side{background:var(--mside);border-right:1px solid var(--mline);padding:14px 10px;overflow:auto}
+#mac .buscar{position:relative;margin:0 2px 12px}#mac .buscar input{width:100%;box-sizing:border-box;margin:0;padding:6px 10px 6px 28px;border-radius:8px;border:0;background:var(--msearch);color:var(--mtxt);font-size:13px}
+#mac .buscar svg{position:absolute;left:9px;top:8px;opacity:.55}
+#mac .cuenta{display:flex;gap:10px;align-items:center;padding:8px;border-radius:8px;cursor:pointer;margin-bottom:10px}
+#mac .cuenta .av{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font-weight:600;color:#fff;background:linear-gradient(135deg,#7b5cff,#2f8cff);flex:none}
+#mac .cuenta b{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:170px}#mac .cuenta small{color:var(--msub);font-size:11.5px}
+#mac .cuenta.on,#mac .it.on{background:var(--msel)}
+#mac .grp{margin:0 0 12px}
+#mac .it{display:flex;align-items:center;gap:9px;padding:5px 8px;border-radius:7px;cursor:pointer;line-height:20px;user-select:none}
+#mac .it:hover:not(.on){background:color-mix(in srgb,var(--msel) 55%,transparent)}
+#mac .ic{width:22px;height:22px;border-radius:6px;display:grid;place-items:center;flex:none;box-shadow:inset 0 0 0 .5px rgba(255,255,255,.18)}
+#mac .ic svg{width:14px;height:14px}
+#mac .cont{display:flex;flex-direction:column;min-width:0;background:var(--mbg)}
+#mac .barra{display:flex;align-items:center;gap:10px;padding:12px 26px 6px}
+#mac .barra .nav{display:flex;border-radius:8px;background:var(--msearch)}#mac .barra .nav button{border:0;background:none;color:var(--msub);width:30px;height:26px;cursor:pointer;font-size:15px}
+#mac .barra .nav button:disabled{opacity:.35;cursor:default}
+#mac .barra h2{margin:0;font-size:15px;font-weight:650}
+#mac .pags{overflow:auto;padding:10px 26px 30px;flex:1}
+#mac .pag{max-width:720px;margin:0 auto}#mac .pag[hidden]{display:none}
+#mac .grupo h4{margin:18px 4px 7px;font-size:12.5px;font-weight:650;color:var(--mtxt)}
+#mac .grupo:first-child h4{margin-top:6px}
+#mac .tarjeta{background:var(--mcard);border:1px solid var(--mline);border-radius:11px;padding:12px 14px}
+#mac .tarjeta>*:first-child{margin-top:0}
+#mac .tarjeta .fila{min-height:28px}
+#mac .tarjeta .fila+.fila,#mac .tarjeta .seg+.fila,#mac .tarjeta input[type=range]+.fila,#mac .tarjeta .pantalla+.nota+.fila{border-top:1px solid var(--mline);padding-top:10px}
+#mac .nota{color:var(--msub);font-size:12px}
+#mac .seg{background:var(--msearch);border-radius:8px;max-width:440px}#mac .seg button{border-radius:6px;padding:5px;font-size:12.5px}
+#mac .seg button.on{background:var(--mcard);box-shadow:0 1px 2px rgba(0,0,0,.25)}
+#mac .btn{border-radius:7px;font-size:12.5px;padding:6px 12px;font-weight:500}#mac .perm{font-size:12px;padding:3px 10px}#mac .usr b{font-size:13.5px}
+#mac input:not([type=checkbox]):not([type=range]),#mac select{border-radius:7px}
+#mac .usr{background:transparent;border:0;border-bottom:1px solid var(--mline);border-radius:0;padding:10px 2px}
+#mac .usr:last-child{border-bottom:0}
+#mac .bit{border-top:1px solid var(--mline)}#mac .bit:first-child{border-top:0}
+#mac .vacio{color:var(--msub);text-align:center;padding:40px 0}
+#mac .aviso{position:sticky;bottom:0;margin:12px auto 0;max-width:720px;min-height:18px}
 </style></head><body>
 <div id="alerta"><div id="orbeAviso" class="vo st-idle" data-size="72" data-tauri-drag-region title="Arrastra para mover"></div><div id="pila"></div></div>
 
@@ -341,7 +383,7 @@ input[type=range]{padding:0;accent-color:var(--acc2)}
  <p id="ajMsg" class="nota"></p></div></div>
 <script type="module">
 const $=id=>document.getElementById(id), qs=new URLSearchParams(location.search);
-const T=window.__TAURI__, TRAY=qs.get('mode')==='tray'||qs.get('mode')==='bubble';
+const T=window.__TAURI__, TRAY=qs.get('mode')==='tray'||qs.get('mode')==='bubble', MAC=qs.get('mode')==='panel';
 const MOBILE=/Android|iPhone|iPad/.test(navigator.userAgent);
 if(TRAY) document.body.classList.add('tray');
 // ---------- preferencias (servidor) ----------
@@ -453,7 +495,7 @@ function contador(){ if(T) T.core.invoke('contador',{n:sinRevisar}).catch(()=>{}
 function cerrarGlobo(g){ clearTimeout(g._t); g.classList.add('sale'); setTimeout(()=>{ g.remove();
     if(!$('pila').children.length){ document.body.classList.remove('alerta'); modo('oculto'); setState('idle') } else modo('alerta') },250) }
 function programar(g){ clearTimeout(g._t); g._t=setTimeout(function fin(){ if(g.matches(':hover')) return g._t=setTimeout(fin,3000); cerrarGlobo(g) },P.aviso_seg*1000) }
-function mostrarAlerta(n){ const [et,col,ic]=TAG[n.tipo]||TAG.otro; sinRevisar++; contador(); setState('attention');
+function mostrarAlerta(n){ if(MAC) return; const [et,col,ic]=TAG[n.tipo]||TAG.otro; sinRevisar++; contador(); setState('attention');
   if(TRAY&&modoActual==='chat') return;                                   // chat abierto: solo se marca el orbe
   if(!TRAY){ if('Notification' in window&&Notification.permission==='granted'&&document.hidden)
       navigator.serviceWorker?.ready.then(r=>r.showNotification(et,{body:n.cuerpo||n.titulo,tag:n.caso_id||'ivo',icon:'/icon-192.png',data:{caso_id:n.caso_id}}));
@@ -631,7 +673,7 @@ const nombreTrato=()=>P.trato==='apodo'&&P.apodo?P.apodo:P.trato==='completo'?P.
 function marcarTrato(box,inp){ for(const b of box.children) b.classList.toggle('on',b.dataset.t===P.trato); inp.hidden=P.trato!=='apodo' }
 async function cargarPrefs(){ if(!localStorage.k) return; try{ const j=await api('/v1/preferencias'); P={...DEF,...j.datos};
     if(T&&j.primera_vez){ try{ const n=await T.core.invoke('nombre_equipo'); if(n) P.nombre_cuenta=n }catch(_){} }
-    aplicar(); if(j.primera_vez||!P.presentado) abrirWizard() }catch(e){} }
+    aplicar(); if(MAC){ pintarAjustes(); pintarCuentaMac() } if(!MAC&&(j.primera_vez||!P.presentado)) abrirWizard() }catch(e){} }
 async function guardarPrefs(c,msg){ Object.assign(P,c); aplicar(); try{ const j=await api('/v1/preferencias',{method:'PUT',body:JSON.stringify(c)});
     P={...DEF,...j.datos}; aplicar(); if(msg) msg.textContent=''; return true }catch(e){ if(msg) msg.textContent='⚠ '+e.message; return false } }
 // Primer uso
@@ -667,7 +709,7 @@ function pintarAjustes(){ nombres();
   for(const b of $('ajRecD').children) b.classList.toggle('on',(b.dataset.v==='1')===!!P.rec_mismo_dia);
   for(const b of $('ajOlv').children) b.classList.toggle('on',+b.dataset.v===+P.olvido_horas);
   for(const e of document.querySelectorAll('.soloPC')) e.hidden=MOBILE; $('ajCodV').replaceChildren(); pintarAcceso() }
-$('gear').onclick=()=>{ pintarAjustes(); $('ajustes').classList.add('on') }; $('ajCerrar').onclick=()=>$('ajustes').classList.remove('on');
+$('gear').onclick=()=>{ if(T&&TRAY) return T.core.invoke('abrir_panel',{}).catch(()=>{}); pintarAjustes(); $('ajustes').classList.add('on') }; $('ajCerrar').onclick=()=>$('ajustes').classList.remove('on');
 for(const b of $('ajModo').children) b.onclick=()=>guardarPrefs({modo:b.dataset.v},$('ajMsg')).then(pintarAjustes);
 for(const b of $('ajTrato').children) b.onclick=()=>{ if(b.dataset.t==='apodo'&&!P.apodo){ P.trato='apodo'; marcarTrato($('ajTrato'),$('ajApodo')); $('ajApodo').focus(); return }
   guardarPrefs({trato:b.dataset.t},$('ajMsg')).then(pintarAjustes) };
@@ -722,7 +764,8 @@ const PERM={chat:'Chat',crear:'Crear',aprobar:'Aprobar',borradores:'Borradores',
 let PERMISOS=[];
 function chipsPerm(box,sel,cb){ box.replaceChildren(...PERMISOS.map(p=>{ const b=document.createElement('button'); b.type='button'; b.className='perm'+(sel.includes(p)?' on':'');
   b.textContent=PERM[p]||p; b.title=p; b.onclick=()=>{ b.classList.toggle('on'); cb&&cb([...box.querySelectorAll('.perm.on')].map(x=>x.title)) }; return b })) }
-async function abrirAdmin(){ $('admin').classList.add('on'); if(TRAY) modo('chat'); await pintarAdmin(); pintarSmtp() }
+async function abrirAdmin(){ if(MAC) return irSeccion('usuarios'); if(T&&TRAY) return T.core.invoke('abrir_panel',{seccion:'usuarios'}).catch(()=>{});
+  $('admin').classList.add('on'); await pintarAdmin(); pintarSmtp() }
 async function pintarSmtp(){ try{ const c=await api('/v1/admin/correo');
     $('smEst').textContent=c.configurado?`Los correos de acceso salen desde ${c.remitente} (${c.host}:${c.puerto}${c.origen==='env'?', definido en el .env':''}).`
       :'Sin casilla configurada: los correos de acceso salen desde tu Outlook (agente de IVO en tu PC).';
@@ -796,7 +839,103 @@ $('ajProbar').onclick=()=>{ $('ajustes').classList.remove('on'); if(!TRAY) docum
   if(!TRAY) setTimeout(()=>{document.body.classList.remove('demo');sinRevisar--},100) };
 fetch('/health').then(r=>r.json()).then(j=>$('ajVer').textContent=`${j.nombre||'IVO'} ${j.version||''} · Soporte TI NC · servidor en línea`).catch(()=>{});
 
+
+// ---------- Configuración como programa (ventana «panel» de la app de Windows) ----------
+// Reutiliza los mismos controles de Ajustes y Administración (mismos id y manejadores), repartidos en
+// secciones con barra lateral, buscador y tarjetas, al estilo de Ajustes del Sistema de macOS.
+const ICO={
+  cuenta:'<path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 8a7 7 0 0 1 14 0"/>',
+  general:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',
+  apariencia:'<circle cx="12" cy="12" r="9"/><path d="M12 3v18" /><path d="M12 3a9 9 0 0 1 0 18z" fill="#fff"/>',
+  burbuja:'<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5" fill="#fff"/>',
+  recordatorios:'<path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 20a2 2 0 0 0 4 0"/>',
+  seguridad:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  privacidad:'<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/>',
+  usuarios:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18.5 20a6.5 6.5 0 0 0-3-5.5"/>',
+  correo:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
+  bitacora:'<path d="M5 4h11l3 3v13H5z"/><path d="M8 10h8M8 14h8M8 18h5"/>',
+  acerca:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>' };
+const SECC=[ // id, título, color, grupos (títulos h3 de Ajustes/Administración), solo admin
+  ['general','General','#8e8e93',['Cómo te llamo']],
+  ['apariencia','Apariencia','#1c1c1e',['Tema','Modo','Cara']],
+  ['burbuja','Burbuja y avisos','#7d4cff',['Burbuja y avisos']],
+  ['recordatorios','Recordatorios','#ff3b30',['Recordatorios']],
+  ['seguridad','Cuenta y seguridad','#0a84ff',['Tu acceso']],
+  ['privacidad','Privacidad','#30a2ff',['Privacidad']],
+  ['usuarios','Usuarios','#34c759',['Usuarios','Agregar usuario'],1],
+  ['correo','Correo de acceso','#ff9f0a',['Correo de acceso'],1],
+  ['bitacora','Bitácora','#64d2ff',['Bitácora'],1],
+  ['acerca','Acerca de IVO','#5e5ce6',['Acerca de IVO']] ];
+const GRUPOS_SIDE=[['general','apariencia','burbuja','recordatorios'],['seguridad','privacidad'],['usuarios','correo','bitacora'],['acerca']];
+const sinTilde=t=>t.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
+function trozos(panel){ // divide un panel en grupos [título, nodos] según sus <h3>
+  const out=[]; let cur=null;
+  for(const n of [...panel.children]){
+    if(n.matches('.fila')&&n.querySelector('h2')) continue;
+    if(n.classList.contains('soloPC')){ const h=n.querySelector('h3'); cur=[h.textContent.trim(),[]]; out.push(cur); h.remove(); cur[1].push(...n.children); cur=null; continue }
+    if(n.tagName==='H3'){ cur=[n.textContent.trim(),[]]; out.push(cur); continue }
+    if(cur) cur[1].push(n); else out.push(['',[n]]) }
+  return out }
+let HIST=[],IDX=-1;
+function montarMac(){
+  document.body.classList.add('mac'); document.title='Configuración de IVO';
+  const grupos=[...trozos($('ajustes').querySelector('.panel')),...trozos($('admin').querySelector('.panel'))];
+  const porTitulo=new Map(grupos.filter(g=>g[0]).map(g=>[g[0],g[1]]));
+  const mac=document.createElement('div'); mac.id='mac';
+  mac.innerHTML=`<aside class="side"><div class="buscar"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+    <input id="macQ" placeholder="Buscar" aria-label="Buscar en Configuración"></div>
+    <div class="cuenta" data-s="seguridad"><div class="av" id="macAv">·</div><div><b id="macNom">IVO</b><small id="macSub">Cuenta de IVO</small></div></div><div id="macSide"></div></aside>
+    <main class="cont"><div class="barra"><div class="nav"><button id="macAtras" aria-label="Atrás">‹</button><button id="macAdel" aria-label="Adelante">›</button></div><h2 id="macTit"></h2></div>
+    <div class="pags" id="macPags"></div></main>`;
+  document.body.append(mac);
+  for(const [id,tit,col,gs,adm] of SECC){
+    const pag=Object.assign(document.createElement('div'),{className:'pag',id:'pg-'+id,hidden:true}); pag.dataset.titulo=tit; if(adm) pag.dataset.admin='1';
+    for(const g of gs){ const nodos=porTitulo.get(g); if(!nodos) continue;
+      const sec=document.createElement('div'); sec.className='grupo';
+      if(gs.length>1||g!==tit) sec.append(Object.assign(document.createElement('h4'),{textContent:g}));
+      const t=document.createElement('div'); t.className='tarjeta'; t.append(...nodos); sec.append(t); pag.append(sec) }
+    $('macPags').append(pag) }
+  // avisos de Ajustes y Administración al pie de la página visible
+  const av=document.createElement('div'); av.className='aviso'; av.append($('ajMsg'),$('adMsg')); $('macPags').append(av);
+  $('ajAdmin').remove(); $('ajIntro').textContent='Ver presentación y comandos';
+  const box=$('smBox'); if(box) box.open=true;
+  const side=$('macSide');
+  for(const g of GRUPOS_SIDE){ const d=document.createElement('div'); d.className='grp';
+    for(const id of g){ const s=SECC.find(x=>x[0]===id); const it=document.createElement('div'); it.className='it'; it.dataset.s=id; if(s[4]) it.dataset.admin='1';
+      it.innerHTML=`<span class="ic" style="background:${s[2]}"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICO[id]}</svg></span><span></span>`;
+      it.lastChild.textContent=s[1]; d.append(it) }
+    side.append(d) }
+  for(const el of mac.querySelectorAll('[data-s]')) el.onclick=()=>irSeccion(el.dataset.s);
+  $('macAtras').onclick=()=>{ if(IDX>0) irSeccion(HIST[--IDX],true) }; $('macAdel').onclick=()=>{ if(IDX<HIST.length-1) irSeccion(HIST[++IDX],true) };
+  $('macQ').oninput=e=>{ const q=sinTilde(e.target.value.trim());
+    for(const it of side.querySelectorAll('.it')){ const pg=$('pg-'+it.dataset.s); it.hidden=(it.dataset.admin&&!YO.admin)||(!!q&&!sinTilde(it.textContent+' '+pg.textContent).includes(q)) }
+    for(const g of side.querySelectorAll('.grp')) g.hidden=![...g.children].some(x=>!x.hidden) };
+  $('macQ').onkeydown=e=>{ if(e.key==='Enter'){ const it=[...side.querySelectorAll('.it')].find(x=>!x.hidden); if(it) irSeccion(it.dataset.s) } };
+  pintarAjustes(); pintarCuentaMac(); irSeccion(qs.get('s')||'general') }
+async function pintarCuentaMac(){ try{ YO=await api('/v1/yo'); }catch(e){ return }
+  const nom=P.nombre_cuenta||YO.usuario||''; $('macNom').textContent=nom;
+  $('macSub').textContent=YO.admin?'Administrador · IVO':'Cuenta de IVO';
+  $('macAv').textContent=nom.split(/[\s.@]+/).filter(Boolean).slice(0,2).map(x=>x[0].toUpperCase()).join('')||'·';
+  for(const it of document.querySelectorAll('#macSide .it[data-admin]')) it.hidden=!YO.admin;
+  for(const g of document.querySelectorAll('#macSide .grp')) g.hidden=![...g.children].some(x=>!x.hidden) }
+function irSeccion(id,historial){ const pg=$('pg-'+id); if(!pg) return;
+  if(!historial){ HIST=HIST.slice(0,IDX+1); if(HIST[IDX]!==id){ HIST.push(id); IDX=HIST.length-1 } }
+  for(const p of document.querySelectorAll('#macPags .pag')) p.hidden=p!==pg;
+  for(const el of document.querySelectorAll('#mac [data-s]')) el.classList.toggle('on',el.dataset.s===id);
+  $('macTit').textContent=pg.dataset.titulo; $('macAtras').disabled=IDX<=0; $('macAdel').disabled=IDX>=HIST.length-1;
+  $('ajMsg').textContent=''; $('adMsg').textContent=''; $('macPags').scrollTop=0;
+  if(id==='seguridad') pintarAcceso();
+  if(id==='usuarios'||id==='bitacora') pintarAdmin(); if(id==='correo') pintarSmtp() }
+window.irSeccion=irSeccion;
+// Ventanas de la app (burbuja/chat y Configuración) comparten el almacenamiento: los cambios se reflejan al instante
+window.addEventListener('storage',e=>{
+  if(e.key==='prefs'&&e.newValue){ try{ P={...P,...JSON.parse(e.newValue)}; aplicar(); if(MAC) pintarAjustes() }catch(_){} }
+  if(e.key==='k') location.reload();
+  if(e.key==='probar'&&TRAY) mostrarAlerta({tipo:'ticket',titulo:'Ticket',cuerpo:'Así se verán tus avisos.',caso_id:null}) });
+if(MAC) $('ajProbar').onclick=()=>{ localStorage.probar=Date.now(); $('ajMsg').textContent='Mira la esquina de la pantalla ✓' };
+
 function arrancar(){ cargarPrefs(); stream(); cargarCasos(); cargarPend(); cargarProx(); cargarCmds(); initPush(); fetch('/v1/yo',{headers:H()}).then(r=>r.ok&&r.json()).then(j=>{if(j){localStorage.u=j.usuario;YO=j; if(j.configurar_2fa&&!$('dosfa').classList.contains('on')) abrirDosfa(true).catch(()=>{})}}) }
+if(MAC) montarMac();
 arrancar(); if(qs.get('caso')){tab('casos');abrirCaso(qs.get('caso'))}
 setInterval(()=>{if(!document.hidden){cargarPend()}},60000);
 </script></body></html>
