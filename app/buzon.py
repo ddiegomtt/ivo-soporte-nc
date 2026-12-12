@@ -19,7 +19,7 @@ from app.security import redact_secrets
 
 ESPERA_SEG = 60
 MAX_RESULTADOS = 15
-MAX_RESUMEN = 200
+MAX_RESUMEN = 500
 DIAS_DEFECTO = 120
 _PALABRAS_VACIAS = set("""a al algo alguna algun algún ayer anteayer antes busca buscame búscame buscar busques correo correos
 cual cuál cuales cuáles da dame de del desde dia día dias días dice dijo el ella en entre era es esa ese eso esta este
@@ -92,13 +92,16 @@ def terminos(texto: str) -> str:
 
 
 def encolar(con, usuario: str, texto: str = "", desde: date | None = None, hasta: date | None = None,
-            carpeta: str = "todos", maximo: int = MAX_RESULTADOS) -> str:
+            carpeta: str = "todos", maximo: int = MAX_RESULTADOS, clasificar: bool = False) -> str:
     bid = uuid.uuid4().hex[:12]
     if desde is None and hasta is None:
         desde = fechas.ahora().date() - timedelta(days=DIAS_DEFECTO)
     consulta = {"texto": (texto or "").strip()[:200], "desde": desde.isoformat() if desde else None,
                 "hasta": hasta.isoformat() if hasta else None, "carpeta": carpeta if carpeta in ("entrada", "enviados", "todos") else "todos",
                 "max": max(1, min(int(maximo), MAX_RESUMEN))}
+    if clasificar:                       # el PC clasifica con el cuerpo completo y devuelve solo tipo + extracto corto
+        from app.classifier import reglas_para_agente
+        consulta["reglas"] = reglas_para_agente()
     con.execute("DELETE FROM busquedas_correo WHERE creado_en < datetime('now','-1 hour')")
     con.execute("INSERT INTO busquedas_correo(id, usuario, consulta, estado) VALUES (?,?,?, 'pendiente')",
                 (bid, usuario, json.dumps(consulta)))
@@ -119,7 +122,16 @@ def _limpio(r: dict) -> dict:
             "de": str(r.get("de", ""))[:120], "para": str(r.get("para", ""))[:200],
             "asunto": redact_secrets(str(r.get("asunto", "")))[:200],
             "extracto": redact_secrets(re.sub(r"\s+", " ", str(r.get("extracto", ""))))[:600],
-            "adjuntos": int(r.get("adjuntos") or 0)}
+            "adjuntos": int(r.get("adjuntos") or 0), **_tipo(r)}
+
+
+def _tipo(r: dict) -> dict:
+    from app.classifier import TIPOS
+    if r.get("tipo") not in TIPOS:
+        return {}
+    t = str(r.get("ticket") or "")
+    return {"tipo": r["tipo"], "prioridad": r.get("prioridad") if r.get("prioridad") in ("baja", "normal", "alta", "urgente") else "normal",
+            "ticket": t[:20] if t.isdigit() else None}
 
 
 def responder(con, usuario: str, bid: str, resultados: list[dict], error: str = "") -> bool:
@@ -144,9 +156,9 @@ def esperar(con, bid: str, segundos: float = ESPERA_SEG, paso: float = 0.5) -> d
 
 
 def buscar(con, usuario: str, texto: str = "", cuando: str = "", carpeta: str = "todos", espera: float = ESPERA_SEG,
-           maximo: int = MAX_RESULTADOS) -> dict:
+           maximo: int = MAX_RESULTADOS, clasificar: bool = False) -> dict:
     desde, hasta = rango(cuando) if cuando else (None, None)
-    bid = encolar(con, usuario, texto, desde, hasta, carpeta, maximo)
+    bid = encolar(con, usuario, texto, desde, hasta, carpeta, maximo, clasificar)
     r = esperar(con, bid, espera)
     periodo = (f"{desde:%d/%m}" + (f" al {hasta:%d/%m}" if hasta and hasta != desde else "")) if desde else f"últimos {DIAS_DEFECTO} días"
     if r is None:
@@ -166,17 +178,20 @@ GRUPOS = [("asignacion", "Asignaciones"), ("devolucion", "Devoluciones"), ("camb
 
 def resumen(con, usuario: str, texto: str = "", cuando: str = "", carpeta: str = "todos",
             espera: float = ESPERA_SEG, maximo: int = MAX_RESUMEN) -> dict:
-    """Hasta 200 correos agrupados por tipo de solicitud con las mismas reglas que crean los casos."""
+    """Hasta 500 correos agrupados por tipo de solicitud con las mismas reglas que crean los casos. Los clasifica el
+    agente del PC (cuerpo completo, la carga queda en el PC); si el agente es antiguo, el servidor con el extracto."""
     from app.classifier import por_reglas
-    r = buscar(con, usuario, texto, cuando, carpeta, espera, maximo)
+    r = buscar(con, usuario, texto, cuando, carpeta, espera, maximo, clasificar=True)
     if r.get("error"):
         return r
     grupos: dict[str, list] = {k: [] for k, _ in GRUPOS}
+    quien = "pc" if r["correos"] and all(c.get("tipo") for c in r["correos"]) else "servidor"
     for c in r["correos"]:
-        cl = por_reglas(c.get("asunto", ""), c.get("extracto", ""))
-        grupos[cl.tipo if cl.tipo in grupos else "otro"].append({**c, "tipo": cl.tipo, "prioridad": cl.prioridad,
-                                                                   "ticket": cl.ticket_ref})
-    return {**{k: v for k, v in r.items() if k != "correos"},
+        if not c.get("tipo"):
+            cl = por_reglas(c.get("asunto", ""), c.get("extracto", ""))
+            c = {**c, "tipo": cl.tipo, "prioridad": cl.prioridad, "ticket": cl.ticket_ref}
+        grupos[c["tipo"] if c["tipo"] in grupos else "otro"].append(c)
+    return {**{k: v for k, v in r.items() if k != "correos"}, "clasifico": quien,
             "grupos": [{"tipo": k, "nombre": n, "total": len(grupos[k]), "correos": grupos[k]} for k, n in GRUPOS if grupos[k]],
             "urgentes": sum(1 for g in grupos.values() for c in g if c["prioridad"] == "urgente")}
 

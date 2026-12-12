@@ -27,7 +27,7 @@ from app.mail_templates import render as render_plantilla
 from app.security import is_approver, require_admin, require_principal, require_scope, require_user, setup_logging
 
 setup_logging()
-app = FastAPI(title="IVO · Soporte TI", version="0.15.5", docs_url="/docs")
+app = FastAPI(title="IVO · Soporte TI", version="0.16.0", docs_url="/docs")
 con = db.connect()
 User = Annotated[str, Depends(require_user)]
 Creador = Annotated[str, Depends(require_scope("crear"))]
@@ -999,7 +999,7 @@ def busqueda_resultado(bid: str, r: BusquedaRes, user: Lector):
 
 @app.get("/v1/correos/resumen")
 def correos_resumen(user: Chat, cuando: str = "", texto: str = "", carpeta: str = "todos"):
-    """Panel › Correos: hasta 200 correos del Outlook del usuario agrupados por tipo (los busca su agente)."""
+    """Panel › Correos: hasta 500 correos del Outlook del usuario agrupados por tipo (los busca y clasifica su agente, en el PC)."""
     return buzon.resumen(con, user, texto, cuando, carpeta)
 
 

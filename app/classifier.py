@@ -127,3 +127,10 @@ def correo_afectado(remitente: str, cuerpo: str) -> str:
         return remitente.lower()
     m = _EMAIL.search(cuerpo or "")
     return m.group(0).lower() if m else (remitente or "").lower()
+
+
+def reglas_para_agente() -> dict:
+    """Las mismas reglas, en JSON, para que el agente Outlook del PC clasifique con el cuerpo completo
+    y solo devuelva tipo y extracto corto (fuente única: este archivo)."""
+    return {"v": 1, "reglas": [[t, w, rx.pattern] for t, w, rx in REGLAS], "urgente": _URGENTE.pattern,
+            "ticket": _TICKET_N.pattern, "ruido": _NOISE.pattern, "max_cuerpo": 4000}

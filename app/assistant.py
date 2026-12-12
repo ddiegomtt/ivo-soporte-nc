@@ -395,7 +395,7 @@ def _consulta_directa(ctx: Ctx, mensaje: str, acciones: list) -> str:
 
 def _resumir_correos(ctx: Ctx, sistema: str, hist: list, mensaje: str, previo: str, acciones: list,
                      client: httpx.Client, own: bool) -> dict:
-    """Pedido de correos: el código ya buscó (hasta 200) y clasificó; el modelo solo redacta 3-4 líneas a partir de
+    """Pedido de correos: el código ya buscó (hasta 500) y clasificó; el modelo solo redacta 3-4 líneas a partir de
     los totales. Sin correos, con error o si el modelo no alcanza, responde igual sin él. El detalle queda en el
     Panel › Correos."""
     res = acciones[0].pop("_completo")

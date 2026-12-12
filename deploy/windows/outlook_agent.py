@@ -33,6 +33,9 @@ from pathlib import Path
 
 import httpx
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import clasificador_pc  # noqa: E402
+
 try:                      # pywin32 lo necesita para leer fechas de Outlook (ReceivedTime); PyInstaller no lo ve solo
     import win32timezone  # noqa: F401
 except ImportError:       # pruebas en Linux
@@ -185,6 +188,7 @@ def buscar_correos(ns, q: dict) -> list[dict]:
     hasta = (datetime.fromisoformat(q["hasta"]) + timedelta(days=1)) if q.get("hasta") else None
     terminos = [t for t in (q.get("texto") or "").split() if len(t) > 1][:6]
     maximo = int(q.get("max") or 15)
+    reglas = q.get("reglas")                         # resumen: se clasifica aquí, con el cuerpo completo
     out: list[tuple] = []
     for intento in ((True, False) if len(terminos) > 1 else (True,)):
         out.clear()
@@ -204,10 +208,13 @@ def buscar_correos(ns, q: dict) -> list[dict]:
                         if getattr(it, "Class", None) != OL_MAILITEM_CLASS:
                             continue
                         rec = it.ReceivedTime
-                        out.append((str(rec)[:19], {
-                            "fecha": f"{rec:%Y-%m-%d %H:%M}", "carpeta": f.Name, "de": f"{it.SenderName} <{_smtp(it)}>",
-                            "para": (it.To or "")[:200], "asunto": it.Subject or "",
-                            "extracto": (it.Body or "")[:900], "adjuntos": it.Attachments.Count}))
+                        cuerpo = it.Body or ""
+                        d = {"fecha": f"{rec:%Y-%m-%d %H:%M}", "carpeta": f.Name, "de": f"{it.SenderName} <{_smtp(it)}>",
+                             "para": (it.To or "")[:200], "asunto": it.Subject or "",
+                             "extracto": cuerpo[:300 if reglas else 900], "adjuntos": it.Attachments.Count}
+                        if reglas:
+                            d.update(clasificador_pc.clasificar(d["asunto"], cuerpo, reglas))
+                        out.append((str(rec)[:19], d))
                     except Exception as e:  # noqa: BLE001  un correo dañado no corta la búsqueda
                         print("correo omitido en búsqueda:", e)
                         continue

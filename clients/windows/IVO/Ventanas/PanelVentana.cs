@@ -448,7 +448,7 @@ public sealed class PanelVentana : Window
     void VistaCorreos()
     {
         Encabezado("Correos", buscandoCorreos ? "Buscando en tu Outlook…" : correos == null ? "Tu Outlook, agrupado por tipo de solicitud"
-            : correos.S("error").Length > 0 ? correos.S("error") : $"{correos.I("total")} correo(s) · {correos.S("periodo")}" + (correos.I("urgentes") > 0 ? $" · {correos.I("urgentes")} urgente(s)" : ""));
+            : correos.S("error").Length > 0 ? correos.S("error") : $"{correos.I("total")} correo(s) · {correos.S("periodo")}" + (correos.I("urgentes") > 0 ? $" · {correos.I("urgentes")} urgente(s)" : "") + (correos.S("clasifico") == "pc" ? " · clasificados en tu PC" : ""));
         // periodo (segmentado) + búsqueda, como la barra de Mail
         var periodo = Ui.Opciones([("hoy", "Hoy"), ("ayer", "Ayer"), ("esta semana", "Semana"), ("últimos 30 días", "30 días")], corCuando,
             v => { corCuando = v; _ = BuscarCorreos(); });

@@ -57,7 +57,7 @@ def test_otro_usuario_no_responde_mi_busqueda(con):  # noqa: F811
 
 def test_chat_revisa_correos_aunque_el_modelo_no_llame(con, monkeypatch):  # noqa: F811
     visto = {}
-    monkeypatch.setattr(buzon, "buscar", lambda con, user, texto="", cuando="", carpeta="todos", espera=0, maximo=15:
+    monkeypatch.setattr(buzon, "buscar", lambda con, user, texto="", cuando="", carpeta="todos", espera=0, maximo=15, clasificar=False:
                         visto.update(texto=texto, cuando=cuando, carpeta=carpeta, maximo=maximo) or {
                             "total": 2, "periodo": "11/12", "busqueda": "(todo)", "correos": [
                                 {"fecha": "2026-12-11 09:10", "de": "Ana <ana@aiep.cl>", "asunto": "Devolución COM 1", "extracto": "x" * 900},
@@ -75,7 +75,7 @@ def test_chat_revisa_correos_aunque_el_modelo_no_llame(con, monkeypatch):  # noq
     ctx = assistant.Ctx(con, YO, frozenset({"chat"}), "windows")
     r = assistant.chat(ctx, "revisa los correos de outlook de ayer", [], client=C())
     a = r["acciones"][0]
-    assert a["herramienta"] == "resumen_correos" and visto["cuando"] and visto["texto"] == "" and visto["maximo"] == 200
+    assert a["herramienta"] == "resumen_correos" and visto["cuando"] and visto["texto"] == "" and visto["maximo"] == 500
     assert [g["tipo"] for g in a["resultado"]["grupos"]] == ["devolucion", "prestamo"] and "_completo" not in a
     assert "Devoluciones: 1" in visto["prompt"] and "Devolución COM 1" in visto["prompt"] and "x" * 200 not in visto["prompt"]
 
