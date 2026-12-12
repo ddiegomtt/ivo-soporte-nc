@@ -3,11 +3,15 @@
 .th-boreal{--ia:#34D399;--ib:#2DD4BF;--iv1:#1FB58F;--iv2:#1B6E7C;--k1:#0B5A55;--k2:#063A3A;--k3:#041C1C}
 .th-atardecer{--ia:#FF8A6B;--ib:#FF5FA2;--iv1:#FF7A59;--iv2:#B23A8A;--k1:#5A1E6E;--k2:#2E0F3F;--k3:#12061C}
 .th-grafito{--ia:#C9CED8;--ib:#7C8496;--iv1:#8A90A0;--iv2:#4A5060;--k1:#3A3E4A;--k2:#1B1D23;--k3:#0B0B0E}
-.th-claro{--ia:#B9A6FF;--ib:#7FB8FF;--iv1:#E2C8FF;--iv2:#B9C8FF;--k1:#FFFFFF;--k2:#EEF0F8;--k3:#CDD3E8;--eye:#1B2050;--eyeglow:rgba(27,32,80,.25)}.th-claro .vo-glow{opacity:.55}
+.th-claro{--ia:#6B6E74;--ib:#A3A6AC;--iv1:#C8CACE;--iv2:#9FA2A8;--k1:#FFFFFF;--k2:#ECECEB;--k3:#CBCCCF;--eye:#1E1F22;--eyeglow:rgba(30,31,34,.22)}.th-claro .vo-glow{opacity:.55}
+/* En Grafito y Claro los estados de trabajo van en grises (pensar = mina clara, responder = grafito cálido); aviso, listo y error mantienen su color */
+.th-grafito.st-listen,.th-claro.st-listen{--a:#E4E5E8;--b:#8D9099;--v1:#B5B8BF;--v2:#5A5D66}.th-grafito.st-think,.th-claro.st-think{--a:#C9CBD0;--b:#6E717A;--v1:#9A9DA5;--v2:#474A52}
+.th-grafito.st-respond,.th-claro.st-respond{--a:#E7DCCB;--b:#7A746B;--v1:#CFC3B0;--v2:#5E5850}
+.th-grafito.st-ok,.th-claro.st-ok{--b:#4A8F6E}
 .fc-puntos.st-idle .eye,.fc-puntos.st-listen .eye,.fc-puntos.st-alert .eye{width:.55em;height:.55em;border-radius:50%}.fc-puntos.st-alert .eye{width:.7em;height:.7em}
 .fc-robot.st-idle .eye,.fc-robot.st-listen .eye,.fc-robot.st-alert .eye{width:1em;height:.5em;border-radius:.12em}.fc-robot .vo-visor{border-radius:.35em}
 .fc-sinvisor .vo-visor{opacity:0}
-.vo .vo-aface{position:absolute;inset:0;display:none;pointer-events:none}.vo.fc-anime .vo-aface{display:block}.vo-anime{position:absolute;left:50%;top:50%;width:8.4em;height:5.4em;translate:-50% -46%;overflow:visible}.vo.fc-anime .vo-eyes,.vo.fc-anime .vo-dots{display:none}.vo.fc-anime .vo-visor{opacity:0}.th-claro{--brow:#1B2050}
+.vo .vo-aface{position:absolute;inset:0;display:none;pointer-events:none}.vo.fc-anime .vo-aface{display:block}.vo-anime{position:absolute;left:50%;top:50%;width:8.4em;height:5.4em;translate:-50% -46%;overflow:visible}.vo.fc-anime .vo-eyes,.vo.fc-anime .vo-dots{display:none}.vo.fc-anime .vo-visor{opacity:0}.th-claro{--brow:#1E1F22}
 .alid,.ablink,.airis,.ahappy{transform-box:fill-box;transition:transform .6s cubic-bezier(.34,1.3,.5,1),opacity .35s ease}.alid{transform-origin:50% 55%}.ablink{transform-origin:50% 45%}.ahappy{opacity:0;transform-origin:50% 100%;transform:scaleY(.4)}
 .st-idle .vo-aface{animation:vdrift 9s ease-in-out infinite}.st-listen .vo-aface{animation:vnod 1.5s ease-in-out infinite}.st-alert .vo-aface{animation:vperk 2.4s cubic-bezier(.3,.7,.4,1) infinite}.st-ok .vo-aface{animation:vhop 2.6s cubic-bezier(.3,.7,.4,1) infinite}.st-error .vo-aface{animation:vshake 2.8s ease-out infinite}
 .fc-anime.st-idle .ablink,.fc-anime.st-listen .ablink,.fc-anime.st-alert .ablink,.fc-anime.st-think .ablink,.fc-anime.st-respond .ablink{animation:ablink 5.2s ease-in-out infinite}.fc-anime.st-idle .airis{animation:aglance 9s ease-in-out infinite}.fc-anime .ahl{animation:atwinkle 3.2s ease-in-out infinite}

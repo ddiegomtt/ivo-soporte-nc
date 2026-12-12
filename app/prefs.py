@@ -15,7 +15,7 @@ POSICIONES = ("abajo-derecha", "abajo-izquierda", "arriba-derecha", "arriba-izqu
 GLOBOS = ("s", "m", "l")                      # Compacto | Normal | Grande
 DEFAULTS = {
     "trato": "nombre", "apodo": "", "nombre_cuenta": "",
-    "tema": "noche", "modo": "oscuro", "cara": "pildora",
+    "tema": "grafito", "modo": "oscuro", "cara": "pildora",
     "orbe_tam": 72, "posicion": "abajo-derecha", "globo_tam": "m", "aviso_seg": 15,
     # Recordatorios: evento agendado -> día anterior en la mañana y a media tarde (+ el mismo día)
     "rec_manana": "09:00", "rec_tarde": "15:30", "rec_mismo_dia": True,
