@@ -17,7 +17,7 @@ import httpx
 TENANT = os.getenv("MS_TENANT_ID", "")
 CLIENT = os.getenv("MS_CLIENT_ID", "")
 SECRET = os.getenv("MS_CLIENT_SECRET", "")          # opcional (app web confidencial)
-REDIRECT = os.getenv("MS_REDIRECT_URI", "https://jarvis.lan/auth/ms/callback")
+REDIRECT = os.getenv("MS_REDIRECT_URI", "https://ivo.lan/auth/ms/callback")
 _PEND: dict[str, tuple[str, str, str, float]] = {}  # state -> (verifier, nonce, etiqueta, t)
 _LOCK = threading.Lock()
 TTL = 600

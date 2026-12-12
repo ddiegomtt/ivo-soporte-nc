@@ -6,13 +6,13 @@ Por qué así:
 - Con polling, el servidor solo hace conexiones SALIENTES a graph.microsoft.com (el mismo tenant M365
   donde ya viven esos chats). Las imágenes se descargan y se procesan 100% en local.
 - Enviar mensajes a chats con Graph requiere permiso DELEGADO (ChatMessage.Send / Chat.ReadWrite):
-  por eso se usa una cuenta de servicio "Jarvis TI" (licencia M365) con token en caché local (MSAL).
+  por eso se usa una cuenta de servicio "IVO Soporte TI" (licencia M365) con token en caché local (MSAL).
 
-Comandos en el chat (el bot solo responde a mensajes que lo mencionan o empiezan con "jarvis"):
-  jarvis asignar a <correo|nombre>   (+ foto de etiqueta)  -> crea solicitud
-  jarvis aprobar <id> <hash8>                               -> solo aprobadores
-  jarvis rechazar <id> <hash8> <motivo>
-  jarvis aclarar <id> <AF|serie|correo>                     -> crea nueva solicitud con el dato corregido
+Comandos en el chat (el bot solo responde a mensajes que lo mencionan o empiezan con "ivo"):
+  ivo asignar a <correo|nombre>   (+ foto de etiqueta)  -> crea solicitud
+  ivo aprobar <id> <hash8>                               -> solo aprobadores
+  ivo rechazar <id> <hash8> <motivo>
+  ivo aclarar <id> <AF|serie|correo>                     -> crea nueva solicitud con el dato corregido
 """
 from __future__ import annotations
 
@@ -33,7 +33,7 @@ log = logging.getLogger("jarvis.teams")
 GRAPH = "https://graph.microsoft.com/v1.0"
 SCOPES = ["Chat.ReadWrite", "ChatMessage.Send", "User.Read", "User.ReadBasic.All"]
 
-CMD = re.compile(r"^\s*(?:@?jarvis\b[:,]?\s*)(?P<verbo>asignar|cambiar|prestar|devolver|aprobar|rechazar|aclarar)\b\s*(?P<resto>.*)$",
+CMD = re.compile(r"^\s*(?:@?(?:ivo|jarvis)\b[:,]?\s*)(?P<verbo>asignar|cambiar|prestar|devolver|aprobar|rechazar|aclarar)\b\s*(?P<resto>.*)$",
                  re.I | re.S)
 ACCION = {"asignar": "asignacion", "cambiar": "cambio", "prestar": "prestamo", "devolver": "devolucion"}
 
@@ -91,9 +91,9 @@ def reply(c: httpx.Client, chat_id: str, text: str) -> None:
 def _fmt(s) -> str:
     if s.estado == "needs_clarification":
         qs = "\n".join(f"- {q}" for q in s.propuesta.preguntas) or "- Revisa los datos."
-        return f"⚠️ Solicitud {s.id} necesita aclaración.\n{s.resumen}\n{qs}\nResponde: jarvis aclarar {s.id} <dato>"
+        return f"⚠️ Solicitud {s.id} necesita aclaración.\n{s.resumen}\n{qs}\nResponde: ivo aclarar {s.id} <dato>"
     return (f"🟡 Solicitud {s.id} pendiente de aprobación.\n{s.resumen}\n"
-            f"Para aprobar: jarvis aprobar {s.id} {s.payload_hash[:8]}")
+            f"Para aprobar: ivo aprobar {s.id} {s.payload_hash[:8]}")
 
 
 def handle(c: httpx.Client, con, chat_id: str, msg: dict, user_upn: str) -> None:

@@ -34,7 +34,7 @@ Toda app que pida un token de Graph necesita identificarse con un client ID, aun
 ## Ejecución (PowerShell, en tu PC)
 ```powershell
 py -m pip install "msal[broker]>=1.31" httpx
-$env:JARVIS_URL="https://jarvis.lan"; $env:JARVIS_API_KEY="<tu clave>"
+$env:JARVIS_URL="https://ivo.lan"; $env:JARVIS_API_KEY="<tu clave>"
 $env:GRAPH_CLIENT_ID="<id>"; $env:GRAPH_TENANT_ID="<tenant>"; $env:ASSISTANT_NAME="IVO"
 py deploy\windows\teams_agent.py
 ```

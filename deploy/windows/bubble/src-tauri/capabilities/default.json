@@ -1,8 +1,30 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "jarvis-remote",
-  "description": "La PWA servida por el servidor interno puede cambiar el modo de la ventana y abrir la Configuración. Nada más.",
-  "windows": ["bubble", "panel"],
-  "remote": { "urls": ["https://jarvis.lan/*"] },
-  "permissions": ["core:event:default", "allow-modo", "allow-nombre-equipo", "allow-contador", "allow-abrir-panel", "core:window:allow-start-dragging"]
+  "description": "La interfaz servida por el servidor interno puede mover y cambiar el modo de la ventana del orbe, abrir la Configuración, preparar el agente de Outlook y actualizar la app. Nada más.",
+  "windows": [
+    "bubble",
+    "panel"
+  ],
+  "remote": {
+    "urls": [
+      "https://ivo.lan/*",
+      "https://jarvis.lan/*"
+    ]
+  },
+  "permissions": [
+    "core:event:default",
+    "core:app:allow-version",
+    "core:window:allow-start-dragging",
+    "allow-modo",
+    "allow-nombre-equipo",
+    "allow-contador",
+    "allow-abrir-panel",
+    "allow-colocar",
+    "allow-pantallas",
+    "allow-fijar-pantalla",
+    "allow-menu-orbe",
+    "allow-agentes",
+    "allow-actualizar"
+  ]
 }

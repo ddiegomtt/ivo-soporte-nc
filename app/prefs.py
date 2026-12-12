@@ -21,6 +21,9 @@ DEFAULTS = {
     "rec_manana": "09:00", "rec_tarde": "15:30", "rec_mismo_dia": True,
     "olvido_horas": 48,                       # 0 = no avisar pendientes olvidados
     "presentado": False,                      # ya vio la presentación del primer uso
+    "sonidos": True,                          # tonos suaves al llegar un aviso, enviar y aprobar
+    "vida": True,                             # el orbe flotante mira el cursor, bosteza y se duerme
+    "auto_min": 15,                           # segundos sin uso para minimizar el chat (0 = nunca)
 }
 OLVIDO_HORAS = (0, 24, 48, 72)
 
@@ -71,7 +74,9 @@ def guardar(con: sqlite3.Connection, usuario: str, cambios: dict) -> dict:
             if int(v) not in OLVIDO_HORAS:
                 raise ValueError("olvido_horas debe ser 0, 24, 48 o 72")
             v = int(v)
-        elif k in ("rec_mismo_dia", "presentado"):
+        elif k == "auto_min":
+            v = 0 if int(v) <= 0 else max(10, min(300, int(v)))
+        elif k in ("rec_mismo_dia", "presentado", "sonidos", "vida"):
             v = bool(v)
         elif k in ("apodo", "nombre_cuenta"):
             v = _limpio(v, 40)

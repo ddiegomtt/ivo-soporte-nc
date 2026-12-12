@@ -15,7 +15,7 @@ sin CC/CCO, sin hilo y con el enlace de invitación; cualquier otra cosa queda c
   Al iniciar, recupera lo que llegó mientras el PC estuvo apagado (desde la última marca).
   Solo lee: no mueve, no marca como leído, no borra.
 
-Uso:  set JARVIS_URL=https://jarvis.lan & set JARVIS_KEY=<clave de diego>
+Uso:  set JARVIS_URL=https://ivo.lan & set JARVIS_KEY=<clave de diego>
       python outlook_agent.py            (tiempo real + borradores)
       python outlook_agent.py --once     (una pasada, p.ej. tarea programada)
       python outlook_agent.py --no-inbox (solo borradores)
@@ -33,7 +33,7 @@ from pathlib import Path
 
 import httpx
 
-SERVER = os.getenv("JARVIS_URL", "https://jarvis.lan")
+SERVER = os.getenv("JARVIS_URL", "https://ivo.lan")
 VERIFY = os.getenv("JARVIS_CA", True)
 POLL = int(os.getenv("OUTLOOK_POLL_SECONDS", "30"))
 OL_MAIL, OL_INBOX, OL_MAILITEM_CLASS = 0, 6, 43

@@ -1,7 +1,7 @@
 <#
 IVO siempre encendido en el PC de soporte (Windows 11). Ejecutar UNA vez en PowerShell **como administrador**:
 
-  .\instalar-ivo.ps1 -Url https://jarvis.lan -Clave <tu clave> -ClaveAgente <clave windows-agent> `
+  .\instalar-ivo.ps1 -Url https://ivo.lan -Clave <tu clave> -ClaveAgente <clave windows-agent> `
                     -ServidorIP 10.45.36.60 -CertificadoCA .\root.crt
 
 Qué hace:
@@ -28,8 +28,8 @@ param(
   [string] $Python = (Get-Command pythonw.exe -ErrorAction SilentlyContinue).Source,
   [string] $Carpeta = $PSScriptRoot,
   [switch] $SinSuspension = $true,
-  [string] $ServidorIP = "",          # ej. 10.45.36.60: agrega "jarvis.lan" al archivo hosts
-  [string] $CertificadoCA = ""        # root.crt de Caddy (tls internal) para confiar en https://jarvis.lan
+  [string] $ServidorIP = "",          # ej. 10.45.36.60: agrega "ivo.lan" al archivo hosts
+  [string] $CertificadoCA = ""        # root.crt de Caddy (tls internal) para confiar en https://ivo.lan
 )
 $ErrorActionPreference = "Stop"
 if (-not $Python) { throw "No encontré pythonw.exe. Instala Python 3.12 y vuelve a ejecutar." }
@@ -41,7 +41,7 @@ if ($ServidorIP) {
   $hosts = "$env:SystemRoot\System32\drivers\etc\hosts"
   $lineas = Get-Content $hosts | Where-Object { $_ -notmatch '\sjarvis\.lan(\s|$)' }
   Copy-Item $hosts "$hosts.bak-ivo" -Force
-  Set-Content $hosts ($lineas + "$ServidorIP`tjarvis.lan") -Encoding ascii
+  Set-Content $hosts ($lineas + "$ServidorIP`tivo.lan") -Encoding ascii
 }
 if ($CertificadoCA) { Import-Certificate -FilePath $CertificadoCA -CertStoreLocation Cert:\LocalMachine\Root | Out-Null }
 

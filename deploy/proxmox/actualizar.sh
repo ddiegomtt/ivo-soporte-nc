@@ -20,6 +20,12 @@ docker compose up -d --build
 for i in $(seq 1 60); do
   if docker compose exec -T api python -c "import urllib.request;urllib.request.urlopen('http://localhost:8000/health',timeout=3)" 2>/dev/null; then
     echo ">> IVO actualizado y en línea."
+    # certificado raíz público de Caddy (lo descarga el instalador de Windows desde /ca.crt)
+    docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt data/root.crt 2>/dev/null && chown 1000:1000 data/root.crt || true
+    # instalador de Windows nuevo dejado junto al paquete (IVO_x.y.z_x64-setup.exe) -> actualización automática de la app
+    mkdir -p data/actualizaciones
+    for f in "$(dirname "$TGZ")"/IVO_*_x64-setup.exe; do [ -f "$f" ] && cp "$f" data/actualizaciones/ && echo ">> App Windows publicada: $(basename "$f")"; done
+    chown -R 1000:1000 data/actualizaciones
     exit 0
   fi
   sleep 3

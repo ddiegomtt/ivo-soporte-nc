@@ -60,7 +60,7 @@ mensaje/foto ─► extract() ─► normalizar ─► cruzar ─► reglas ─�
 | Escritura Excel | `.bak` con timestamp + verificación de COM/serie en la fila antes de escribir | `failed` + motivo, no escribe |
 | Aclaración | Nunca edita: rechaza la solicitud y crea otra con nuevo hash | — |
 
-Comandos Teams: `jarvis asignar a <correo>` (+foto) · `jarvis aprobar <id> <hash8>` · `jarvis rechazar <id> <hash8> <motivo>` · `jarvis aclarar <id> <dato>`.
+Comandos Teams: `ivo asignar a <correo>` (+foto) · `ivo aprobar <id> <hash8>` · `ivo rechazar <id> <hash8> <motivo>` · `ivo aclarar <id> <dato>`.
 
 Burbuja/móvil: misma API (`POST /v1/solicitudes`, `POST /v1/ocr`), cámara en móvil, Ctrl+V de captura en Windows.
 
@@ -157,7 +157,7 @@ que mantienen vivos los agentes y energía sin suspensión). Manual, para prueba
 
 ```powershell
 pip install pywin32 httpx
-$env:JARVIS_URL="https://jarvis.lan"; $env:JARVIS_KEY="<clave del usuario>"
+$env:JARVIS_URL="https://ivo.lan"; $env:JARVIS_KEY="<clave del usuario>"
 python deploy\windows\outlook_agent.py      # Bandeja en tiempo real → casos + borradores (nunca envía)
 python deploy\windows\teams_agent.py        # chat consigo mismo en Teams
 ```
@@ -209,7 +209,7 @@ python deploy\windows\teams_agent.py        # chat consigo mismo en Teams
   (`app/correo_smtp.py`, TLS verificado, clave cifrada); si no, el agente Outlook del admin lo envía
   (`enviar_invitacion`, la única llamada a `Send`). Si el agente no está conectado queda en cola y avisa.
   Guía Brevo: `deploy/BREVO.md`.
-- `IVO_URL` (por defecto `https://jarvis.lan`) define la dirección de los enlaces.
+- `IVO_URL` (por defecto `https://ivo.lan`) define la dirección de los enlaces.
 - Base SQLite compartida entre hilos: cada sentencia y transacción va con candado (`db.Conexion`).
 
 ## 6. Supuestos y pendientes

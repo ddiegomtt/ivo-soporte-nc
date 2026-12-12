@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import re
 import json
 from pathlib import Path
 from typing import Annotated, Literal
@@ -26,7 +27,7 @@ from app.mail_templates import render as render_plantilla
 from app.security import is_approver, require_admin, require_principal, require_scope, require_user, setup_logging
 
 setup_logging()
-app = FastAPI(title="IVO · Soporte TI", version="0.11.1", docs_url="/docs")
+app = FastAPI(title="IVO · Soporte TI", version="0.12.0", docs_url="/docs")
 con = db.connect()
 User = Annotated[str, Depends(require_user)]
 Creador = Annotated[str, Depends(require_scope("crear"))]
@@ -203,6 +204,29 @@ def admin_codigo(upn: str, c: ClaveIn, admin: Admin, clave: Clave = "", otp: Otp
 @app.get("/v1/admin/bitacora")
 def admin_bitacora(admin: Admin):
     return USUARIOS.bitacora()
+
+
+@app.get("/v1/admin/sistema")
+async def admin_sistema(admin: Admin):
+    """RAM, CPU, disco y modelo de la VM, con recomendaciones de upgrade u optimización."""
+    from app import sistema
+    return await run_in_threadpool(sistema.estado)
+
+
+@app.get("/v1/yo/estilo")
+def mi_estilo(user: User):
+    """Lo que IVO aprendió de cómo le hablas (para mostrarlo y poder borrarlo)."""
+    from app import estilo
+    return {"perfil": estilo.perfil(con, user), "instruccion": estilo.instruccion(con, user)}
+
+
+@app.delete("/v1/yo/estilo")
+def borrar_estilo(user: User):
+    from app import estilo
+    with db.tx(con):
+        estilo._tabla(con)
+        con.execute("DELETE FROM estilo_usuario WHERE usuario=?", (user,))
+    return {"ok": True}
 
 
 @app.get("/v1/yo/claves")
@@ -493,6 +517,61 @@ def css(nombre: str):
     if nombre not in ("orbe-visor", "liquid-glass", "ivo-temas", "ios27"):
         raise HTTPException(404)
     return FileResponse(WEB / f"{nombre}.css", media_type="text/css", headers={"Cache-Control": "no-cache"})
+
+
+# ---------- actualizaciones y archivos para instalar en Windows ----------
+_SETUP = re.compile(r"^IVO_(\d+)\.(\d+)\.(\d+)_x64-setup\.exe$")
+_SHA: dict[tuple, str] = {}
+
+
+def _instaladores() -> list[tuple[tuple[int, int, int], Path]]:
+    d = settings.data_dir / "actualizaciones"
+    out = []
+    for f in d.glob("IVO_*_x64-setup.exe") if d.exists() else []:
+        m = _SETUP.match(f.name)
+        if m:
+            out.append((tuple(int(x) for x in m.groups()), f))
+    return sorted(out)
+
+
+def _sha256(f: Path) -> str:
+    st = f.stat()
+    k = (f.name, st.st_size, st.st_mtime_ns)
+    if k not in _SHA:
+        h = hashlib.sha256()
+        with f.open("rb") as fh:
+            for b in iter(lambda: fh.read(1 << 20), b""):
+                h.update(b)
+        _SHA[k] = h.hexdigest()
+    return _SHA[k]
+
+
+@app.get("/v1/app/windows")
+async def app_windows(user: User):
+    """Última versión del instalador de Windows publicada en el servidor (para la actualización automática)."""
+    lista = _instaladores()
+    if not lista:
+        return {"version": None}
+    ver, f = lista[-1]
+    return {"version": ".".join(map(str, ver)), "archivo": f.name, "url": f"/descargas/{f.name}",
+            "sha256": await run_in_threadpool(_sha256, f), "bytes": f.stat().st_size}
+
+
+@app.get("/descargas/{nombre}")
+def descarga(nombre: str):
+    if not _SETUP.match(nombre) or not (settings.data_dir / "actualizaciones" / nombre).is_file():
+        raise HTTPException(404)
+    return FileResponse(settings.data_dir / "actualizaciones" / nombre, media_type="application/vnd.microsoft.portable-executable",
+                        filename=nombre)
+
+
+@app.get("/ca.crt")
+def ca_crt():
+    """Certificado raíz público de la CA interna de Caddy (lo instala el instalador de Windows y los celulares)."""
+    f = settings.data_dir / "root.crt"
+    if not f.is_file():
+        raise HTTPException(404, "El servidor aún no publicó su certificado (deploy/proxmox/actualizar.sh lo copia).")
+    return FileResponse(f, media_type="application/x-x509-ca-cert", filename="IVO-raiz.crt")
 
 
 @app.get("/ivo-cara-anime.svg")

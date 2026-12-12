@@ -106,3 +106,71 @@ def test_brevo_api_https(con, monkeypatch):  # noqa: F811
     R.status_code = 401
     with pytest.raises(correo_smtp.SmtpError, match="rechazó"):
         correo_smtp.enviar(correo_smtp.leer(con, f), "jean@aiep.cl", "x", "<p>x</p>")
+
+
+# ---------- tono por usuario, charla, estado del servidor y actualizaciones ----------
+def test_estilo_aprende_tono(con):  # noqa: F811
+    from app import estilo
+    u = "ana.perez@aiep.cl"
+    assert "cercano" in estilo.instruccion(con, u)               # sin datos: tono por defecto
+    for m in ["wena po jaja", "oye cachai si llegó el ticket xd", "jaja ya po, bacán", "dale al tiro"]:
+        estilo.aprender(con, u, m)
+    estilo.aprender(con, u, "/pendientes")                        # los comandos no cuentan
+    p = estilo.perfil(con, u)
+    assert p["muestras"] == 4 and p["informal"] > 0.45 and p["humor"] > 0.25
+    t = estilo.instruccion(con, u)
+    assert "relajado" in t and "broma" in t and "po" in t
+    assert "wena po jaja" not in str(p)                           # no guarda el texto
+    formal = "jefe.area@aiep.cl"
+    for m in ["Estimado, ¿podrían revisar el equipo de la sala 204?", "Muchas gracias por su ayuda.", "Quedo atento."]:
+        estilo.aprender(con, formal, m)
+    assert "formal" in estilo.instruccion(con, formal)
+
+
+def test_charla_sin_herramientas(con, monkeypatch):  # noqa: F811
+    enviado = {}
+
+    class R:
+        def raise_for_status(self): pass
+        def json(self): return {"message": {"content": "¡Wena! Aquí ando, listo para lo que necesites."}}
+
+    class C:
+        def post(self, url, json):
+            enviado.update(json)
+            return R()
+
+    ctx = assistant.Ctx(con, "ana.perez@aiep.cl", frozenset({"chat"}), "windows")
+    r = assistant.chat(ctx, "wena ivo como estai", [], client=C())
+    assert r["respuesta"].startswith("¡Wena") and r.get("charla") and "tools" not in enviado
+    assert "amigo" in enviado["messages"][0]["content"]
+    assert not assistant.es_charla("hola, busca el COM133582010003")
+
+
+def test_estado_servidor_recomienda(monkeypatch):
+    from app import sistema
+    monkeypatch.setattr(sistema, "_ollama", lambda: {"modelo": "qwen3.5:4b", "contexto": 4096, "cargado": True})
+    monkeypatch.setattr(sistema, "_cpu_pct", lambda intervalo=0.4: 12.0)
+    e = sistema.estado()
+    assert {"ram", "cpu", "disco", "modelo", "recomendaciones", "salud"} <= set(e)
+    base = {"ram": {"total_gb": 6, "usada_gb": 5.7, "pct": 95, "swap_gb": 1.2}, "cpu": {"pct": 99, "nucleos": 6, "carga_1m": 7, "carga_15m": 6.5},
+            "disco": {"total_gb": 60, "usado_gb": 56, "pct": 93, "respaldos": 40, "respaldos_gb": 3.1},
+            "modelo": {"modelo": "qwen3.5:4b", "cargado": True}, "respuesta": {"mediana_s": 41, "muestras": 9}}
+    titulos = {r["titulo"] for r in sistema.recomendar(base)}
+    assert {"Falta memoria", "CPU saturada", "Disco casi lleno", "Respuestas lentas"} <= titulos
+
+
+def test_instaladores_windows(tmp_path, monkeypatch):
+    from app import main
+    import dataclasses
+    monkeypatch.setattr(main, "settings", dataclasses.replace(main.settings, data_dir=tmp_path))
+    d = tmp_path / "actualizaciones"
+    d.mkdir()
+    for v in ("0.9.0", "0.12.0", "0.11.1"):
+        (d / f"IVO_{v}_x64-setup.exe").write_bytes(v.encode())
+    (d / "otro.exe").write_bytes(b"x")
+    assert main._instaladores()[-1][1].name == "IVO_0.12.0_x64-setup.exe"
+    import hashlib
+    assert main._sha256(d / "IVO_0.12.0_x64-setup.exe") == hashlib.sha256(b"0.12.0").hexdigest()
+    with pytest.raises(main.HTTPException):
+        main.descarga("../jarvis.db")
+    assert str(main.descarga("IVO_0.12.0_x64-setup.exe").path).endswith("IVO_0.12.0_x64-setup.exe")

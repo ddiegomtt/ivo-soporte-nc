@@ -29,7 +29,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 input,select,textarea{width:100%;padding:10px 13px;border-radius:10px;border:1px solid var(--line);background:var(--card);margin:4px 0}
 input:focus,select:focus,textarea:focus{outline:none;border-color:var(--sub)}
 /* ---------- Avisos flotantes (Windows): orbe en la esquina + globos apilados (máx. 3) ---------- */
-#alerta{display:none;position:fixed;inset:0;align-items:flex-end;gap:12px;padding:12px}
+#alerta{display:none;position:fixed;inset:0;align-items:flex-end;gap:12px;padding:var(--pad,12px)}
 #alerta.der{flex-direction:row-reverse}#alerta.arriba{align-items:flex-start}
 body.alerta{background:transparent}body.alerta #alerta{display:flex}body.alerta #app{display:none}
 #orbeAviso{cursor:grab}
@@ -193,7 +193,7 @@ body.mac::before,body.mac::after{display:none}
 <symbol id="g-sparkle" viewBox="0 0 24 24"><path d="M12 3c.6 4.2 2.8 6.4 7 7-4.2.6-6.4 2.8-7 7-.6-4.2-2.8-6.4-7-7 4.2-.6 6.4-2.8 7-7z"/></symbol>
 </defs></svg>
 <div id="actualizado" class="glass"><svg class="g"><use href="#g-sparkle"/></svg><span id="actTx">IVO se actualizó</span></div>
-<div id="alerta"><div id="orbeAviso" class="vo st-idle" data-size="72" data-tauri-drag-region title="Arrastra para mover"></div><div id="pila" role="region" aria-label="Avisos de IVO" aria-live="polite"></div></div>
+<div id="alerta"><div id="orbeAviso" class="vo st-idle" data-size="72" title="Clic: abrir chat · Arrastra para mover · Clic derecho: menú"></div><div id="pila" role="region" aria-label="Avisos de IVO" aria-live="polite"></div></div>
 
 <div id="app">
 <header data-tauri-drag-region><div class="vo st-idle" data-size="44"></div><div><h1 id="nombre">IVO</h1><small><span id="dot"></span><span id="estado">sin conexión</span></small></div>
@@ -359,6 +359,8 @@ body.mac::before,body.mac::after{display:none}
   <div class="fila" style="flex-wrap:wrap;justify-content:flex-start;gap:6px;margin-top:6px"><button class="btn sm pri">Guardar</button>
    <button type="button" class="btn sm" id="smPrueba">Enviar correo de prueba</button><button type="button" class="btn sm" id="smQuitar">Quitar</button></div>
   <p class="nota">Solo envía correos de acceso a IVO (un destinatario, únicamente el enlace). La clave se guarda cifrada y no vuelve a mostrarse.</p></form></details>
+ <h3>Estado del servidor</h3><div id="adSis"><p class="nota">Cargando…</p></div>
+ <button class="btn sm" id="adSisB" style="margin-top:6px">Actualizar</button>
  <h3>Bitácora</h3><div id="adBit"></div>
  <p id="adMsg" class="nota"></p></div></div>
 
@@ -375,6 +377,9 @@ body.mac::before,body.mac::after{display:none}
   <button data-t="nombre"><b class="np"></b><span>Solo el nombre</span></button>
   <button data-t="apodo"><b>Un apodo</b><span>Como prefieras</span></button></div>
  <input id="ajApodo" placeholder="Tu apodo" maxlength="40" hidden>
+ <div class="fila" style="margin-top:12px"><span>Cómo te hablo</span></div>
+ <p class="nota" style="margin:2px 0 6px" id="ajEstilo">Aprendo de cómo me escribes (relajado, bromista, formal) y te respondo igual. Solo guardo contadores, nunca tus mensajes.</p>
+ <button class="btn sm" id="ajEstiloB">Olvidar cómo te hablo</button>
  <div class="soloPC">
   <h3>Burbuja y avisos</h3>
   <div class="fila"><span>Tamaño del orbe flotante</span><b id="ajOrbeV"></b></div>
@@ -389,7 +394,17 @@ body.mac::before,body.mac::after{display:none}
   <div class="fila" style="margin-top:10px"><span>Tiempo en pantalla del aviso</span><b id="ajSegV"></b></div>
   <input type="range" id="ajSeg" min="5" max="60" step="5" aria-label="Segundos en pantalla">
   <p class="nota">Al cerrarse, el caso sigue pendiente en la bandeja.</p>
-  <button class="btn sm" id="ajProbar" style="margin-top:6px">Probar aviso</button></div>
+  <button class="btn sm" id="ajProbar" style="margin-top:6px">Probar aviso</button>
+  <div class="soloApp"><div class="fila" style="margin-top:14px"><span>Pantalla del orbe</span></div>
+  <select id="ajPant" aria-label="Pantalla del orbe"><option value="">Automática (donde lo dejaste)</option></select>
+  <p class="nota">Ctrl + Alt + J lo abre en la pantalla donde está el cursor. Ctrl + Alt + K lo minimiza o lo trae de vuelta. Clic derecho sobre el orbe: menú.</p></div>
+  <div class="fila" style="margin-top:10px"><span>Animaciones del orbe</span></div>
+  <div class="seg" id="ajVida"><button data-v="1">Con vida</button><button data-v="0">Quieto</button></div>
+  <p class="nota">Mira el cursor, bosteza y se duerme si no lo usas; despierta cuando te acercas o llega un aviso.</p>
+  <div class="fila" style="margin-top:10px"><span>Minimizar el chat sin uso</span></div>
+  <div class="seg" id="ajMin"><button data-v="0">Nunca</button><button data-v="15">15 s</button><button data-v="30">30 s</button><button data-v="60">1 min</button></div>
+  <div class="fila" style="margin-top:10px"><span>Sonidos</span></div>
+  <div class="seg" id="ajSon"><button data-v="1">Activados</button><button data-v="0">Silencio</button></div></div>
  <h3>Recordatorios</h3>
  <p class="nota" style="margin:0 0 8px">Para lo agendado (ej. un cambio de equipo) te aviso el día anterior a estas horas.</p>
  <div class="horas"><label>En la mañana<input type="time" id="ajRecM"></label><label>A media tarde<input type="time" id="ajRecT"></label></div>
@@ -422,7 +437,9 @@ const MOBILE=/Android|iPhone|iPad/.test(navigator.userAgent);
 if(TRAY) document.body.classList.add('tray');
 // ---------- preferencias (servidor) ----------
 const DEF={trato:'nombre',apodo:'',nombre_cuenta:'',tema:'grafito',modo:'oscuro',cara:'pildora',orbe_tam:72,posicion:'abajo-derecha',globo_tam:'m',aviso_seg:15,
-  rec_manana:'09:00',rec_tarde:'15:30',rec_mismo_dia:true,olvido_horas:48,presentado:false};
+  rec_manana:'09:00',rec_tarde:'15:30',rec_mismo_dia:true,olvido_horas:48,presentado:false,sonidos:true,vida:true,auto_min:15};
+let LADO={der:true,arriba:false};                        // lado del orbe en la pantalla (lo calcula la app según dónde lo dejaste)
+const PAD=()=>Math.round(Math.max(14,P.orbe_tam*.35));
 let P={...DEF,...JSON.parse(localStorage.prefs||'{}')};
 const TEMAS=[['noche','Noche'],['oceano','Océano'],['boreal','Boreal'],['atardecer','Atardecer'],['grafito','Grafito'],['claro','Claro']];
 const CARAS=[['pildora','Píldora'],['anime','Anime'],['puntos','Puntos'],['robot','Robot']];
@@ -435,6 +452,7 @@ const clsVo=(tema,cara)=>(tema&&tema!=='noche'?' th-'+tema:'')+(cara&&cara!=='pi
 // ---------- orbe «Visor» ----------
 const VO='<span class="vo-glow"></span><span class="vo-ball"><span class="vo-core"></span><span class="vo-face"><span class="vo-visor"></span><span class="vo-eyes"><span class="eye"></span><span class="eye"></span></span><span class="vo-dots"><span></span><span></span><span></span></span></span><span class="vo-shine"></span></span><!--anime--><span class="vo-ring"></span>';
 const ST={idle:'st-idle',thinking:'st-think',attention:'st-alert',ok:'st-ok',error:'st-error',respond:'st-respond',listen:'st-listen'};
+const derecha=()=>TRAY?LADO.der:P.posicion.endsWith('derecha');
 function tamVo(v,n){Object.assign(v.style,{width:n+'px',height:n+'px',fontSize:n/10+'px'})}
 // Cara anime (design/ivo-cara-anime.svg, sin cejas, ojos fuera del orbe): hijo directo de .vo antes de .vo-ring. Sus ids (degradado, recortes)
 // se renombran por orbe para que cada copia use los suyos aunque otra esté oculta.
@@ -452,8 +470,9 @@ function aplicar(){ document.documentElement.dataset.modo=modoEf();
   document.querySelector('meta[name=theme-color]').content=modoEf()==='claro'?'#ebebea':'#1a1b1d';
   tamVo($('orbeAviso'),P.orbe_tam);
   document.documentElement.style.setProperty('--gw',(GW[P.globo_tam]||360)+'px'); document.documentElement.style.setProperty('--gf',(GF[P.globo_tam]||15)+'px');
-  $('alerta').classList.toggle('der',P.posicion.endsWith('derecha')); $('alerta').classList.toggle('arriba',P.posicion.startsWith('arriba'));
-  for(const g of document.querySelectorAll('.globo')){g.classList.toggle('out',P.posicion.endsWith('derecha'));g.classList.toggle('in',!P.posicion.endsWith('derecha'))}
+  const der=derecha(), arriba=TRAY?LADO.arriba:P.posicion.startsWith('arriba');
+  $('alerta').classList.toggle('der',der); $('alerta').classList.toggle('arriba',arriba); $('alerta').style.setProperty('--pad',PAD()+'px');
+  for(const g of document.querySelectorAll('.globo')){g.classList.toggle('out',der);g.classList.toggle('in',!der)}
   pintarVos(); localStorage.prefs=JSON.stringify(P) }
 oscuroSO.addEventListener('change',aplicar); aplicar();
 const H=()=>({'X-API-Key':localStorage.k||''});
@@ -507,12 +526,25 @@ function tab(n){for(const b of document.querySelectorAll('nav button')) b.classL
 for(const b of document.querySelectorAll('nav button')) b.onclick=()=>tab(b.dataset.tab);
 
 // ---------- ventana Tauri: bandeja / aviso / chat ----------
+// Modos: «orbe» (solo el orbe, siempre encima) · «alerta» (orbe + globos) · «chat» · «oculto» (minimizado a la bandeja)
+// «reposo» = orbe, o la bandeja si lo minimizaste (Ctrl+Alt+K / clic derecho › Minimizar)
 let modoActual='oculto';
 function medidas(){ const pila=$('pila').getBoundingClientRect();
-  return {ancho:Math.ceil(P.orbe_tam+(GW[P.globo_tam]||360)+48), alto:Math.ceil(Math.max(P.orbe_tam,pila.height)+28)} }
-async function modo(m){ if(!T) return; try{await T.core.invoke('modo',{modo:m,...(m==='alerta'?medidas():{}),pos:P.posicion})}catch(e){console.warn(e)} }
-if(T) T.event.listen('modo',e=>{modoActual=e.payload;document.body.classList.toggle('alerta',e.payload==='alerta'); if(e.payload==='chat') $('msg').focus()});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&TRAY&&modoActual==='chat') modo('oculto')});
+  return {ancho:Math.ceil(P.orbe_tam+(GW[P.globo_tam]||360)+2*PAD()+12), alto:Math.ceil(Math.max(P.orbe_tam,pila.height)+2*PAD())} }
+async function modo(m){ if(!T) return; try{ const r=await T.core.invoke('modo',{modo:m,...(m==='alerta'?medidas():{}),tam:P.orbe_tam,pos:P.posicion});
+    if(r&&typeof r==='object'){ LADO=r; aplicar() } }catch(e){console.warn(e)} }
+if(T&&TRAY){ T.event.listen('modo',e=>{ modoActual=e.payload; document.body.classList.toggle('alerta',e.payload==='alerta'||e.payload==='orbe');
+    if(e.payload==='chat'){ $('msg').focus(); tocar() } else vida.despertar(false) });
+  T.event.listen('lado',e=>{ LADO=e.payload; aplicar() }) }
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&TRAY&&modoActual==='chat') modo('reposo')});
+if(TRAY) $('minimizar').onclick=()=>modo('reposo');
+// El orbe: clic abre el chat, arrastrar lo mueve (la app recuerda dónde lo dejas), clic derecho abre el menú
+(()=>{ const o=$('orbeAviso'); let ini=null;
+  o.addEventListener('pointerdown',e=>{ if(e.button!==0) return; ini={x:e.screenX,y:e.screenY} });
+  o.addEventListener('pointermove',e=>{ if(!ini||!T) return; if(Math.hypot(e.screenX-ini.x,e.screenY-ini.y)>4){ ini=null; vida.tocado(); T.window.getCurrentWindow().startDragging().catch(()=>{}) } });
+  o.addEventListener('pointerup',()=>{ if(!ini) return; ini=null; vida.tocado();
+    if(TRAY&&modoActual!=='chat'){ $('pila').replaceChildren(); modo('chat') } });
+  o.addEventListener('contextmenu',e=>{ e.preventDefault(); if(T) T.core.invoke('menu_orbe').catch(()=>{}) }) })();
 
 // ---------- avisos simples: una línea, «Revisar» y ✕ (el caso sigue pendiente) ----------
 const IC={mail:'<path d="M4 7h16v10H4zM4 7l8 6 8-6"/>',user:'<path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 20a8 8 0 0 1 16 0"/>',
@@ -529,19 +561,21 @@ let sinRevisar=0;
 const hace=t=>{const m=Math.floor((Date.now()-t)/60000);return m<1?'ahora':'hace '+m+' min'};
 function contador(){ if(T) T.core.invoke('contador',{n:sinRevisar}).catch(()=>{}) }
 function cerrarGlobo(g){ clearTimeout(g._t); g.classList.add('sale'); setTimeout(()=>{ g.remove();
-    if(!$('pila').children.length){ document.body.classList.remove('alerta'); modo('oculto'); setState('idle') } else modo('alerta') },250) }
+    if(!$('pila').children.length){ modo('reposo'); setState('idle') } else modo('alerta') },250) }
 function programar(g){ clearTimeout(g._t); g._t=setTimeout(function fin(){ if(g.matches(':hover,:focus-within')) return g._t=setTimeout(fin,3000); cerrarGlobo(g) },P.aviso_seg*1000) }
-function mostrarAlerta(n){ if(MAC) return; const [et,col,ic]=TAG[n.tipo]||TAG.otro; sinRevisar++; contador(); setState('attention');
-  if(TRAY&&modoActual==='chat') return;                                   // chat abierto: solo se marca el orbe
+function mostrarAlerta(n){ if(MAC) return; const [et,col,ic]=TAG[n.tipo]||TAG.otro; if(!n.accion){ sinRevisar++; contador() } setState('attention');
+  sonido('aviso'); vida.despertar(true);
+  if(TRAY&&modoActual==='chat'){ if(n.accion) aviso(n.cuerpo,n.accion.texto,n.accion.fn); return }   // chat abierto: solo se marca el orbe
   if(!TRAY){ if('Notification' in window&&Notification.permission==='granted'&&document.hidden)
       navigator.serviceWorker?.ready.then(r=>r.showNotification(et,{body:n.cuerpo||n.titulo,tag:n.caso_id||'ivo',icon:'/icon-192.png',data:{caso_id:n.caso_id}}));
     if(!document.body.classList.contains('demo')) return }
-  const g=document.createElement('div'); g.className='globo lg bub '+(P.posicion.endsWith('derecha')?'out':'in'); g._ts=Date.now();
+  const g=document.createElement('div'); g.className='globo lg bub '+(derecha()?'out':'in'); g._ts=Date.now();
   g.innerHTML=`<div class="tag" style="--tc:${col}">${svg(ic)}<span class="et"></span><span class="hace"></span></div><div class="tx"></div>
     <div class="ac"><button class="lg-btn pri">Revisar</button><button class="lg-fill lg-press gx" aria-label="Descartar aviso (el caso sigue pendiente)">${svg('x',14)}</button></div>`;
   g.querySelector('.et').textContent=et; g.querySelector('.hace').textContent='ahora'; g.querySelector('.tx').textContent=n.cuerpo||n.titulo; g.querySelector('.tx').title=n.cuerpo||n.titulo;
+  if(n.accion){ g.querySelector('.pri').textContent=n.accion.texto; g.querySelector('.pri').onclick=()=>{ cerrarGlobo(g); n.accion.fn() } } else
   g.querySelector('.pri').onclick=async()=>{ sinRevisar=Math.max(0,sinRevisar-1); contador(); clearTimeout(g._t);
-    for(const x of [...$('pila').children]) clearTimeout(x._t); $('pila').replaceChildren(); document.body.classList.remove('alerta');
+    for(const x of [...$('pila').children]) clearTimeout(x._t); $('pila').replaceChildren();
     await modo('chat'); tab(n.tipo==='olvido'&&!n.caso_id?'aprobar':'casos'); abrirCaso(n.caso_id) };
   g.querySelector('.gx').onclick=()=>cerrarGlobo(g);                       // solo cierra el aviso
   g._etq=et; $('pila').prepend(g);
@@ -580,15 +614,16 @@ async function send(){const t=$('msg').value.trim(); if(!t&&!att) return; const 
   bubbleMsg(texto+(att?`\nAdjunto: ${att.name}`:''),'u'); sonido('envio'); $('msg').value=''; setState('thinking');
   const fd=new FormData(); fd.append('mensaje',texto); fd.append('historial',JSON.stringify(hist)); fd.append('canal',MOBILE?'movil':'windows');
   if(fileId) fd.append('archivo_id',fileId); if(att) fd.append('archivo',att,att.name);
-  const wait=bubbleMsg('…','a');
+  const wait=document.createElement('div'); wait.className='msg a escribiendo'; wait.setAttribute('aria-label','IVO está escribiendo');
+  wait.innerHTML='<i></i><i></i><i></i>'; $('log').append(wait); $('log').scrollTop=1e9; ESPERANDO++;
   try{const r=await fetch('/v1/chat',{method:'POST',headers:H(),body:fd}); const j=await r.json(); wait.remove();
-    if(!r.ok){setState('error');return bubbleMsg('Error: '+(j.detail||r.status),'a')}
-    if(!j.comando) for(const a of j.acciones||[]) bubbleMsg(resumen(a),'t'); bubbleMsg(j.respuesta||'(sin respuesta)','a');
+    ESPERANDO--; if(!r.ok){setState('error');sonido('error');return bubbleMsg('Error: '+(j.detail||r.status),'a')}
+    if(!j.comando) for(const a of j.acciones||[]) bubbleMsg(resumen(a),'t'); bubbleMsg(j.respuesta||'(sin respuesta)','a'); sonido('recibe');
     for(const a of j.acciones||[]) if(a.herramienta==='importar_inventario'&&a.resultado?.id) tarjetaImport(a.resultado);
     hist.push({role:'user',content:texto},{role:'assistant',content:j.respuesta||''}); hist=hist.slice(-10);
     sessionStorage.h=JSON.stringify(hist); if(j.archivo_id){fileId=j.archivo_id;sessionStorage.f=fileId}
     setAtt(null); $('file').value=''; setState('ok'); setTimeout(()=>setState('idle'),3000); cargarPend(); cargarCasos(); cargarProx();
-  }catch(e){wait.remove();setState('error');bubbleMsg('Sin conexión con el servidor.','a')}}
+  }catch(e){ESPERANDO=Math.max(0,ESPERANDO-1);wait.remove();setState('error');bubbleMsg('Sin conexión con el servidor.','a')}}
 $('send').onclick=send;
 // Importación de inventario: tarjeta con Aplicar / Descartar (pide 2FA si corresponde)
 function tarjetaImport(r){ const d=document.createElement('div'); d.className='msg a tarjeta-acc';
@@ -757,7 +792,7 @@ function pintarAjustes(){ nombres();
   $('ajRecM').value=P.rec_manana; $('ajRecT').value=P.rec_tarde;
   for(const b of $('ajRecD').children) b.classList.toggle('on',(b.dataset.v==='1')===!!P.rec_mismo_dia);
   for(const b of $('ajOlv').children) b.classList.toggle('on',+b.dataset.v===+P.olvido_horas);
-  for(const e of document.querySelectorAll('.soloPC')) e.hidden=MOBILE; $('ajCodV').replaceChildren(); pintarAcceso() }
+  for(const e of document.querySelectorAll('.soloPC')) e.hidden=MOBILE; $('ajCodV').replaceChildren(); pintarAcceso(); pintarExtras() }
 $('gear').onclick=()=>{ if(T&&TRAY) return T.core.invoke('abrir_panel',{}).catch(()=>{}); pintarAjustes(); $('ajustes').classList.add('on') }; $('ajCerrar').onclick=()=>$('ajustes').classList.remove('on');
 for(const b of $('ajModo').children) b.onclick=()=>guardarPrefs({modo:b.dataset.v},$('ajMsg')).then(pintarAjustes);
 for(const b of $('ajTrato').children) b.onclick=()=>{ if(b.dataset.t==='apodo'&&!P.apodo){ P.trato='apodo'; marcarTrato($('ajTrato'),$('ajApodo')); $('ajApodo').focus(); return }
@@ -766,7 +801,7 @@ $('ajApodo').onchange=e=>guardarPrefs({apodo:e.target.value.trim(),trato:'apodo'
 $('ajOrbe').oninput=e=>{$('ajOrbeV').textContent=e.target.value+' px';P.orbe_tam=+e.target.value;aplicar()};
 $('ajOrbe').onchange=e=>guardarPrefs({orbe_tam:+e.target.value},$('ajMsg')).then(pintarAjustes);
 for(const b of $('ajOrbeP').children) b.onclick=()=>guardarPrefs({orbe_tam:+b.dataset.v},$('ajMsg')).then(pintarAjustes);
-for(const b of $('ajPos').children) b.onclick=()=>guardarPrefs({posicion:b.dataset.p},$('ajMsg')).then(pintarAjustes);
+for(const b of $('ajPos').children) b.onclick=()=>{ if(T) T.core.invoke('colocar',{pos:b.dataset.p}).catch(()=>{}); guardarPrefs({posicion:b.dataset.p},$('ajMsg')).then(pintarAjustes) };
 for(const b of $('ajGlobo').children) b.onclick=()=>guardarPrefs({globo_tam:b.dataset.v},$('ajMsg')).then(pintarAjustes);
 $('ajSeg').oninput=e=>$('ajSegV').textContent=e.target.value+' s'; $('ajSeg').onchange=e=>guardarPrefs({aviso_seg:+e.target.value},$('ajMsg'));
 $('ajRecM').onchange=e=>guardarPrefs({rec_manana:e.target.value},$('ajMsg')).then(pintarAjustes);
@@ -909,6 +944,7 @@ const ICO={
   privacidad:'<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/>',
   usuarios:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18.5 20a6.5 6.5 0 0 0-3-5.5"/>',
   correo:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
+  servidor:'<rect x="4" y="4" width="16" height="7" rx="1.5"/><rect x="4" y="13" width="16" height="7" rx="1.5"/><path d="M8 7.5h.01M8 16.5h.01"/>',
   bitacora:'<path d="M5 4h11l3 3v13H5z"/><path d="M8 10h8M8 14h8M8 18h5"/>',
   acerca:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>' };
 const SECC=[ // id, título, color, grupos (títulos h3 de Ajustes/Administración), solo admin
@@ -920,9 +956,10 @@ const SECC=[ // id, título, color, grupos (títulos h3 de Ajustes/Administraci�
   ['privacidad','Privacidad','#30a2ff',['Privacidad']],
   ['usuarios','Usuarios','#34c759',['Usuarios','Agregar usuario'],1],
   ['correo','Correo de acceso','#ff9f0a',['Correo de acceso'],1],
+  ['servidor','Estado del servidor','#636366',['Estado del servidor'],1],
   ['bitacora','Bitácora','#64d2ff',['Bitácora'],1],
   ['acerca','Acerca de IVO','#5e5ce6',['Acerca de IVO']] ];
-const GRUPOS_SIDE=[['general','apariencia','burbuja','recordatorios'],['seguridad','privacidad'],['usuarios','correo','bitacora'],['acerca']];
+const GRUPOS_SIDE=[['general','apariencia','burbuja','recordatorios'],['seguridad','privacidad'],['usuarios','correo','servidor','bitacora'],['acerca']];
 const sinTilde=t=>t.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
 function trozos(panel){ // divide un panel en grupos [título, nodos] según sus <h3>
   const out=[]; let cur=null;
@@ -981,7 +1018,7 @@ function irSeccion(id,historial){ const pg=$('pg-'+id); if(!pg) return;
   $('macTit').textContent=pg.dataset.titulo; $('macAtras').disabled=IDX<=0; $('macAdel').disabled=IDX>=HIST.length-1;
   $('ajMsg').textContent=''; $('adMsg').textContent=''; $('macPags').scrollTop=0;
   if(id==='seguridad') pintarAcceso();
-  if(id==='usuarios'||id==='bitacora') pintarAdmin(); if(id==='correo') pintarSmtp() }
+  if(id==='usuarios'||id==='bitacora') pintarAdmin(); if(id==='servidor') pintarSistema(); if(id==='correo') pintarSmtp() }
 window.irSeccion=irSeccion;
 // Ventanas de la app (burbuja/chat y Configuración) comparten el almacenamiento: los cambios se reflejan al instante
 window.addEventListener('storage',e=>{
@@ -990,8 +1027,97 @@ window.addEventListener('storage',e=>{
   if(e.key==='probar'&&TRAY) mostrarAlerta({tipo:'ticket',titulo:'Ticket',cuerpo:'Así se verán tus avisos.',caso_id:null}) });
 if(MAC) $('ajProbar').onclick=()=>{ localStorage.probar=Date.now(); $('ajMsg').textContent='Mira la esquina de la pantalla.' };
 
-function arrancar(){ cargarPrefs(); stream(); cargarCasos(); cargarPend(); cargarProx(); cargarCmds(); initPush(); fetch('/v1/yo',{headers:H()}).then(r=>r.ok&&r.json()).then(j=>{if(j){localStorage.u=j.usuario;YO=j; if(j.configurar_2fa&&!$('dosfa').classList.contains('on')) abrirDosfa(true).catch(()=>{})}}) }
+// ---------- sonidos (sintetizados, sin archivos): aviso, enviar, recibir, listo, error ----------
+let AC=null;
+function sonido(t){ if(P.sonidos===false||MAC) return; try{ AC=AC||new (window.AudioContext||window.webkitAudioContext)(); if(AC.state==='suspended') AC.resume();
+  const N={aviso:[[880,0,.12],[1318.5,.12,.1]],envio:[[740,0,.05]],recibe:[[988,0,.045]],ok:[[784,0,.09],[1046.5,.09,.09]],error:[[392,0,.08],[311,.13,.08]]}[t]||[];
+  const t0=AC.currentTime+.01;
+  for(const [f,dt,vol] of N){ const o=AC.createOscillator(), g=AC.createGain(); o.type='sine'; o.frequency.value=f;
+    g.gain.setValueAtTime(0,t0+dt); g.gain.linearRampToValueAtTime(vol,t0+dt+.012); g.gain.exponentialRampToValueAtTime(.0001,t0+dt+.32);
+    o.connect(g).connect(AC.destination); o.start(t0+dt); o.stop(t0+dt+.36) } }catch(e){} }
+// ---------- chat: se minimiza solo tras N s sin uso (no si escribes, esperas respuesta o tienes el mouse encima) ----------
+let ESPERANDO=0, ultimoUso=Date.now(), mouseDentro=false;
+const tocar=()=>{ ultimoUso=Date.now() };
+for(const ev of ['pointerdown','keydown','wheel','input','pointermove']) document.addEventListener(ev,tocar,{passive:true});
+document.addEventListener('mouseleave',()=>{mouseDentro=false}); document.addEventListener('mouseenter',()=>{mouseDentro=true;tocar()});
+if(TRAY) setInterval(()=>{ const seg=+P.auto_min||0; if(!seg||modoActual!=='chat') return;
+  const capa=document.querySelector('.capa.on'), ocupado=ESPERANDO>0||$('msg').value.trim()||att||capa||mouseDentro||document.activeElement?.matches('input,select');
+  if(ocupado){ if(mouseDentro) tocar(); return }
+  if(Date.now()-ultimoUso>seg*1000) modo('reposo') },1000);
+// ---------- vida del orbe flotante: mira el cursor, se aburre, bosteza, se duerme y despierta ----------
+const vida=(()=>{ const caja=$('alerta'); let fase='despierto', ultimoMov=Date.now(), siguiendo=false, cambio=Date.now()+8000, d={dx:0,dy:0,dist:1e9};
+  const zz=document.createElement('span'); zz.className='vo-zz'; zz.innerHTML='<i>z</i><i>z</i><i>z</i>'; $('orbeAviso').append(zz);
+  const activo=()=>TRAY&&P.vida!==false&&(modoActual==='orbe'||modoActual==='alerta')&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const clase=(c,on)=>caja.classList.toggle(c,on);
+  function momento(c,ms){ clase(c,true); setTimeout(()=>clase(c,false),ms) }
+  function ojos(){ const em=P.orbe_tam/10, r=Math.min(1,d.dist/260), k=siguiendo&&fase==='despierto'?.16*em*r:0, n=Math.max(1,d.dist);
+    caja.style.setProperty('--mx',(d.dx/n*k).toFixed(2)+'px'); caja.style.setProperty('--my',(d.dy/n*k).toFixed(2)+'px') }
+  function dormir(){ if(fase!=='despierto') return; fase='bostezo'; clase('mira',false); momento('bostezo',1700);
+    setTimeout(()=>{ if(fase==='bostezo'){ fase='dormido'; clase('dormido',true) } },1800) }
+  function despertar(fuerte){ ultimoMov=Date.now(); if(fase==='despierto') return; fase='despierto'; clase('dormido',false); clase('bostezo',false);
+    if(fuerte!==false) momento('despierta',900) }
+  if(T&&TRAY) T.event.listen('cursor',e=>{ const p=e.payload, mov=Math.hypot(p.dx-d.dx,p.dy-d.dy)>6; d=p;
+    if(mov){ if(fase==='dormido'&&p.dist<180) despertar(true); if(fase!=='dormido') ultimoMov=Date.now() } if(activo()) ojos() });
+  setInterval(()=>{ if(!activo()){ clase('mira',false); return } const ahora=Date.now();
+    if(fase==='despierto'){
+      if(ahora-ultimoMov>75000&&!$('pila').children.length) return dormir();
+      if(ahora>cambio){ siguiendo=!siguiendo; cambio=ahora+(siguiendo?9000+Math.random()*14000:5000+Math.random()*9000); clase('mira',siguiendo); ojos() }
+      if(Math.random()<.012) momento(Math.random()<.5?'salta':'feliz',Math.random()<.5?750:1600) } },1000);
+  return {despertar, tocado(){ despertar(false); momento('feliz',900) }} })();
+// ---------- actualizaciones: la interfaz (servidor) y la app de Windows ----------
+let VERSION=null, APPVER=null;
+function aviso(t,boton,fn){ $('actTx').textContent=t; const b=$('actualizado'); b.querySelector('button')?.remove();
+  if(boton){ const x=Object.assign(document.createElement('button'),{className:'btn sm pri',textContent:boton,onclick:fn}); b.append(x) }
+  b.classList.add('on'); if(!boton) setTimeout(()=>b.classList.remove('on'),5000) }
+async function revisarVersion(){ try{ const j=await (await fetch('/health',{cache:'no-store'})).json(); if(!VERSION){ VERSION=j.version; return }
+    if(j.version===VERSION) return; VERSION=j.version; localStorage.actualizado=j.version;
+    const libre=()=>!(TRAY&&modoActual==='chat')&&!ESPERANDO&&!$('msg').value.trim()&&!document.querySelector('.capa.on');
+    if(libre()||document.hidden) return location.reload();
+    aviso(`IVO se actualizó a la versión ${j.version}`,'Recargar',()=>location.reload()) }catch(e){} }
+if(localStorage.actualizado){ const v=localStorage.actualizado; delete localStorage.actualizado; setTimeout(()=>aviso(`IVO se actualizó a la versión ${v}`),800) }
+setInterval(revisarVersion,60000); revisarVersion();
+const verNum=v=>(v||'0').split('.').map(x=>+x||0), mayor=(a,b)=>{ const x=verNum(a),y=verNum(b); for(let i=0;i<3;i++){ if(x[i]!==y[i]) return x[i]>y[i] } return false };
+async function revisarApp(){ if(!T||!TRAY||!localStorage.k) return; try{ APPVER=APPVER||await T.app.getVersion(); const j=await api('/v1/app/windows');
+    if(!j.version||!mayor(j.version,APPVER)||sessionStorage.appAvisada===j.version) return; sessionStorage.appAvisada=j.version;
+    mostrarAlerta({tipo:'otro',titulo:'Actualización',cuerpo:`Hay una versión nueva de la app (${j.version}). Se instala sola en menos de un minuto.`,
+      accion:{texto:'Instalar',fn:()=>T.core.invoke('actualizar',{url:new URL(j.url,location.origin).href,sha256:j.sha256}).catch(e=>mostrarAlerta({tipo:'otro',cuerpo:'No se pudo actualizar: '+e,accion:{texto:'Cerrar',fn(){}}}))}}) }catch(e){} }
+setTimeout(revisarApp,15000); setInterval(revisarApp,6*3600*1000);
+// ---------- la app de Windows prepara sola el agente de Outlook con la clave de este equipo ----------
+async function prepararAgentes(){ if(!T||!TRAY||!localStorage.k) return; const huella=localStorage.k.slice(-8);
+  if(localStorage.agentes===huella) return; try{ const ok=await T.core.invoke('agentes',{clave:localStorage.k,url:location.origin}); if(ok) localStorage.agentes=huella }catch(e){ console.warn(e) } }
+// ---------- Configuración: pantalla, animaciones, minimizar, sonidos y cómo te hablo ----------
+async function pintarPantallas(){ const sel=$('ajPant'); if(!sel) return; document.querySelectorAll('.soloApp').forEach(e=>e.hidden=!T);
+  if(!T) return; try{ const r=await T.core.invoke('pantallas');
+    sel.replaceChildren(new Option('Automática (donde lo dejaste)',''),...r.lista.map((m,i)=>new Option(`Pantalla ${i+1}${m.principal?' (principal)':''} · ${m.ancho}×${m.alto}`,m.nombre)));
+    sel.value=r.fija||'' }catch(e){} }
+if($('ajPant')) $('ajPant').onchange=e=>T&&T.core.invoke('fijar_pantalla',{nombre:e.target.value}).then(()=>$('ajMsg').textContent=e.target.value?'Listo: el orbe queda en esa pantalla.':'Listo: el orbe queda donde lo dejes.').catch(err=>$('ajMsg').textContent=''+err);
+function pintarExtras(){ for(const [id,k] of [['ajVida','vida'],['ajSon','sonidos']]) for(const b of $(id).children) b.classList.toggle('on',(b.dataset.v==='1')===(P[k]!==false));
+  for(const b of $('ajMin').children) b.classList.toggle('on',+b.dataset.v===+P.auto_min); pintarPantallas(); pintarEstilo() }
+for(const b of $('ajVida').children) b.onclick=()=>guardarPrefs({vida:b.dataset.v==='1'},$('ajMsg')).then(pintarExtras);
+for(const b of $('ajSon').children) b.onclick=()=>guardarPrefs({sonidos:b.dataset.v==='1'},$('ajMsg')).then(()=>{ pintarExtras(); sonido('ok') });
+for(const b of $('ajMin').children) b.onclick=()=>guardarPrefs({auto_min:+b.dataset.v},$('ajMsg')).then(pintarExtras);
+async function pintarEstilo(){ try{ const j=await api('/v1/yo/estilo'); const p=j.perfil;
+    $('ajEstilo').textContent=!p||p.muestras<3?'Todavía estoy conociendo cómo me hablas. Aprendo de tus mensajes (solo contadores, nunca el texto) y te respondo en el mismo tono.'
+      :`Llevo ${p.muestras} mensajes tuyos. ${j.instruccion.replace(/^Tono con este usuario: /,'Te respondo así: ')}`.replace(/\bte escribe\b/g,'me escribes').replace(/\bháblale\b/g,'te hablo').replace(/\ble gusta\b/g,'te gusta') }catch(e){} }
+$('ajEstiloB').onclick=async()=>{ try{ await api('/v1/yo/estilo',{method:'DELETE'}); $('ajMsg').textContent='Listo: empiezo de cero con tu forma de hablar.'; pintarEstilo() }catch(e){ $('ajMsg').textContent=e.message } };
+// ---------- Administración: estado del servidor ----------
+async function pintarSistema(){ const box=$('adSis'); try{ const e=await api('/v1/admin/sistema');
+    const barra=(tit,pct,det)=>{ const d=document.createElement('div'); d.className='medidor'+(pct>=90?' mal':pct>=80?' ojo':'');
+      d.innerHTML='<div class="fila"><span></span><b></b></div><div class="pista"><i></i></div>'; d.querySelector('span').textContent=tit; d.querySelector('b').textContent=det;
+      d.querySelector('i').style.width=Math.min(100,pct||0)+'%'; return d };
+    const m=e.modelo, r=e.respuesta;
+    const datos=document.createElement('dl'); datos.className='resumen';
+    for(const [k,v] of [['Modelo',`${m.modelo}${m.cargado?' (en memoria)':''}`],['Contexto',m.contexto+' tokens'],['Respuesta',r.mediana_s!=null?`${r.mediana_s} s (mediana de ${r.muestras})`:'sin datos aún'],
+      ['Encendido',e.encendido_h+' h'],['Respaldos',`${e.disco.respaldos} (${e.disco.respaldos_gb} GB)`]]) datos.append(Object.assign(document.createElement('dt'),{textContent:k}),Object.assign(document.createElement('dd'),{textContent:v}));
+    const recs=e.recomendaciones.map(x=>{ const d=document.createElement('div'); d.className='rec '+x.nivel; d.append(Object.assign(document.createElement('b'),{textContent:x.titulo}),Object.assign(document.createElement('span'),{textContent:x.detalle})); return d });
+    box.replaceChildren(barra('Memoria',e.ram.pct,`${e.ram.usada_gb} de ${e.ram.total_gb} GB`),barra('Procesador',e.cpu.pct,`${e.cpu.pct??'?'} % · ${e.cpu.nucleos} núcleos`),
+      barra('Disco',e.disco.pct,`${e.disco.usado_gb} de ${e.disco.total_gb} GB`),datos,...recs) }
+  catch(err){ box.replaceChildren(Object.assign(document.createElement('p'),{className:'nota',textContent:err.message})) } }
+$('adSisB').onclick=pintarSistema;
+
+function arrancar(){ cargarPrefs(); stream(); cargarCasos(); cargarPend(); cargarProx(); cargarCmds(); initPush(); prepararAgentes(); fetch('/v1/yo',{headers:H()}).then(r=>r.ok&&r.json()).then(j=>{if(j){localStorage.u=j.usuario;YO=j; if(j.configurar_2fa&&!$('dosfa').classList.contains('on')) abrirDosfa(true).catch(()=>{})}}) }
 if(MAC) montarMac();
+if(TRAY&&T) modo('reposo');
 arrancar(); if(qs.get('caso')){tab('casos');abrirCaso(qs.get('caso'))}
 setInterval(()=>{if(!document.hidden){cargarPend()}},60000);
 </script></body></html>

@@ -29,7 +29,7 @@ from app.security import DEFAULT_SCOPES, SCOPES, _parse_keys_raw
 ROLES = ("admin", "usuario")
 MIN_PASS = 12
 INVITACION_H = 72
-URL_BASE = os.getenv("IVO_URL", "https://jarvis.lan").rstrip("/")
+URL_BASE = os.getenv("IVO_URL", "https://ivo.lan").rstrip("/")
 _PH = argon2.PasswordHasher()                     # argon2id, parámetros recomendados (RFC 9106)
 MIN_CLAVE = 20
 CODIGO_MIN = 10

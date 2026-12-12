@@ -20,7 +20,7 @@ from pathlib import Path
 import httpx
 from openpyxl import load_workbook
 
-SERVER = os.getenv("JARVIS_URL", "https://jarvis.lan")
+SERVER = os.getenv("JARVIS_URL", "https://ivo.lan")
 API_KEY = os.environ["JARVIS_AGENT_KEY"]
 EXCEL_ROOT = Path(os.getenv("EXCEL_ROOT", r"C:\Users\Public\OneDrive\Soporte_NC\Inventarios"))
 VERIFY = os.getenv("JARVIS_CA", True)  # ruta a CA interna si se usa TLS propio

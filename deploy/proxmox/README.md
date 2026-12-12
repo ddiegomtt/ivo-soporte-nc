@@ -6,14 +6,14 @@
 | CPU | i7-9700, 8 núcleos / 8 hilos, AVX2, sin AVX-512 | LLM solo por CPU |
 | RAM | 40 GB; 32 GB asignados (GNS3-VM 18, WAZUH-01 10, PC-GESTION 4); ~7,5 GB libres | No cabe una VM nueva de 12 GB sin liberar memoria |
 | GPU | GeForce GT 710 (Kepler, 2 GB) + UHD 630 | Inservibles para LLM (sin soporte CUDA actual): no hacer passthrough |
-| Disco | NVMe 512 GB: thin pool `local-lvm` 348 GB (52 % usado, 176 GB libres); SATA SSD 240 GB `LAB-CYBER` (208 GB libres) | Disco de Jarvis en `local-lvm` |
-| Red | `vmbr0` 10.45.36.43/22, gw 10.45.36.1; Tailscale ya instalado en el host | Jarvis en `vmbr0` con IP fija; Tailscale dentro de la VM |
+| Disco | NVMe 512 GB: thin pool `local-lvm` 348 GB (52 % usado, 176 GB libres); SATA SSD 240 GB `LAB-CYBER` (208 GB libres) | Disco de IVO en `local-lvm` |
+| Red | `vmbr0` 10.45.36.43/22, gw 10.45.36.1; Tailscale ya instalado en el host | IVO en `vmbr0` con IP fija; Tailscale dentro de la VM |
 
 ## Riesgos detectados (no tocados)
-- `local-lvm` sobreasignado: `vm-101-disk-1` (GNS3) es de 1 TB en un pool de 348 GB, más 30 snapshots. Si el pool se llena, se congelan TODAS las VMs, incluida Jarvis.
+- `local-lvm` sobreasignado: `vm-101-disk-1` (GNS3) es de 1 TB en un pool de 348 GB, más 30 snapshots. Si el pool se llena, se congelan TODAS las VMs, incluida IVO.
 - WAZUH-01 al 86 % de su disco de 50 GB.
 
-## VM Jarvis
+## VM IVO
 | Parámetro | Valor |
 |---|---|
 | VMID / nombre | 104 / JARVIS-TI |

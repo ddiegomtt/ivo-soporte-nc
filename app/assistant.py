@@ -7,10 +7,12 @@ import json
 import logging
 import os
 import sqlite3
+import time
 
 import httpx
 
-from app import approvals, casos, drafts, files, prefs
+from app import approvals, casos, drafts, estilo, files, prefs
+from app import sistema as maquina
 from app.config import settings
 from app.mail_templates import PLANTILLAS
 from app.matching import build_propuesta
@@ -21,10 +23,27 @@ log = logging.getLogger("jarvis.chat")
 NAME = os.getenv("ASSISTANT_NAME", "IVO")
 MAX_ITER = 5
 MAX_TOOL_CHARS = 6000
+_CHARLA = __import__("re").compile(
+    r"(?i)^\W*(hola|wena|buen[oa]s|hey|oe|oye|qu[eé] tal|c[oó]mo (est[aá]s|andas|va|te va)|gracias|vale|ok|dale|"
+    r"jaja\w*|xd|chao|ad[ií]os|nos vemos|qui[eé]n eres|qu[eé] eres|qu[eé] (sabes|puedes) hacer|cu[eé]ntame un chiste|"
+    r"un chiste|te quiero|eres (genial|bac[aá]n|lo m[aá]ximo)|buena|bac[aá]n|genial|perfecto|listo|todo bien)\b")
+_TRABAJO = __import__("re").compile(r"(?i)\b(com\s*-?\d+|serie|equipo|notebook|ticket|caso|correo|asign|devol|prest|"
+                                    r"cambio|inventario|pendiente|recu[eé]rd|agend|aranda|excel|usuario|clave)\w*")
 _PIDE_IMPORTAR = __import__("re").compile(
     r"(?i)\b(actualiz|carg|import|sub|reemplaz|sincroniz|agreg)\w*\b.*\b(base|inventario|equipos|bd|datos)\b")
 
-SYSTEM = f"""Eres {NAME}, asistente local de Soporte TI NC (AIEP). Responde en español, breve y directo.
+PERSONA = f"""Eres {NAME}, el compañero digital del equipo de Soporte TI NC (AIEP). Corres en el servidor local
+del equipo. Eres como un amigo del equipo que además ayuda: cercano, con buen humor, natural y honesto. Puedes
+conversar de cualquier cosa liviana (saludos, cómo estás, una broma, el día, ánimo), pero tu rol es el soporte:
+si te piden algo ajeno al trabajo (tareas, política, temas delicados, consejos médicos o legales) responde corto y
+amable y vuelve a lo tuyo. No finjas ser humano: si preguntan, eres el asistente de IA local de Soporte.
+Lo que sabes hacer: leer los correos que llegan y armar casos (cuentas, tickets, cambios, asignaciones,
+devoluciones, préstamos, bajas); buscar equipos en el inventario; leer etiquetas en fotos (COM, serie);
+preparar solicitudes que quedan pendientes de aprobación; redactar borradores de correo; agendar y recordar;
+importar el Excel de equipos a la base (con aprobación); dar estadísticas del inventario; y los comandos /
+(con /ayuda los ves). Responde en español de Chile, breve; sin listas largas salvo que las pidan."""
+
+SYSTEM = PERSONA + """
 Reglas:
 - No inventes COM, series, correos, nombres ni cifras. Usa herramientas; si algo no aparece, dilo.
 - No apruebas ni ejecutas nada: crear_solicitud deja la solicitud pendiente de aprobación humana (hash).
@@ -283,6 +302,30 @@ def _preambulo(ctx: Ctx, mensaje: str) -> str:
     return "\n".join(extra + [mensaje])
 
 
+def es_charla(mensaje: str) -> bool:
+    m = (mensaje or "").strip()
+    return bool(m) and len(m) <= 160 and bool(_CHARLA.search(m)) and not _TRABAJO.search(m)
+
+
+def _charla(ctx: Ctx, messages: list[dict], client: httpx.Client | None) -> dict:
+    own = client is None
+    client = client or httpx.Client(timeout=120)
+    try:
+        t0 = time.monotonic()
+        r = client.post(f"{settings.ollama_url}/api/chat", json={
+            "model": settings.llm_model, "messages": messages, "stream": False, "think": False,
+            "options": {"temperature": 0.7, "num_predict": 160}})
+        r.raise_for_status()
+        maquina.registrar_latencia(time.monotonic() - t0)
+        return {"respuesta": r.json()["message"].get("content", "").strip(), "acciones": [], "charla": True}
+    except httpx.HTTPError as e:
+        log.warning("ollama error: %s", e)
+        return {"respuesta": "Se me trabó el modelo local un segundo. ¿Me lo repites?", "acciones": []}
+    finally:
+        if own:
+            client.close()
+
+
 def chat(ctx: Ctx, mensaje: str, historial: list[dict] | None = None, client: httpx.Client | None = None) -> dict:
     if "chat" not in ctx.scopes:
         return {"respuesta": "Tu clave no tiene permiso de chat.", "acciones": []}
@@ -294,17 +337,30 @@ def chat(ctx: Ctx, mensaje: str, historial: list[dict] | None = None, client: ht
         return {"respuesta": texto_importacion(res), "acciones": [{"herramienta": "importar_inventario", "resultado": res}]}
     hist = [{"role": m["role"], "content": str(m.get("content", ""))[:4000]}
             for m in (historial or [])[-10:] if m.get("role") in {"user", "assistant"}]
-    sistema = SYSTEM + f"\nTrata al usuario como «{prefs.trato(ctx.con, ctx.user)}» (tutéalo)."
+    try:
+        estilo.aprender(ctx.con, ctx.user, mensaje)
+        tono = estilo.instruccion(ctx.con, ctx.user)
+    except Exception:                                    # el tono nunca debe romper el chat
+        log.exception("estilo")
+        tono = ""
+    trato = f"Trata al usuario como «{prefs.trato(ctx.con, ctx.user)}» (tutéalo). {tono}"
+    # Charla (saludo, gracias, una broma) sin adjuntos: sin herramientas, más rápido y más natural
+    if not ctx.imagen and not ctx.archivo_id and es_charla(mensaje):
+        return _charla(ctx, [{"role": "system", "content": PERSONA + "\n" + trato}, *hist,
+                             {"role": "user", "content": mensaje}], client)
+    sistema = SYSTEM + "\n" + trato
     messages = [{"role": "system", "content": sistema}, *hist, {"role": "user", "content": _preambulo(ctx, mensaje)}]
     acciones = []
     own = client is None
     client = client or httpx.Client(timeout=180)
     try:
         for _ in range(MAX_ITER):
+            t0 = time.monotonic()
             r = client.post(f"{settings.ollama_url}/api/chat", json={
                 "model": settings.llm_model, "messages": messages, "tools": TOOLS, "stream": False,
                 "think": False, "options": {"temperature": 0.2}})
             r.raise_for_status()
+            maquina.registrar_latencia(time.monotonic() - t0)
             msg = r.json()["message"]
             messages.append(msg)
             calls = msg.get("tool_calls") or []

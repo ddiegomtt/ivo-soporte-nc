@@ -31,12 +31,6 @@ header .btn.ico{background:var(--gris);color:var(--txt)}
 header .btn{transition:transform .25s var(--spring),background .2s}
 .btn:active{transform:scale(.94)}
 
-/* barra de pestañas segmentada */
-nav{margin:0 14px 8px;padding:3px;border-radius:12px;background:var(--gris);border:0;backdrop-filter:none}
-nav button{border-radius:9px;padding:6px;font-size:13px;transition:color .2s,background .25s var(--suave)}
-nav button.on{background:var(--card);color:var(--txt);box-shadow:0 1px 3px rgba(0,0,0,.18),0 0 0 .5px rgba(0,0,0,.04)}
-[data-modo=oscuro] nav button.on{background:rgba(255,255,255,.16)}
-nav .badge{background:var(--bad);font-weight:600}
 section{padding:0 14px}
 section.on{animation:entra .35s var(--suave)}
 
@@ -86,18 +80,18 @@ section.on{animation:entra .35s var(--suave)}
 @keyframes punto{0%,80%,100%{transform:translateY(0);opacity:.45}40%{transform:translateY(-4px);opacity:1}}
 
 /* ---- vida del orbe flotante ---- */
-.vo.mira .vo-eyes,.vo.mira .vo-aface{animation:none!important;translate:var(--mx,0) var(--my,0);transition:translate .25s var(--suave)}
-.vo.mira .vo-face{animation:none!important;translate:calc(var(--mx,0)*.35) calc(var(--my,0)*.35);transition:translate .3s var(--suave)}
-.vo.dormido .eye{height:.16em!important;width:.72em!important;border-radius:.1em!important;animation:none!important;opacity:.85}
-.vo.dormido .vo-face{animation:respira 4.5s ease-in-out infinite!important}
-.vo.dormido .vo-glow{animation:respira 4.5s ease-in-out infinite;opacity:.22}
-.vo.bostezo .eye{height:.3em!important;width:.62em!important;animation:none!important;transition:height .5s}
-.vo.bostezo .vo-face{animation:bostezo 1.6s var(--suave)!important}
-.vo.feliz .eye{width:.92em!important;height:.5em!important;background-color:transparent!important;border-top-width:.2em!important;border-radius:.5em .5em 0 0!important;box-shadow:none!important;animation:none!important}
-.vo.salta{animation:salto .7s var(--spring)}
-.vo.despierta .vo-face{animation:despierta .8s var(--spring)!important}
+#alerta.mira #orbeAviso .vo-eyes,#alerta.mira #orbeAviso .vo-aface{animation:none!important;translate:var(--mx,0) var(--my,0);transition:translate .25s var(--suave)}
+#alerta.mira #orbeAviso .vo-face{animation:none!important;translate:calc(var(--mx,0)*.35) calc(var(--my,0)*.35);transition:translate .3s var(--suave)}
+#alerta.dormido #orbeAviso .eye{height:.16em!important;width:.72em!important;border-radius:.1em!important;animation:none!important;opacity:.85}
+#alerta.dormido #orbeAviso .vo-face{animation:respira 4.5s ease-in-out infinite!important}
+#alerta.dormido #orbeAviso .vo-glow{animation:respira 4.5s ease-in-out infinite;opacity:.22}
+#alerta.bostezo #orbeAviso .eye{height:.3em!important;width:.62em!important;animation:none!important;transition:height .5s}
+#alerta.bostezo #orbeAviso .vo-face{animation:bostezo 1.6s var(--suave)!important}
+#alerta.feliz #orbeAviso .eye{width:.92em!important;height:.5em!important;background-color:transparent!important;border-top-width:.2em!important;border-radius:.5em .5em 0 0!important;box-shadow:none!important;animation:none!important}
+#alerta.salta #orbeAviso{animation:salto .7s var(--spring)}
+#alerta.despierta #orbeAviso .vo-face{animation:despierta .8s var(--spring)!important}
 .vo-zz{position:absolute;right:-.2em;top:-.4em;pointer-events:none;font:700 1.6em/1 -apple-system,"Segoe UI",sans-serif;color:#d9dadc;opacity:0;text-shadow:0 1px 3px rgba(0,0,0,.5)}
-.vo.dormido .vo-zz{opacity:1}
+#alerta.dormido .vo-zz{opacity:1}
 .vo-zz i{position:absolute;font-style:normal;animation:zz 3.6s ease-in infinite;opacity:0}
 .vo-zz i:nth-child(2){animation-delay:1.2s;font-size:.75em}.vo-zz i:nth-child(3){animation-delay:2.4s;font-size:.55em}
 @keyframes respira{0%,100%{scale:1}50%{scale:1.03}}
@@ -105,4 +99,14 @@ section.on{animation:entra .35s var(--suave)}
 @keyframes salto{0%,100%{translate:0 0}40%{translate:0 -14%}70%{translate:0 2%}}
 @keyframes despierta{0%{scale:.94}60%{scale:1.05}100%{scale:1}}
 @keyframes zz{0%{opacity:0;transform:translate(0,0)}20%{opacity:.9}100%{opacity:0;transform:translate(.8em,-1.4em)}}
-@media (prefers-reduced-motion:reduce){.msg,section.on,.capa.on .panel,.vo.salta,.vo-zz i{animation:none!important}}
+@media (prefers-reduced-motion:reduce){.msg,section.on,.capa.on .panel,#alerta.salta #orbeAviso,.vo-zz i{animation:none!important}}
+
+/* ---- Administración: estado del servidor ---- */
+.medidor{margin:8px 0}.medidor .fila span{font-size:13px}.medidor .fila b{font-size:12px;font-weight:500;color:var(--sub)}
+.medidor .pista{height:6px;border-radius:6px;background:var(--gris);overflow:hidden;margin-top:4px}
+.medidor .pista i{display:block;height:100%;border-radius:6px;background:var(--ink);transition:width .6s var(--suave)}
+.medidor.ojo .pista i{background:var(--warn)}.medidor.mal .pista i{background:var(--bad)}
+.rec{display:flex;flex-direction:column;gap:2px;padding:9px 11px;border-radius:12px;background:var(--gris);margin-top:6px;border-left:3px solid var(--sub)}
+.rec b{font-size:13px}.rec span{font-size:12.5px;color:var(--sub)}
+.rec.alto{border-left-color:var(--bad)}.rec.medio{border-left-color:var(--warn)}.rec.info{border-left-color:var(--ok)}
+#actualizado .btn{margin-left:4px}
