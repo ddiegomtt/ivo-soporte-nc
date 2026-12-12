@@ -57,8 +57,8 @@ public sealed class PanelVentana : Window
         var cab = new DockPanel { Margin = new Thickness(28, 22, 24, 12) };
         var acciones = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top };
         acciones.Children.Add(filtros);
-        acciones.Children.Add(Ui.Icono("", "Actualizar", () => _ = Cargar()));
-        acciones.Children.Add(Ui.Icono("", "Abrir el chat", () => app.AbrirChat(false)));
+        acciones.Children.Add(Ui.Icono("\uE72C", "Actualizar", () => _ = Cargar()));
+        acciones.Children.Add(Ui.Icono("\uE8BD", "Abrir el chat", () => app.AbrirChat(false)));
         DockPanel.SetDock(acciones, Dock.Right); cab.Children.Add(acciones);
         cab.Children.Add(Ui.Pila(titulo, subtitulo));
         DockPanel.SetDock(cab, Dock.Top); der.Children.Add(cab);
@@ -77,10 +77,10 @@ public sealed class PanelVentana : Window
     {
         var d = new DockPanel { Margin = new Thickness(12, 16, 12, 12) };
         var grilla = new UniformGrid { Columns = 2, Margin = new Thickness(0, 0, 0, 8) };
-        grilla.Children.Add(Tile("hoy", "Hoy", "", "Acento"));
-        grilla.Children.Add(Tile("pendientes", "Pendientes", "", "Ojo"));
-        grilla.Children.Add(Tile("aprobar", "Por aprobar", "", "Mal"));
-        grilla.Children.Add(Tile("asignar", "Por asignar", "", "Bien"));
+        grilla.Children.Add(Tile("hoy", "Hoy", "\uE8D1", "Acento"));
+        grilla.Children.Add(Tile("pendientes", "Pendientes", "\uE8FD", "Ojo"));
+        grilla.Children.Add(Tile("aprobar", "Por aprobar", "\uE8FB", "Mal"));
+        grilla.Children.Add(Tile("asignar", "Por asignar", "\uE7F8", "Bien"));
         DockPanel.SetDock(grilla, Dock.Top); d.Children.Add(grilla);
         var pie = new DockPanel { Margin = new Thickness(4, 8, 0, 0) };
         pie.Children.Add(pieLateral);
@@ -88,7 +88,7 @@ public sealed class PanelVentana : Window
         var cab = Ui.Texto("Mis listas", 11.5, FontWeights.SemiBold, "Tenue", false); cab.Margin = new Thickness(8, 10, 0, 0);
         DockPanel.SetDock(cab, Dock.Top); d.Children.Add(cab);
         var estilo = (Style)Application.Current.Resources["ItemLateral"];
-        foreach (var (id, t, gl, col) in new[] { ("agenda", "Agenda", "", "Mal"), ("tiempos", "Tiempos", "", "Indigo") })
+        foreach (var (id, t, gl, col) in new[] { ("agenda", "Agenda", "\uE787", "Mal"), ("tiempos", "Tiempos", "\uE823", "Indigo") })
         {
             var sp = new DockPanel();
             var n = new TextBlock { FontSize = 12.5, Opacity = .7, VerticalAlignment = VerticalAlignment.Center };
@@ -294,7 +294,7 @@ public sealed class PanelVentana : Window
         txt.Children.Add(Ui.Nota(string.Join(" · ", partes)));
         Grid.SetColumn(txt, 1); g.Children.Add(txt);
         var der = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top };
-        if (c.S("prioridad") is "urgente" or "alta") { var f = Ui.Glifo("", 12, c.S("prioridad") == "urgente" ? "Mal" : "Ojo"); f.Margin = new Thickness(0, 2, 8, 0); f.ToolTip = "Prioridad " + c.S("prioridad"); der.Children.Add(f); }
+        if (c.S("prioridad") is "urgente" or "alta") { var f = Ui.Glifo("\uE7C1", 12, c.S("prioridad") == "urgente" ? "Mal" : "Ojo"); f.Margin = new Thickness(0, 2, 8, 0); f.ToolTip = "Prioridad " + c.S("prioridad"); der.Children.Add(f); }
         der.Children.Add(Edad(c.D("horas", -1) < 0 ? null : c.D("horas")));
         Grid.SetColumn(der, 2); g.Children.Add(der);
         sp.Children.Add(g);
@@ -371,7 +371,7 @@ public sealed class PanelVentana : Window
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         g.ColumnDefinitions.Add(new ColumnDefinition());
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var ic = Ui.Circulo("", "Mal", 26); ic.Margin = new Thickness(0, 0, 12, 0); ic.VerticalAlignment = VerticalAlignment.Top;
+        var ic = Ui.Circulo("\uE8FB", "Mal", 26); ic.Margin = new Thickness(0, 0, 12, 0); ic.VerticalAlignment = VerticalAlignment.Top;
         g.Children.Add(ic);
         var t = Ui.Pila(Ui.Texto($"{Etiquetas.GetValueOrDefault(s.S("accion"), s.S("accion"))} · {s.S("solicitante")}", 13.5, FontWeights.Medium),
                         Ui.Nota($"{id} · {Ui.Hace(s.D("horas"))} · hash {h8}"));
@@ -406,7 +406,7 @@ public sealed class PanelVentana : Window
             var af = e.S("af");
             var copiar = Ui.Pildora("Copiar", () => { Clipboard.SetText(af.Length > 0 ? af : e.S("serie")); subtitulo.Text = "Copiado " + (af.Length > 0 ? af : e.S("serie")); });
             var sub = string.Join(" · ", new[] { e.S("serie"), e.S("estado"), e.S("ubicacion"), e.S("sede") }.Where(x => x.Length > 0));
-            return (UIElement)Ui.Ajuste($"{(af.Length > 0 ? af : "sin código")}  {e.S("marca")} {e.S("modelo")}".Trim(), sub, copiar, "", "Gris");
+            return (UIElement)Ui.Ajuste($"{(af.Length > 0 ? af : "sin código")}  {e.S("marca")} {e.S("modelo")}".Trim(), sub, copiar, "\uE7F8", "Gris");
         }).ToArray();
         cuerpo.Children.Add(Ui.Bloque($"Equipos disponibles ({pa.I("equipos_total")})",
             "Según el inventario: estado Disponible, Bodega, Stock o Sin asignar. Se actualiza al importar el Excel desde el chat.",
@@ -460,7 +460,7 @@ public sealed class PanelVentana : Window
         Grid.SetColumn(t, 1); g.Children.Add(t);
         if (x.recId != null)
         {
-            var q = Ui.Icono("", "Cancelar recordatorio", () => _ = Accion(() => app.Api.Delete("/v1/recordatorios/" + x.recId)));
+            var q = Ui.Icono("\uE711", "Cancelar recordatorio", () => _ = Accion(() => app.Api.Delete("/v1/recordatorios/" + x.recId)));
             q.FontSize = 10; q.Width = 26; q.Height = 26;
             Grid.SetColumn(q, 2); g.Children.Add(q);
         }
@@ -478,7 +478,7 @@ public sealed class PanelVentana : Window
         stats.Children.Add(Stat(t.I("sin_asignar"), "Sin asignar", "Ojo", () => { filtro = "sin"; Ir("pendientes"); }));
         stats.Children.Add(Stat(t.I("mios"), "Asignados a mí", "Acento", () => { filtro = "mios"; Ir("pendientes"); }));
         cuerpo.Children.Add(stats);
-        cuerpo.Children.Add(Ui.Bloque(null, null, Ui.Ajuste("Tiempo típico de cierre", "Mediana de los casos cerrados en los últimos 30 días.", Ui.Texto(med, 15, FontWeights.Bold), "", "Indigo")));
+        cuerpo.Children.Add(Ui.Bloque(null, null, Ui.Ajuste("Tiempo típico de cierre", "Mediana de los casos cerrados en los últimos 30 días.", Ui.Texto(med, 15, FontWeights.Bold), "\uE823", "Indigo")));
         // barras por antigüedad (menos de 1 día, 1-2 días, 2-7 días, más de 7)
         var p = datos.A("pendientes").Select(c => c.D("horas")).ToList();
         var tramos = new[] { ("Menos de 24 h", p.Count(h => h < 24), "Bien"), ("1 a 2 días", p.Count(h => h >= 24 && h < 48), "Ojo"),

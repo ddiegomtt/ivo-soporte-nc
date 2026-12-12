@@ -5,6 +5,7 @@
   <Application.Resources>
     <!-- Colores del sistema al estilo de Apple (macOS/iOS 27). App.AplicarTema los cambia entre claro y oscuro. -->
     <SolidColorBrush x:Key="Fondo" Color="#1E1E20"/>
+    <SolidColorBrush x:Key="FondoVidrio" Color="#1E1E20"/>
     <SolidColorBrush x:Key="Lateral" Color="#28282B"/>
     <SolidColorBrush x:Key="Tarjeta" Color="#2C2C2F"/>
     <SolidColorBrush x:Key="Campo" Color="#1C1C1E"/>

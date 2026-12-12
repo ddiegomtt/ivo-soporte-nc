@@ -16,12 +16,14 @@ public sealed record Aviso(string Tipo, string Texto, string? CasoId, string? Ac
 /// hora a la derecha, texto y acciones. Máx. 3, no roban el foco y se van solos (esperan si el mouse está encima).</summary>
 public sealed class AvisosVentana : Window
 {
-    readonly StackPanel pila = new() { Margin = new Thickness(14) };
+    public const double Margen = 18;   // aire transparente para la sombra
+    readonly StackPanel pila = new() { Margin = new Thickness(Margen) };
     public event Action<Aviso>? Revisar;
     public event Action? Vacia;
     public int Segundos { get; set; } = 15;
     public double AnchoGlobo { get; set; } = 360;
     public Action? Recolocar { get; set; }
+    public bool OrbeDerecha { get; set; } = true;
 
     static readonly Dictionary<string, (string Etiqueta, string Color, string Glifo)> Tipos = new()
     {
@@ -48,15 +50,15 @@ public sealed class AvisosVentana : Window
 
     public void Mostrar(Aviso a, bool arriba)
     {
+        if (a.Tipo == "chat") { Poner(Globo(a), arriba); return; }
         var (et, col, gl) = Tipos.TryGetValue(a.Tipo, out var t) ? t : Tipos["otro"];
         var g = new Border
         {
             Width = AnchoGlobo, CornerRadius = new CornerRadius(22), Padding = new Thickness(13, 12, 14, 12), Margin = new Thickness(0, 5, 0, 5),
-            BorderThickness = new Thickness(.5), Effect = Ui.Sombra(30, .3), Cursor = Cursors.Hand,
-            RenderTransform = new TranslateTransform(0, arriba ? -18 : 18), Opacity = 0, Tag = DateTime.Now,
+            BorderThickness = new Thickness(1), Effect = Ui.Sombra(26, .3), Cursor = Cursors.Hand, Tag = DateTime.Now,
         };
         g.SetResourceReference(Border.BackgroundProperty, "GloboFondo");
-        g.SetResourceReference(Border.BorderBrushProperty, "GloboBorde");
+        g.BorderBrush = Ui.Brillo();
         var grid = new Grid();
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.ColumnDefinitions.Add(new ColumnDefinition());
@@ -79,7 +81,7 @@ public sealed class AvisosVentana : Window
         sp.Children.Add(acc);
         Grid.SetColumn(sp, 1); grid.Children.Add(sp);
         // botón de cerrar flotante, arriba a la izquierda (como en macOS al pasar el mouse)
-        var cerrar = new Border { Width = 20, Height = 20, CornerRadius = new CornerRadius(10), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(-20, -19, 0, 0), Visibility = Visibility.Hidden, BorderThickness = new Thickness(.5), Effect = Ui.Sombra(6, .25),
+        var cerrar = new Border { Width = 20, Height = 20, CornerRadius = new CornerRadius(10), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(-22, -20, 0, 0), Visibility = Visibility.Hidden, BorderThickness = new Thickness(.5), Effect = Ui.Sombra(6, .25),
             Child = Ui.Glifo("\uE711", 8, "Tinta") };
         ((TextBlock)cerrar.Child).HorizontalAlignment = HorizontalAlignment.Center;
         cerrar.SetResourceReference(Border.BackgroundProperty, "Tarjeta");
@@ -93,22 +95,60 @@ public sealed class AvisosVentana : Window
         luego.Click += (_, _) => Quitar(g);
         cerrar.MouseLeftButtonUp += (_, e) => { e.Handled = true; Quitar(g); };
         g.MouseLeftButtonUp += (_, e) => { if (e.OriginalSource is not Button && !(e.OriginalSource is FrameworkElement fe && fe.TemplatedParent is Button)) Abrir(); };
+        Poner(g, arriba);
+        var reloj = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
+        reloj.Tick += (_, _) => { var m = (int)(DateTime.Now - (DateTime)g.Tag).TotalMinutes; hace.Text = m < 1 ? "ahora" : $"hace {m} min"; if (!pila.Children.Contains(g)) reloj.Stop(); };
+        reloj.Start();
+    }
+
+    /// <summary>Respuesta del chat minimizado: burbuja gris de Mensajes con colita hacia el orbe, «IVO» arriba y la hora.</summary>
+    Border Globo(Aviso a)
+    {
+        var derecha = OrbeDerecha ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+        var cont = new StackPanel();
+        var cab = new DockPanel { Margin = new Thickness(14, 0, 14, 3) };
+        var hora = Ui.Texto(DateTime.Now.ToString("HH:mm"), 11, null, "Tenue", false);
+        DockPanel.SetDock(hora, Dock.Right); cab.Children.Add(hora);
+        cab.Children.Add(Ui.Texto("IVO", 11.5, FontWeights.SemiBold, "Tenue", false));
+        cont.Children.Add(cab);
+        var tb = new TextBlock { Text = a.Texto, TextWrapping = TextWrapping.Wrap, FontSize = 14, LineHeight = 19.5, MaxHeight = 19.5 * 7, TextTrimming = TextTrimming.WordEllipsis };
+        tb.SetResourceReference(TextBlock.ForegroundProperty, "Tinta");
+        var burbuja = new Border
+        {
+            Child = tb, Padding = new Thickness(14, 9, 14, 10), CornerRadius = OrbeDerecha ? new CornerRadius(20, 20, 6, 20) : new CornerRadius(20, 20, 20, 6), BorderThickness = new Thickness(1),
+            HorizontalAlignment = derecha, Effect = Ui.Sombra(22, .28), BorderBrush = Ui.Brillo(),
+        };
+        burbuja.SetResourceReference(Border.BackgroundProperty, "GloboFondo");
+        cont.Children.Add(burbuja);
+        var resp = Ui.Enlace("Responder", () => { });
+        resp.HorizontalAlignment = derecha; resp.Margin = new Thickness(10, 4, 10, 0); resp.FontSize = 12;
+        cont.Children.Add(resp);
+        var g = new Border { Width = AnchoGlobo, Child = cont, Margin = new Thickness(0, 5, 0, 5), Cursor = Cursors.Hand, Tag = DateTime.Now, Background = Brushes.Transparent };
+        void Abrir() { Quitar(g); a.AlAccion?.Invoke(); }
+        resp.Click += (_, _) => Abrir();
+        g.MouseLeftButtonUp += (_, e) => { if (e.OriginalSource is not Button) Abrir(); };
+        g.MouseRightButtonUp += (_, e) => { e.Handled = true; Quitar(g); };
+        g.ToolTip = "Clic: abrir el chat · clic derecho: descartar";
+        return g;
+    }
+
+    void Poner(Border g, bool arriba)
+    {
+        g.RenderTransform = new TranslateTransform(0, arriba ? -18 : 18); g.Opacity = 0;
         if (arriba) pila.Children.Add(g); else pila.Children.Insert(0, g);
         while (pila.Children.Count > 3) pila.Children.RemoveAt(arriba ? 0 : pila.Children.Count - 1);
         g.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(220)));
         ((TranslateTransform)g.RenderTransform).BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(520))
             { EasingFunction = new ElasticEase { Oscillations = 1, Springiness = 7, EasingMode = EasingMode.EaseOut } });
-        var vence = new DispatcherTimer { Interval = TimeSpan.FromSeconds(Segundos) };
+        var vence = new DispatcherTimer { Interval = TimeSpan.FromSeconds(Math.Max(Segundos, g.Child is StackPanel ? 25 : 0)) };
         vence.Tick += (_, _) => { if (g.IsMouseOver) return; vence.Stop(); Quitar(g); };
         vence.Start();
-        var reloj = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
-        reloj.Tick += (_, _) => { var m = (int)(DateTime.Now - (DateTime)g.Tag).TotalMinutes; hace.Text = m < 1 ? "ahora" : $"hace {m} min"; if (!pila.Children.Contains(g)) reloj.Stop(); };
-        reloj.Start();
         if (!IsVisible) Show();
         Dispatcher.BeginInvoke(() => Recolocar?.Invoke(), DispatcherPriority.Loaded);
     }
 
-    public double AltoContenido() { pila.Measure(new Size(AnchoGlobo + 28, double.PositiveInfinity)); return pila.DesiredSize.Height + 28; }
+    /// <summary>Alto de la ventana: DesiredSize ya incluye el margen de la pila.</summary>
+    public double AltoContenido() { pila.Measure(new Size(AnchoGlobo + 2 * Margen, double.PositiveInfinity)); return pila.DesiredSize.Height; }
 
     void Quitar(Border g)
     {

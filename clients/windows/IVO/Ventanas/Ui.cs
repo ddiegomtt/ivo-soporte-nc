@@ -24,7 +24,25 @@ public static class Ui
         w.FontSize = 13.5;
         w.UseLayoutRounding = true;
         TextOptions.SetTextFormattingMode(w, TextFormattingMode.Ideal);
-        try { w.Icon = BitmapFrame.Create(new Uri("pack://application:,,,/Recursos/ivo.ico")); } catch { }
+        try { w.Icon = (Application.Current as App)?.Logo ?? BitmapFrame.Create(new Uri("pack://application:,,,/Recursos/ivo.ico")); } catch { }
+        if (App.ConVidrio && w.AllowsTransparency == false)
+        {   // vidrio líquido: acrílico del sistema detrás de un fondo apenas translúcido
+            w.SetResourceReference(Control.BackgroundProperty, "FondoVidrio");
+            w.SourceInitialized += (_, _) => Ivo.Nucleo.Nativo.Vidrio(w, (Application.Current as App)?.Claro != true);
+        }
+    }
+
+    /// <summary>Borde de vidrio: luz arriba que se apaga hacia abajo (el canto iluminado del vidrio líquido).</summary>
+    public static Brush Brillo(double fuerza = 1)
+    {
+        var claro = (Application.Current as App)?.Claro == true;
+        byte a1 = (byte)Math.Clamp((claro ? 200 : 90) * fuerza, 0, 255), a2 = (byte)Math.Clamp((claro ? 40 : 18) * fuerza, 0, 255);
+        var b = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(.35, 1) };
+        b.GradientStops.Add(new GradientStop(System.Windows.Media.Color.FromArgb(a1, 255, 255, 255), 0));
+        b.GradientStops.Add(new GradientStop(System.Windows.Media.Color.FromArgb(a2, 255, 255, 255), .45));
+        b.GradientStops.Add(new GradientStop(System.Windows.Media.Color.FromArgb((byte)(a2 * 2), claro ? (byte)0 : (byte)255, claro ? (byte)0 : (byte)255, claro ? (byte)0 : (byte)255), 1));
+        b.Freeze();
+        return b;
     }
 
     static void Color(FrameworkElement e, DependencyProperty p, string? clave) { if (clave != null) e.SetResourceReference(p, clave); }

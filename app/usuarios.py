@@ -410,7 +410,7 @@ class Store:
 
     # --- usuarios ----------------------------------------------------------------------
     def listar(self) -> list[dict]:
-        rows = self.con.execute("SELECT upn, nombre, rol, scopes, activo, totp_activo, pass_hash IS NOT NULL AS con_pass, "
+        rows = self.con.execute("SELECT upn, nombre, rol, scopes, activo, totp_activo, pass_hash IS NOT NULL AS con_pass, telefono, "
                                 "creado_en, actualizado_en FROM usuarios "
                                 "ORDER BY activo DESC, rol, upn").fetchall()
         return [{**dict(r), "scopes": sorted(filter(None, r["scopes"].split(","))), "activo": bool(r["activo"]),
@@ -450,7 +450,7 @@ class Store:
         return self.con.execute("SELECT count(*) FROM usuarios WHERE rol='admin' AND activo=1 AND upn<>?",
                                 (excepto,)).fetchone()[0]
 
-    def actualizar(self, admin: str, upn: str, *, nombre=None, scopes=None, rol=None, activo=None) -> dict:
+    def actualizar(self, admin: str, upn: str, *, nombre=None, scopes=None, rol=None, activo=None, telefono=None) -> dict:
         u = self.obtener(upn)
         if rol is not None and rol not in ROLES:
             raise UsuarioError("Rol inválido")
@@ -464,6 +464,13 @@ class Store:
             sc = self._scopes(scopes); sets.append("scopes=?"); args.append(sc); cambios.append("permisos=" + sc)
         if rol is not None:
             sets.append("rol=?"); args.append(rol); cambios.append("rol=" + rol)
+        if telefono is not None:
+            from app.mensajes import MensajeError, normalizar
+            try:
+                tel = normalizar(telefono) if telefono.strip() else None
+            except MensajeError as e:
+                raise UsuarioError(str(e)) from e
+            sets.append("telefono=?"); args.append(tel); cambios.append("teléfono")
         if activo is not None:
             sets.append("activo=?"); args.append(int(bool(activo))); cambios.append("activo" if activo else "desactivado")
         if not sets:

@@ -76,7 +76,7 @@ public partial class App : Application
         bandeja.TrayLeftMouseUp += (_, _) => { if (chat?.IsVisible == true) VolverAlOrbe(); else AbrirChat(false); };
         bandeja.ForceCreate(false);
 
-        revisarVersion.Tick += async (_, _) => await BuscarVersion();
+        revisarVersion.Tick += async (_, _) => { await BuscarVersion(); await InformarEquipo(); };
         atajos = new Atajos();
         atajos.Registrar(1, 'J', () => AbrirChat(true));
         atajos.Registrar(2, 'K', AlternarOrbe);
@@ -174,6 +174,7 @@ public partial class App : Application
         _ = chat!.CargarComandos();
         _ = RefrescarContadores();
         _ = Agentes();
+        _ = InformarEquipo();
         revisarVersion.Start();
         _ = Task.Delay(TimeSpan.FromSeconds(20)).ContinueWith(_ => Dispatcher.BeginInvoke(async () => await BuscarVersion()));
         if (!P("presentado", false)) Presentar();
@@ -183,8 +184,8 @@ public partial class App : Application
     {
         if (orbe != null) return;
         orbe = new OrbeVentana();
-        orbe.Clic += () => AbrirChat(false);
-        orbe.Movido += () => { Esc.TomarAncla(orbe); Esc.ColocarOrbe(orbe); RecolocarAvisos(); };
+        orbe.Clic += () => { orbe.Orbe.Saltar(); if (chat?.IsVisible == true) VolverAlOrbe(); else AbrirChat(false); };
+        orbe.Movido += () => { Esc.TomarAncla(orbe); Esc.ColocarOrbe(orbe); RecolocarAvisos(); if (chat?.IsVisible == true) ColocarChat(); };
         orbe.MouseRightButtonUp += (_, e) => { var m = Menu(); m.PlacementTarget = orbe; m.IsOpen = true; e.Handled = true; };
         avisos = new AvisosVentana();
         avisos.Recolocar = RecolocarAvisos;
@@ -218,21 +219,27 @@ public partial class App : Application
         try { return Prefs[k] is JsonNode n ? n.GetValue<T>() : def; } catch { return def; }
     }
 
-    public async Task GuardarPref(string k, object v)
+    public Task GuardarPref(string k, object v) => GuardarPrefs(new System.Collections.Generic.Dictionary<string, object> { [k] = v });
+
+    /// <summary>Guarda varias preferencias de una vez (botón «Guardar cambios» de Configuración) y las aplica.</summary>
+    public async Task GuardarPrefs(System.Collections.Generic.Dictionary<string, object> cambios)
     {
-        Prefs[k] = JsonValue.Create(v);
+        if (cambios.Count == 0) return;
+        foreach (var (k, v) in cambios) Prefs[k] = JsonValue.Create(v);
         AplicarPrefs();
         try
         {
-            var r = await Api.Put("/v1/preferencias", new System.Collections.Generic.Dictionary<string, object> { [k] = v });
-            if (r?["datos"] is JsonObject d) Prefs = (JsonObject)d.DeepClone();
+            var r = await Api.Put("/v1/preferencias", cambios);
+            if (r?["datos"] is JsonObject d) { Prefs = (JsonObject)d.DeepClone(); AplicarPrefs(); }
         }
-        catch (Exception ex) { Registro("pref " + k + ": " + ex.Message); throw; }
+        catch (Exception ex) { Registro("prefs: " + ex.Message); throw; }
     }
 
     public void AplicarPrefs()
     {
         AplicarTema(Prefs.S("modo", "oscuro"));
+        var tema = Prefs.S("tema", "grafito"); var cara = Prefs.S("cara", "pildora");
+        if (tema != Orbe.TemaGlobal || cara != Orbe.CaraGlobal || logo == null) { Orbe.Aplicar(tema, cara); PonerLogo(); }
         Sonidos.Activos = P("sonidos", true);
         Esc.TamOrbe = Math.Clamp(P("orbe_tam", 72.0), 48, 112);
         Esc.Esquina = Prefs.S("posicion", "abajo-derecha");
@@ -281,10 +288,33 @@ public partial class App : Application
                 ("Bien", "#30D158"), ("Ojo", "#FF9F0A"), ("Mal", "#FF453A"), ("Morado", "#BF5AF2"), ("Indigo", "#5E5CE6"), ("Celeste", "#64D2FF"),
                 ("Gris", "#8E8E93"), ("Rosa", "#FF375F"), ("Amarillo", "#FFD60A") };
         foreach (var (k, c) in paleta) Pon(k, c);
+        // vidrio líquido con poca transparencia: fondo de ventana y barra lateral dejan ver apenas el escritorio
+        var fondo = paleta.First(p => p.Item1 == "Fondo").Item2[1..]; var lat = paleta.First(p => p.Item1 == "Lateral").Item2[1..];
+        Pon("FondoVidrio", "#" + (ConVidrio ? (claro ? "DE" : "D6") : "FF") + fondo);
+        if (ConVidrio) Pon("Lateral", "#" + (claro ? "80" : "70") + lat);
         Claro = claro;
+        if (ConVidrio) foreach (Window w in Windows) if (!w.AllowsTransparency) Nativo.Vidrio(w, !claro);
     }
 
     public bool Claro { get; private set; }
+
+    /// <summary>¿Windows 11 22H2 o más nuevo? Ahí las ventanas usan el vidrio (acrílico) del sistema.</summary>
+    public static bool ConVidrio { get; } = Environment.OSVersion.Version.Build >= 22621;
+
+    BitmapSource? logo;
+    /// <summary>El ícono de las ventanas y de la bandeja es el orbe elegido (cara y colores).</summary>
+    void PonerLogo()
+    {
+        try
+        {
+            logo = Orbe.Imagen(64);
+            foreach (Window w in Windows) if (w is not OrbeVentana and not AvisosVentana) w.Icon = logo;
+            if (bandeja != null) bandeja.IconSource = Orbe.Imagen(32);
+        }
+        catch (Exception ex) { Registro("logo: " + ex.Message); }
+    }
+
+    public ImageSource? Logo => logo;
 
     // ---------------- orbe, chat y avisos ----------------
     ContextMenu Menu()
@@ -299,9 +329,10 @@ public partial class App : Application
         m.Items.Add(It("Abrir chat", "Ctrl+Alt+J", "\uE8BD", () => AbrirChat(false)));
         m.Items.Add(It("Abrir Panel", "", "\uE80A", () => AbrirPanel()));
         m.Items.Add(It("Configuración", "", "\uE713", AbrirConfig));
+        m.Items.Add(It("Actualizar IVO", "", "\uE896", () => _ = ActualizarDesdeMenu()));
         m.Opened += (_, _) =>
         {
-            while (m.Items.Count > 3) m.Items.RemoveAt(3);
+            while (m.Items.Count > 4) m.Items.RemoveAt(4);
             if (Api.ConSesion && orbe != null)
                 m.Items.Add(It(Cfg.Minimizado ? "Mostrar orbe" : "Ocultar orbe", "Ctrl+Alt+K", Cfg.Minimizado ? "\uE7B3" : "\uED1A", AlternarOrbe));
             m.Items.Add(new Separator());
@@ -312,7 +343,7 @@ public partial class App : Application
 
     void MostrarOrbe()
     {
-        if (orbe == null || Cfg.Minimizado || chat?.IsVisible == true) return;
+        if (orbe == null || Cfg.Minimizado) return;
         Esc.ColocarOrbe(orbe);
         if (!orbe.IsVisible) { orbe.Show(); Esc.ColocarOrbe(orbe); }
     }
@@ -330,22 +361,41 @@ public partial class App : Application
         }
         if (Cfg.Minimizado) { Cfg.Minimizado = false; Cfg.Guardar(); }
         avisos?.Limpiar();
-        orbe?.Hide();
+        MostrarOrbe();
         if (!chat.IsVisible)
         {
             chat.Show();
-            Esc.ColocarJunto(chat, chat.Width, chat.Height, false);
-            Ui.Entrar((FrameworkElement)chat.Content, 14);
+            ColocarChat();
+            chat.Aparecer(Esc.Arriba, Esc.Derecha);
         }
         chat.Activate();
         Nativo.SetForegroundWindow(Nativo.Hwnd(chat));
         _ = RefrescarContadores();
     }
 
+    /// <summary>El chat se apoya sobre el orbe (o bajo él si el orbe está arriba), sin taparlo.</summary>
+    public void ColocarChat()
+    {
+        if (chat == null) return;
+        Esc.ColocarChat(chat, chat.Width, chat.Height, ChatVentana.Margen);
+    }
+
     public void VolverAlOrbe()
     {
         chat?.Hide();
         MostrarOrbe();
+    }
+
+    /// <summary>Respuesta de IVO con el chat minimizado: globo de conversación junto al orbe (como Mensajes de iOS).</summary>
+    public void GloboRespuesta(string texto)
+    {
+        if (avisos == null || orbe == null) return;
+        if (Cfg.Minimizado) { bandeja?.ShowNotification("IVO", texto); return; }
+        MostrarOrbe();
+        orbe.Orbe.Despertar(true);
+        orbe.Orbe.Asentir();
+        avisos.OrbeDerecha = Esc.Derecha;
+        avisos.Mostrar(new Aviso("chat", texto, null, "Responder", () => AbrirChat(false)), Esc.Arriba);
     }
 
     void AlternarOrbe()
@@ -425,7 +475,7 @@ public partial class App : Application
     void RecolocarAvisos()
     {
         if (avisos == null || avisos.Cantidad == 0) return;
-        Esc.ColocarJunto(avisos, avisos.AnchoGlobo + 16, avisos.AltoContenido(), true);
+        Esc.ColocarAvisos(avisos, avisos.AnchoGlobo + 2 * AvisosVentana.Margen, avisos.AltoContenido(), AvisosVentana.Margen);
     }
 
     void LlegoAviso(JsonNode n)
@@ -472,8 +522,17 @@ public partial class App : Application
         if (!ocupado && (DateTime.Now - cursorQuieto).TotalSeconds > 75) { o.Dormir(); return; }
         if (!ocupado && DateTime.Now > proximoGesto)
         {
-            proximoGesto = DateTime.Now.AddSeconds(45 + azar.Next(60));
-            if (azar.Next(2) == 0) o.Saltar(); else o.Feliz(1400);
+            proximoGesto = DateTime.Now.AddSeconds(30 + azar.Next(50));
+            switch (azar.Next(7))
+            {
+                case 0: o.Saltar(); break;
+                case 1: o.Feliz(1400); break;
+                case 2: o.Guinar(); break;
+                case 3: o.MirarAlrededor(); break;
+                case 4: o.Girar(); break;
+                case 5: o.Destellar(); break;
+                default: o.Bostezar(); break;
+            }
         }
     }
 
@@ -513,6 +572,18 @@ public partial class App : Application
         catch (Exception ex) { Registro("agentes: " + ex.Message); }
     }
 
+    /// <summary>Envía al servidor las apps de Microsoft 365 de este PC, para que IVO pueda responder sobre ellas.</summary>
+    public async Task<JsonObject?> InformarEquipo()
+    {
+        try
+        {
+            var o = await Task.Run(Equipo.Revisar);
+            await Api.Post("/v1/yo/equipo", new { equipo = Environment.MachineName, datos = o });
+            return o;
+        }
+        catch (Exception ex) { Registro("equipo: " + ex.Message); return null; }
+    }
+
     // ---------------- actualizaciones ----------------
     public async Task<string?> BuscarVersion(bool manual = false)
     {
@@ -529,6 +600,29 @@ public partial class App : Application
             return v;
         }
         catch (Exception ex) { Registro("versión: " + ex.Message); return null; }
+    }
+
+    /// <summary>Botón «Actualizar»: si eres admin, el servidor primero trae de GitHub el último instalador; luego,
+    /// si hay una versión más nueva, se descarga, se verifica y se instala sola (IVO se cierra y vuelve a abrir).</summary>
+    public async Task<string> ActualizarAhora()
+    {
+        if (EsAdmin)
+        {
+            try { await Api.Post("/v1/admin/actualizaciones/github"); }
+            catch (ApiError ex) when (ex.Estado == 409) { Registro("github: " + ex.Message); if (!ex.Message.Contains("GITHUB_TOKEN")) throw; }
+        }
+        var r = await Api.Get("/v1/app/windows");
+        var v = r.S("version");
+        if (string.IsNullOrEmpty(v) || !Version.TryParse(v, out var nueva) || !Version.TryParse(Api.Version, out var actual) || nueva <= actual)
+            return "Ya tienes la última versión (" + Api.Version + ").";
+        await Actualizar(r!);
+        return "Instalando " + v + "…";
+    }
+
+    async Task ActualizarDesdeMenu()
+    {
+        try { var t = await ActualizarAhora(); if (!actualizando) MostrarAviso(new Aviso("actualizacion", t, null)); }
+        catch (Exception ex) { MostrarAviso(new Aviso("otro", "No pude actualizar: " + ex.Message, null)); }
     }
 
     public async Task Actualizar(JsonNode info)

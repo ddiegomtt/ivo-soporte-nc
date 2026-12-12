@@ -11,7 +11,7 @@ import time
 
 import httpx
 
-from app import approvals, casos, drafts, estilo, files, prefs
+from app import approvals, buzon, casos, drafts, estilo, files, prefs
 from app import sistema as maquina
 from app.config import settings
 from app.mail_templates import PLANTILLAS
@@ -29,6 +29,12 @@ _CHARLA = __import__("re").compile(
     r"un chiste|te quiero|eres (genial|bac[aá]n|lo m[aá]ximo)|buena|bac[aá]n|genial|perfecto|listo|todo bien)\b")
 _TRABAJO = __import__("re").compile(r"(?i)\b(com\s*-?\d+|serie|equipo|notebook|ticket|caso|correo|asign|devol|prest|"
                                     r"cambio|inventario|pendiente|recu[eé]rd|agend|aranda|excel|usuario|clave)\w*")
+_PIDE_CORREOS = __import__("re").compile(
+    r"(?i)\b(correos?|mails?|outlook|bandeja|enviados)\b")
+_VERBO_CORREO = __import__("re").compile(
+    r"(?i)\b(revis|busc|encontr|encuentr|le[eé]|lee|mira|mu[eé]str|resum|qu[eé]\s+(lleg|hay|me)|lleg|hay|dime|cu[aá]nt)\w*")
+_PIDE_APPS = __import__("re").compile(r"(?i)\b(apps?|aplicaciones|programas|office|m365|microsoft\s*365|teams|word|excel|outlook)\b"
+                                      r".*\b(instalad|tengo|versi[oó]n|hay|tiene)\w*|\b(instalad|versi[oó]n)\w*.*\b(office|m365|365|teams)\b")
 _PIDE_IMPORTAR = __import__("re").compile(
     r"(?i)\b(actualiz|carg|import|sub|reemplaz|sincroniz|agreg)\w*\b.*\b(base|inventario|equipos|bd|datos)\b")
 
@@ -40,7 +46,9 @@ amable y vuelve a lo tuyo. No finjas ser humano: si preguntan, eres el asistente
 Lo que sabes hacer: leer los correos que llegan y armar casos (cuentas, tickets, cambios, asignaciones,
 devoluciones, préstamos, bajas); buscar equipos en el inventario; leer etiquetas en fotos (COM, serie);
 preparar solicitudes que quedan pendientes de aprobación; redactar borradores de correo; agendar y recordar;
-importar el Excel de equipos a la base (con aprobación); dar estadísticas del inventario; y los comandos /
+importar el Excel de equipos a la base (con aprobación); dar estadísticas del inventario; buscar y leer en el
+correo de Outlook del usuario (Bandeja y Enviados, por tema, persona, COM o fecha: asignaciones, devoluciones,
+cambios, lo que llegó ayer); ver las apps de Microsoft 365 instaladas en su PC; y los comandos /
 (con /ayuda los ves). Responde en español de Chile, breve; sin listas largas salvo que las pidan."""
 
 SYSTEM = PERSONA + """
@@ -60,6 +68,11 @@ Reglas:
   usa importar_inventario: compara con la base y deja la actualización pendiente de aprobación. Para
   preguntas como «cuántos equipos hay» usa estadisticas_inventario. Para analizar el archivo sin tocar la
   base usa analizar_archivo.
+- SÍ tienes acceso al correo de Outlook del usuario mediante buscar_correos (lo ejecuta el agente de su PC). Úsalo
+  para «revisa los correos de ayer», «busca la asignación de la COM 1234», «qué me mandó Juan sobre el cambio».
+  Nunca digas que no tienes acceso al correo: si la herramienta falla, explica el error que devolvió.
+  Al resumir correos di fecha, remitente y asunto; no copies cuerpos completos.
+- Apps de Microsoft 365 / Office del PC (versiones, canal, Teams, OneDrive): usa apps_m365.
 - El usuario también puede usar comandos rápidos (/ayuda los lista).
 Plantillas de correo disponibles: {", ".join(PLANTILLAS)}."""
 
@@ -116,6 +129,19 @@ TOOLS = [
                        "modelo, colaborador, correo, sede...), compara y deja la importación pendiente de aprobación.",
         "parameters": {"type": "object", "properties": {"hoja": {"type": "string",
                        "description": "Nombre de la hoja, si el usuario la indicó"}}}}},
+    {"type": "function", "function": {
+        "name": "buscar_correos",
+        "description": "Busca en el correo de Outlook del usuario (Bandeja de entrada con subcarpetas y Enviados). "
+                       "texto: palabras a buscar en asunto, cuerpo, remitente o destinatarios (COM, serie, nombre, "
+                       "'asignación', 'devolución'...); vacío = todos. cuando: periodo en palabras ('ayer', 'hoy', "
+                       "'la semana pasada', 'el lunes', '15/12', 'últimos 7 días'); vacío = últimos 120 días.",
+        "parameters": {"type": "object", "properties": {
+            "texto": {"type": "string"}, "cuando": {"type": "string"},
+            "carpeta": {"type": "string", "enum": ["todos", "entrada", "enviados"]}}}}},
+    {"type": "function", "function": {
+        "name": "apps_m365", "description": "Apps de Microsoft 365/Office instaladas en el PC del usuario "
+                                           "(versión, canal, arquitectura, Teams, OneDrive, Outlook nuevo).",
+        "parameters": {"type": "object", "properties": {"equipo": {"type": "string"}}}}},
     {"type": "function", "function": {
         "name": "estadisticas_inventario",
         "description": "Resumen de la base de equipos: total, asignados, sin asignar, por estado, marca y sede.",
@@ -258,6 +284,14 @@ def _estadisticas(ctx: Ctx) -> dict:
     return inventario.estadisticas(ctx.con)
 
 
+def _correos(ctx: Ctx, texto: str = "", cuando: str = "", carpeta: str = "todos") -> dict:
+    return buzon.buscar(ctx.con, ctx.user, texto, cuando, carpeta)
+
+
+def _apps(ctx: Ctx, equipo: str = "") -> dict:
+    return buzon.apps_equipo(ctx.con, ctx.user, equipo)
+
+
 def texto_importacion(r: dict) -> str:
     """Respuesta fija (no depende del modelo) para una vista previa de importación."""
     ej = "; ".join(
@@ -273,7 +307,7 @@ def texto_importacion(r: dict) -> str:
 
 HANDLERS = {"importar_inventario": _importar, "estadisticas_inventario": _estadisticas, "recordar": _recordar, "agendar": _agendar, "listar_casos": _listar_casos, "gestionar_caso": _gestionar, "ticket_respaldo": _ticket,
             "buscar_equipo": _buscar, "crear_solicitud": _crear, "generar_borrador": _borrador,
-            "analizar_archivo": _analizar}
+            "analizar_archivo": _analizar, "buscar_correos": _correos, "apps_m365": _apps}
 
 
 def run_tool(ctx: Ctx, name: str, args) -> dict:
@@ -326,6 +360,23 @@ def _charla(ctx: Ctx, messages: list[dict], client: httpx.Client | None) -> dict
             client.close()
 
 
+def _consulta_directa(ctx: Ctx, mensaje: str, acciones: list) -> str:
+    """El modelo local (4B) a veces no llama la herramienta y dice que no tiene acceso: si el mensaje pide revisar
+    correos o las apps del PC, se consulta antes y el resultado va con la pregunta."""
+    m = mensaje or ""
+    if _PIDE_CORREOS.search(m) and _VERBO_CORREO.search(m) and not ctx.archivo_id:
+        cuando = m if buzon.rango(m) != (None, None) else ""
+        carpeta = "enviados" if __import__("re").search(r"(?i)\b(envi[eé]|mand[eé]|enviados)\b", m) else "todos"
+        res = _correos(ctx, buzon.terminos(m), cuando, carpeta)
+        acciones.append({"herramienta": "buscar_correos", "resultado": res})
+        return "[Resultado de buscar_correos en su Outlook: " + json.dumps(res, ensure_ascii=False, default=str)[:MAX_TOOL_CHARS] + "]\n"
+    if _PIDE_APPS.search(m):
+        res = _apps(ctx)
+        acciones.append({"herramienta": "apps_m365", "resultado": res})
+        return "[Resultado de apps_m365: " + json.dumps(res, ensure_ascii=False, default=str)[:MAX_TOOL_CHARS] + "]\n"
+    return ""
+
+
 def chat(ctx: Ctx, mensaje: str, historial: list[dict] | None = None, client: httpx.Client | None = None) -> dict:
     if "chat" not in ctx.scopes:
         return {"respuesta": "Tu clave no tiene permiso de chat.", "acciones": []}
@@ -349,8 +400,10 @@ def chat(ctx: Ctx, mensaje: str, historial: list[dict] | None = None, client: ht
         return _charla(ctx, [{"role": "system", "content": PERSONA + "\n" + trato}, *hist,
                              {"role": "user", "content": mensaje}], client)
     sistema = SYSTEM + "\n" + trato
-    messages = [{"role": "system", "content": sistema}, *hist, {"role": "user", "content": _preambulo(ctx, mensaje)}]
     acciones = []
+    previo = _consulta_directa(ctx, mensaje, acciones)
+    messages = [{"role": "system", "content": sistema}, *hist,
+                {"role": "user", "content": previo + _preambulo(ctx, mensaje)}]
     own = client is None
     client = client or httpx.Client(timeout=180)
     try:

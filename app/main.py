@@ -16,7 +16,7 @@ import asyncio
 
 from app import approvals, assistant, casos, comandos, db, drafts, executors, files, notify, prefs
 from app import recordatorios as rec
-from app import correo_smtp, ms_login, security, usuarios
+from app import actualizador, buzon, correo_smtp, mensajes, ms_login, security, usuarios
 from app.fechas import TZ
 from app.config import settings
 from app.matching import build_propuesta
@@ -27,7 +27,7 @@ from app.mail_templates import render as render_plantilla
 from app.security import is_approver, require_admin, require_principal, require_scope, require_user, setup_logging
 
 setup_logging()
-app = FastAPI(title="IVO · Soporte TI", version="0.14.0", docs_url="/docs")
+app = FastAPI(title="IVO · Soporte TI", version="0.15.0", docs_url="/docs")
 con = db.connect()
 User = Annotated[str, Depends(require_user)]
 Creador = Annotated[str, Depends(require_scope("crear"))]
@@ -97,6 +97,7 @@ class UsuarioPatch(BaseModel):
     scopes: list[str] | None = None
     rol: str | None = None
     activo: bool | None = None
+    telefono: str | None = None     # celular para el enlace por SMS o WhatsApp ("" lo borra)
 
 
 class ClaveIn(BaseModel):
@@ -316,6 +317,8 @@ def admin_2fa_reset(upn: str, admin: Admin, clave: Clave = "", otp: Otp = ""):
 class InvitacionIn(BaseModel):
     tipo: Literal["invitacion", "restablecer"] = "invitacion"
     enviar: bool = False            # true: el agente Outlook del admin ENVÍA el correo de acceso al usuario
+    canal: Literal["correo", "sms", "whatsapp"] = "correo"
+    telefono: str = ""              # si viene, se guarda como el celular del usuario
 
 
 @app.post("/v1/admin/usuarios/{upn}/invitacion")
@@ -327,6 +330,19 @@ def admin_invitar(upn: str, i: InvitacionIn, admin: Admin, clave: Clave = "", ot
         u = USUARIOS.obtener(upn)
     except usuarios.UsuarioError as e:
         raise _u_err(e) from e
+    if i.enviar and i.canal in ("sms", "whatsapp"):
+        try:
+            if i.telefono.strip():
+                u = USUARIOS.actualizar(admin, upn, telefono=i.telefono)
+            if not u.get("telefono"):
+                raise HTTPException(422, "Agrega el celular del usuario para enviarle el enlace")
+            res = mensajes.enviar(con, USUARIOS._f, i.canal, u["telefono"], inv["url"], i.tipo)
+        except (mensajes.MensajeError, usuarios.UsuarioError) as e:
+            db.audit(con, admin, "admin:invitacion_error", detalle=f"{upn} · {i.canal} · {e}")
+            raise HTTPException(422, str(e)) from e
+        db.audit(con, admin, "admin:invitacion_enviada", detalle=f"{upn} · {res['via']}")
+        inv.update(res)
+        return _con_clave(inv)
     if i.enviar:
         # Destinatario fijo (el propio usuario) y texto fijo: única plantilla que IVO envía sola.
         # 1) casilla SMTP dedicada si está configurada; 2) si no (o falla), el agente Outlook del admin.
@@ -375,6 +391,25 @@ def admin_correo_guardar(c: SmtpIn, admin: Admin, clave: Clave = "", otp: Otp = 
         return correo_smtp.guardar(con, USUARIOS._f, admin, c.host, c.puerto, c.usuario, c.password, c.remitente,
                                   c.nombre, c.tipo)
     except correo_smtp.SmtpError as e:
+        raise HTTPException(422, str(e)) from e
+
+
+class CanalesIn(BaseModel):
+    sms_remitente: str = "IVOSoporte"
+    wa_numero: str = ""
+    wa_plantilla: int | None = None
+
+
+@app.get("/v1/admin/canales")
+def ver_canales(admin: Admin):
+    return mensajes.leer_canales(con)
+
+
+@app.put("/v1/admin/canales")
+def poner_canales(c: CanalesIn, admin: Admin):
+    try:
+        return mensajes.guardar_canales(con, admin, c.sms_remitente, c.wa_numero, c.wa_plantilla)
+    except mensajes.MensajeError as e:
         raise HTTPException(422, str(e)) from e
 
 
@@ -555,6 +590,17 @@ async def app_windows(user: User):
     ver, f = lista[-1]
     return {"version": ".".join(map(str, ver)), "archivo": f.name, "url": f"/descargas/{f.name}",
             "sha256": await run_in_threadpool(_sha256, f), "bytes": f.stat().st_size}
+
+
+@app.post("/v1/admin/actualizaciones/github")
+async def traer_de_github(user: Admin):
+    """Botón «Actualizar»: trae el último instalador compilado en GitHub Actions (solo descarga)."""
+    try:
+        r = await run_in_threadpool(actualizador.traer)
+    except actualizador.ActualizacionError as e:
+        raise HTTPException(409, str(e)) from e
+    db.audit(con, user, "admin:actualizacion", None, f"GitHub {r['version']} ({r.get('commit', '')})")
+    return r
 
 
 @app.get("/descargas/{nombre}")
@@ -931,6 +977,41 @@ def ingerir_correo(c: CorreoIn, user: Lector):
             return casos.ingerir_correo(con, **c.model_dump(), buzon=user)
     except casos.CasoError as e:
         raise _caso_err(e) from e
+
+
+# --- Búsqueda en Outlook a pedido del chat (la ejecuta el agente del PC del usuario) ---
+@app.get("/agent/busquedas")
+def busquedas_pendientes(user: Lector):
+    return buzon.pendientes(con, user)
+
+
+class BusquedaRes(BaseModel):
+    resultados: list[dict] = []
+    error: str = ""
+
+
+@app.post("/agent/busquedas/{bid}")
+def busqueda_resultado(bid: str, r: BusquedaRes, user: Lector):
+    if not buzon.responder(con, user, bid, r.resultados, r.error):
+        raise HTTPException(404, "búsqueda no existe")
+    return {"ok": True}
+
+
+# --- Apps de Microsoft 365 instaladas en el PC (las informa la app de Windows) ----
+class EquipoIn(BaseModel):
+    equipo: str
+    datos: dict
+
+
+@app.post("/v1/yo/equipo")
+def informar_equipo(e: EquipoIn, user: Chat):
+    buzon.guardar_equipo(con, user, e.equipo, e.datos)
+    return {"ok": True}
+
+
+@app.get("/v1/yo/equipo")
+def ver_equipo(user: Chat, equipo: str = ""):
+    return buzon.apps_equipo(con, user, equipo)
 
 
 # --- Avisos: stream para la burbuja + Web Push para el celular -------------------

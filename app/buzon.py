@@ -1,0 +1,175 @@
+"""Búsqueda en el correo de Outlook del usuario, a pedido del chat.
+
+El correo no se copia al servidor: el chat deja una búsqueda en cola, el agente Outlook del PC del usuario (COM,
+su propia sesión M365) la ejecuta en Bandeja de entrada (con subcarpetas) y Enviados, y devuelve hasta 15
+coincidencias con un extracto. El resultado se lee una vez y se borra. Todo queda en la red interna y el modelo
+local; los extractos pasan por redact_secrets (sin contraseñas, tokens ni RUT).
+
+También guarda el último informe de apps de Microsoft 365 instaladas en cada PC (lo envía la app de Windows)."""
+from __future__ import annotations
+
+import json
+import re
+import time
+import uuid
+from datetime import date, timedelta
+
+from app import fechas
+from app.security import redact_secrets
+
+ESPERA_SEG = 40
+MAX_RESULTADOS = 15
+DIAS_DEFECTO = 120
+_PALABRAS_VACIAS = set("""a al algo alguna algun algún ayer anteayer antes busca buscame búscame buscar busques correo correos
+cual cuál cuales cuáles da dame de del desde dia día dias días dice dijo el ella en entre era es esa ese eso esta este
+esto hay hoy info informacion información la las le lee leer lo los mail mails me mi mis mira mostrar muestra outlook
+para pasada pasado por que qué quien quién revisa revisame revísame revisar se semana sobre su sus te tengo tiene
+todo todos tu un una uno unos ver y ya bandeja llego llegó llegaron enviado enviados envie envié mande mandé mes
+ultimo último ultimos últimos ultima última hasta hace con sin cuando cuándo correo electronico electrónico""".split())
+_DIAS = fechas.DIAS
+_VACIAS = {p.lower().translate(str.maketrans("áéíóúüñ", "aeiouun")) for p in _PALABRAS_VACIAS}
+
+
+def _sin_tildes(s: str) -> str:
+    return s.lower().translate(str.maketrans("áéíóúüñ", "aeiouun"))
+
+
+def rango(texto: str, hoy: date | None = None) -> tuple[date | None, date | None]:
+    """Rango de fechas en pasado: «ayer», «anteayer», «hoy», «esta semana», «la semana pasada», «este mes»,
+    «últimos 5 días», «hace 3 días», «el lunes» (el último), «15/12», «3 de diciembre»."""
+    hoy = hoy or fechas.ahora().date()
+    t = " " + _sin_tildes(texto or "") + " "
+    if re.search(r"\banteayer\b", t):
+        d = hoy - timedelta(days=2); return d, d
+    if re.search(r"\bayer\b", t):
+        d = hoy - timedelta(days=1); return d, d
+    if re.search(r"\bhoy\b", t):
+        return hoy, hoy
+    if m := re.search(r"\bhace\s+(\d+)\s+dias?\b", t):
+        d = hoy - timedelta(days=int(m.group(1))); return d, d
+    if m := re.search(r"\bultim[oa]s?\s+(\d+)\s+dias?\b", t):
+        return hoy - timedelta(days=int(m.group(1))), hoy
+    if re.search(r"\bsemana\s+pasada\b", t):
+        ini = hoy - timedelta(days=hoy.weekday() + 7); return ini, ini + timedelta(days=6)
+    if re.search(r"\b(esta|la)\s+semana\b", t):
+        return hoy - timedelta(days=hoy.weekday()), hoy
+    if re.search(r"\bmes\s+pasado\b", t):
+        fin = hoy.replace(day=1) - timedelta(days=1); return fin.replace(day=1), fin
+    if re.search(r"\beste\s+mes\b", t):
+        return hoy.replace(day=1), hoy
+    if m := re.search(r"\b(\d{1,2})[/-](\d{1,2})(?:[/-](\d{2,4}))?\b", t):
+        y = m.group(3)
+        y = (int(y) + 2000 if len(y) == 2 else int(y)) if y else hoy.year
+        try:
+            d = date(y, int(m.group(2)), int(m.group(1)))
+            if not m.group(3) and d > hoy:
+                d = date(y - 1, d.month, d.day)
+            return d, d
+        except ValueError:
+            pass
+    if m := re.search(r"\b(\d{1,2})\s+de\s+(" + "|".join(fechas.MESES) + r")\b", t):
+        try:
+            d = date(hoy.year, fechas.MESES.index(m.group(2)) + 1, int(m.group(1)))
+            if d > hoy:
+                d = date(hoy.year - 1, d.month, d.day)
+            return d, d
+        except ValueError:
+            pass
+    if m := re.search(r"\b(?:el\s+|este\s+)?(" + "|".join(_DIAS) + r")(?:\s+pasado)?\b", t):
+        dif = (hoy.weekday() - _DIAS.index(m.group(1))) % 7 or 7
+        d = hoy - timedelta(days=dif); return d, d
+    return None, None
+
+
+def terminos(texto: str) -> str:
+    """Palabras útiles para buscar (sin muletillas ni fechas): «correos de ayer sobre la COM 1234» → «COM 1234»."""
+    t = re.sub(r"\b\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?\b", " ", texto or "")
+    fuera = _VACIAS | set(_DIAS) | set(fechas.MESES)
+    out = [p.strip(".-") for p in re.findall(r"[\wáéíóúüñÁÉÍÓÚÑ@.\-]+", t)]
+    out = [p for p in out if len(p) > 1 and _sin_tildes(p) not in fuera and not re.fullmatch(r"\d{1,2}", p)]
+    return " ".join(out[:6])
+
+
+def encolar(con, usuario: str, texto: str = "", desde: date | None = None, hasta: date | None = None,
+            carpeta: str = "todos") -> str:
+    bid = uuid.uuid4().hex[:12]
+    if desde is None and hasta is None:
+        desde = fechas.ahora().date() - timedelta(days=DIAS_DEFECTO)
+    consulta = {"texto": (texto or "").strip()[:200], "desde": desde.isoformat() if desde else None,
+                "hasta": hasta.isoformat() if hasta else None, "carpeta": carpeta if carpeta in ("entrada", "enviados", "todos") else "todos",
+                "max": MAX_RESULTADOS}
+    con.execute("DELETE FROM busquedas_correo WHERE creado_en < datetime('now','-1 hour')")
+    con.execute("INSERT INTO busquedas_correo(id, usuario, consulta, estado) VALUES (?,?,?, 'pendiente')",
+                (bid, usuario, json.dumps(consulta)))
+    return bid
+
+
+def pendientes(con, usuario: str) -> list[dict]:
+    """Para el agente Outlook del PC del usuario; las toma (pasan a «en_curso»)."""
+    filas = con.execute("SELECT id, consulta FROM busquedas_correo WHERE usuario=? AND estado='pendiente' "
+                        "AND creado_en >= datetime('now','-2 minutes') ORDER BY creado_en", (usuario,)).fetchall()
+    for f in filas:
+        con.execute("UPDATE busquedas_correo SET estado='en_curso' WHERE id=?", (f["id"],))
+    return [{"id": f["id"], **json.loads(f["consulta"])} for f in filas]
+
+
+def _limpio(r: dict) -> dict:
+    return {"fecha": str(r.get("fecha", ""))[:16], "carpeta": str(r.get("carpeta", ""))[:40],
+            "de": str(r.get("de", ""))[:120], "para": str(r.get("para", ""))[:200],
+            "asunto": redact_secrets(str(r.get("asunto", "")))[:200],
+            "extracto": redact_secrets(re.sub(r"\s+", " ", str(r.get("extracto", ""))))[:600],
+            "adjuntos": int(r.get("adjuntos") or 0)}
+
+
+def responder(con, usuario: str, bid: str, resultados: list[dict], error: str = "") -> bool:
+    f = con.execute("SELECT usuario FROM busquedas_correo WHERE id=?", (bid,)).fetchone()
+    if not f or f["usuario"] != usuario:
+        return False
+    datos = {"error": error[:300]} if error else {"resultados": [_limpio(r) for r in resultados[:MAX_RESULTADOS]]}
+    con.execute("UPDATE busquedas_correo SET estado='lista', resultado=? WHERE id=?", (json.dumps(datos, ensure_ascii=False), bid))
+    return True
+
+
+def esperar(con, bid: str, segundos: float = ESPERA_SEG, paso: float = 0.5) -> dict | None:
+    fin = time.monotonic() + segundos
+    while time.monotonic() < fin:
+        f = con.execute("SELECT estado, resultado FROM busquedas_correo WHERE id=?", (bid,)).fetchone()
+        if f and f["estado"] == "lista":
+            con.execute("DELETE FROM busquedas_correo WHERE id=?", (bid,))   # se lee una vez: el correo no queda guardado
+            return json.loads(f["resultado"] or "{}")
+        time.sleep(paso)
+    con.execute("DELETE FROM busquedas_correo WHERE id=?", (bid,))
+    return None
+
+
+def buscar(con, usuario: str, texto: str = "", cuando: str = "", carpeta: str = "todos", espera: float = ESPERA_SEG) -> dict:
+    desde, hasta = rango(cuando) if cuando else (None, None)
+    bid = encolar(con, usuario, texto, desde, hasta, carpeta)
+    r = esperar(con, bid, espera)
+    periodo = (f"{desde:%d/%m}" + (f" al {hasta:%d/%m}" if hasta and hasta != desde else "")) if desde else f"últimos {DIAS_DEFECTO} días"
+    if r is None:
+        return {"error": "El agente de Outlook de tu PC no respondió. Revisa que el PC esté encendido con Outlook "
+                         "abierto y la sesión de Windows iniciada (tarea IVO\\Outlook).", "periodo": periodo}
+    if r.get("error"):
+        return {"error": "Outlook: " + r["error"], "periodo": periodo}
+    res = r.get("resultados", [])
+    return {"periodo": periodo, "busqueda": texto or "(todo)", "carpeta": carpeta, "total": len(res), "correos": res}
+
+
+# --- Apps de Microsoft 365 del PC -------------------------------------------------
+def guardar_equipo(con, usuario: str, equipo: str, datos: dict) -> None:
+    con.execute("INSERT INTO equipos_pc(usuario, equipo, datos, actualizado_en) VALUES (?,?,?, datetime('now')) "
+                "ON CONFLICT(usuario, equipo) DO UPDATE SET datos=excluded.datos, actualizado_en=excluded.actualizado_en",
+                (usuario, equipo[:80], json.dumps(datos, ensure_ascii=False)[:60000]))
+
+
+def apps_equipo(con, usuario: str, equipo: str = "") -> dict:
+    q = "SELECT equipo, datos, actualizado_en FROM equipos_pc WHERE usuario=?"
+    args: list = [usuario]
+    if equipo:
+        q += " AND lower(equipo) LIKE ?"
+        args.append(f"%{equipo.lower()}%")
+    filas = con.execute(q + " ORDER BY actualizado_en DESC LIMIT 5", args).fetchall()
+    if not filas:
+        return {"error": "Aún no tengo el informe de apps de tu PC. Abre IVO en ese equipo (se envía solo al iniciar)."}
+    return {"equipos": [{"equipo": f["equipo"], "revisado": f["actualizado_en"], **json.loads(f["datos"])} for f in filas]}

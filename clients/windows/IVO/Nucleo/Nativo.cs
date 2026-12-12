@@ -28,6 +28,24 @@ public static class Nativo
     [DllImport("user32.dll")] public static extern bool UnregisterHotKey(IntPtr h, int id);
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
     [DllImport("kernel32.dll")] static extern uint SetThreadExecutionState(uint flags);
+    [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int attr, ref int val, int size);
+    [DllImport("dwmapi.dll")] static extern int DwmExtendFrameIntoClientArea(IntPtr h, ref MARGINS m);
+    [StructLayout(LayoutKind.Sequential)] struct MARGINS { public int L, R, T, B; }
+
+    /// <summary>Vidrio del sistema (acrílico, Windows 11 22H2+) detrás de la ventana, con barra de título clara u oscura.</summary>
+    public static void Vidrio(Window w, bool oscuro)
+    {
+        try
+        {
+            var h = Hwnd(w);
+            if (HwndSource.FromHwnd(h) is { CompositionTarget: { } ct }) ct.BackgroundColor = System.Windows.Media.Colors.Transparent;
+            int d = oscuro ? 1 : 0; DwmSetWindowAttribute(h, 20, ref d, 4);
+            var m = new MARGINS { L = -1, R = -1, T = -1, B = -1 }; DwmExtendFrameIntoClientArea(h, ref m);
+            int t = 3; DwmSetWindowAttribute(h, 38, ref t, 4);
+            int esq = 2; DwmSetWindowAttribute(h, 33, ref esq, 4);   // esquinas redondeadas
+        }
+        catch { }
+    }
 
     public sealed record Pantalla(string Nombre, RECT Area, RECT Trabajo, double Escala, bool Principal)
     {

@@ -17,6 +17,7 @@ public sealed class Config
     public double? AnclaY { get; set; }
     public string Pantalla { get; set; } = "";
     public bool Minimizado { get; set; }
+    public double AltoChat { get; set; }
     public string AgentesHuella { get; set; } = "";
 
     public static string Carpeta => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "IVO");

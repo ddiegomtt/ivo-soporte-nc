@@ -72,23 +72,32 @@ public sealed class Escritorio(Config cfg)
         cfg.Guardar();
     }
 
-    /// <summary>Ventana junto al orbe (chat o avisos), dentro del área de trabajo de su pantalla.</summary>
-    public void ColocarJunto(Window w, double anchoDip, double altoDip, bool alLado)
+    /// <summary>Avisos a un costado del orbe, pegados a él (8 DIP de aire) y alineados con su borde inferior
+    /// (o superior si el orbe está arriba). «margen» es el aire transparente que la ventana deja para la sombra.</summary>
+    public void ColocarAvisos(Window w, double anchoDip, double altoDip, double margen)
     {
         var (x, y) = Ancla();
         var m = Nativo.PantallaEn(x, y);
-        double e = m.Escala, ancho = anchoDip * e, alto = altoDip * e, r = (TamOrbe / 2 + Pad) * e;
-        double px, py;
-        if (alLado)
-        {   // avisos: a un costado del orbe, alineados con él
-            px = Derecha ? x - r + Pad * e * .4 - ancho : x + r - Pad * e * .4;
-            py = Arriba ? y - TamOrbe / 2 * e : y + TamOrbe / 2 * e - alto;
-        }
-        else
-        {   // chat: su esquina sobre el orbe
-            px = Derecha ? x + r - ancho : x - r;
-            py = Arriba ? y - r : y + r - alto;
-        }
+        double e = m.Escala, ancho = anchoDip * e, alto = altoDip * e, rad = TamOrbe / 2 * e, mg = margen * e, aire = 8 * e;
+        double px = Derecha ? x - rad - aire + mg - ancho : x + rad + aire - mg;
+        double py = Arriba ? y - rad - mg : y + rad + mg - alto;
+        Dentro(w, m, px, py, ancho, alto);
+    }
+
+    /// <summary>Chat apoyado sobre el orbe (debajo si el orbe está arriba), alineado con su costado. El orbe queda a la vista.</summary>
+    public void ColocarChat(Window w, double anchoDip, double altoDip, double margen)
+    {
+        var (x, y) = Ancla();
+        var m = Nativo.PantallaEn(x, y);
+        double e = m.Escala, ancho = anchoDip * e, alto = altoDip * e, rad = TamOrbe / 2 * e, mg = margen * e, aire = 10 * e;
+        double px = Derecha ? x + rad + mg - ancho : x - rad - mg;
+        double py = Arriba ? y + rad + aire - mg : y - rad - aire + mg - alto;
+        Dentro(w, m, px, py, ancho, alto);
+    }
+
+    static void Dentro(Window w, Nativo.Pantalla m, double px, double py, double ancho, double alto)
+    {
+        if (alto > m.Trabajo.Bottom - m.Trabajo.Top) alto = m.Trabajo.Bottom - m.Trabajo.Top;
         px = Math.Clamp(px, m.Trabajo.Left, Math.Max(m.Trabajo.Left, m.Trabajo.Right - ancho));
         py = Math.Clamp(py, m.Trabajo.Top, Math.Max(m.Trabajo.Top, m.Trabajo.Bottom - alto));
         Nativo.Colocar(w, px, py, ancho, alto);

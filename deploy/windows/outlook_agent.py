@@ -145,6 +145,86 @@ def mail_to_dict(item) -> dict | None:
             "conversacion": getattr(item, "ConversationID", "") or "", "recibido": str(item.ReceivedTime)}
 
 
+# --- Búsqueda a pedido del chat (solo lectura) ----------------------------------------
+OL_SENT = 5
+_CAMPOS = ("urn:schemas:httpmail:subject", "urn:schemas:httpmail:textdescription",
+           "urn:schemas:httpmail:fromname", "urn:schemas:httpmail:fromemail", "urn:schemas:httpmail:displayto")
+
+
+def _carpetas(ns, cual: str, prof: int = 2):
+    """Bandeja de entrada (y sus subcarpetas) y/o Enviados."""
+    def bajar(f, n):
+        yield f
+        if n > 0:
+            try:
+                for sub in f.Folders:
+                    yield from bajar(sub, n - 1)
+            except Exception:  # noqa: BLE001
+                return
+    if cual in ("todos", "entrada"):
+        yield from bajar(ns.GetDefaultFolder(OL_INBOX), prof)
+    if cual in ("todos", "enviados"):
+        yield ns.GetDefaultFolder(OL_SENT)
+
+
+def _dasl(terminos: list[str], todos: bool) -> str:
+    def uno(t):
+        t = t.replace("'", "''").replace("%", "")
+        return "(" + " OR ".join(f'"{c}" like \'%{t}%\'' for c in _CAMPOS) + ")"
+    return "@SQL=" + (" AND " if todos else " OR ").join(uno(t) for t in terminos)
+
+
+def buscar_correos(ns, q: dict) -> list[dict]:
+    """Busca por fecha (Jet) y palabras (DASL) sin mover ni marcar nada. Devuelve lo más reciente primero."""
+    desde = datetime.fromisoformat(q["desde"]) if q.get("desde") else datetime.now() - timedelta(days=120)
+    hasta = (datetime.fromisoformat(q["hasta"]) + timedelta(days=1)) if q.get("hasta") else None
+    terminos = [t for t in (q.get("texto") or "").split() if len(t) > 1][:6]
+    maximo = int(q.get("max") or 15)
+    out: list[tuple] = []
+    for intento in ((True, False) if len(terminos) > 1 else (True,)):
+        out.clear()
+        for f in _carpetas(ns, q.get("carpeta") or "todos"):
+            try:
+                items = f.Items
+                items.Sort("[ReceivedTime]", True)
+                filtro = f"[ReceivedTime] >= '{desde:%d/%m/%Y} 00:00'"
+                if hasta:
+                    filtro += f" AND [ReceivedTime] < '{hasta:%d/%m/%Y} 00:00'"
+                items = items.Restrict(filtro)
+                if terminos:
+                    items = items.Restrict(_dasl(terminos, intento))
+                n = 0
+                for it in items:
+                    if getattr(it, "Class", None) != OL_MAILITEM_CLASS:
+                        continue
+                    rec = it.ReceivedTime
+                    out.append((str(rec)[:19], {
+                        "fecha": f"{rec:%Y-%m-%d %H:%M}", "carpeta": f.Name, "de": f"{it.SenderName} <{_smtp(it)}>",
+                        "para": (it.To or "")[:200], "asunto": it.Subject or "",
+                        "extracto": (it.Body or "")[:900], "adjuntos": it.Attachments.Count}))
+                    n += 1
+                    if n >= maximo:
+                        break
+            except Exception as e:  # noqa: BLE001  una carpeta rara no corta la búsqueda
+                print("carpeta omitida:", getattr(f, "Name", "?"), e)
+        if out:
+            break
+    out.sort(key=lambda x: x[0], reverse=True)
+    return [d for _, d in out[:maximo]]
+
+
+def atender_busquedas(client: httpx.Client, ns) -> int:
+    pend = client.get("/agent/busquedas").raise_for_status().json()
+    for q in pend:
+        try:
+            body = {"resultados": buscar_correos(ns, q)}
+        except Exception as e:  # noqa: BLE001
+            body = {"resultados": [], "error": str(e)[:300]}
+        client.post(f"/agent/busquedas/{q['id']}", json=body).raise_for_status()
+        print(f"búsqueda {q['id']}: {len(body['resultados'])} correo(s)")
+    return len(pend)
+
+
 def _load_state() -> dict:
     try:
         return json.loads(STATE.read_text(encoding="utf-8"))
@@ -223,7 +303,7 @@ def _run() -> None:
                 print("servidor no disponible:", e)
             inbox_items = ns.GetDefaultFolder(OL_INBOX).Items          # mantener la referencia viva
             events = win32com.client.DispatchWithEvents(inbox_items, InboxEvents)
-        next_poll = 0.0
+        next_poll = next_busq = 0.0
         while True:
             pythoncom.PumpWaitingMessages()                             # entrega los eventos ItemAdd
             while InboxEvents.queue:
@@ -239,6 +319,12 @@ def _run() -> None:
                     break
                 except Exception as e:  # noqa: BLE001
                     print("correo omitido:", e)
+            if inbox_on and time.monotonic() >= next_busq:
+                try:
+                    atender_busquedas(client, ns)                       # el chat espera: se revisa cada 2 s
+                except httpx.HTTPError:
+                    pass
+                next_busq = time.monotonic() + 2
             if time.monotonic() >= next_poll:
                 try:
                     run_once(client, outlook)

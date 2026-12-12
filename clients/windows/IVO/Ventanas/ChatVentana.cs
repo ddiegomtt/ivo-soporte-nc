@@ -44,13 +44,32 @@ public sealed class ChatVentana : Window
     DateTime ultimoUso = DateTime.Now;
     readonly DispatcherTimer inactivo = new() { Interval = TimeSpan.FromSeconds(1) };
     public int SegundosMinimizar { get; set; } = 15;
+    /// <summary>Aire transparente alrededor del vidrio: sombra y borde para cambiar el tamaño.</summary>
+    public const double Margen = 18;
+    readonly Border marco = new() { CornerRadius = new CornerRadius(26), BorderThickness = new Thickness(1), RenderTransformOrigin = new Point(1, 1) };
 
     public ChatVentana(App app, Api api)
     {
         this.app = app; this.api = api;
-        Title = "IVO"; Width = 380; Height = 600; MinWidth = 320; MinHeight = 420;
+        Title = "IVO";
+        Style = new Style(typeof(Window));   // ventana propia: vidrio con esquinas bien redondeadas
+        WindowStyle = WindowStyle.None; AllowsTransparency = true; ResizeMode = ResizeMode.CanResize;
         Ui.Ventana(this);
-        ShowInTaskbar = true;
+        Background = Brushes.Transparent;
+        ShowInTaskbar = true; Topmost = true;   // flota sobre el orbe y las demás ventanas mientras está abierto
+        Width = 372 + 2 * Margen; MinWidth = 320 + 2 * Margen;
+        Height = Math.Clamp(app.Cfg.AltoChat > 0 ? app.Cfg.AltoChat : 440, 340, 760) + 2 * Margen; MinHeight = 340 + 2 * Margen; MaxHeight = 760 + 2 * Margen;
+        System.Windows.Shell.WindowChrome.SetWindowChrome(this, new System.Windows.Shell.WindowChrome
+        {
+            CaptionHeight = 0, ResizeBorderThickness = new Thickness(Margen - 4), GlassFrameThickness = new Thickness(0),
+            CornerRadius = new CornerRadius(0), UseAeroCaptionButtons = false,
+        });
+        SizeChanged += (_, e) =>
+        {   // recuerda el alto que deja el usuario al estirar el chat
+            if (!IsVisible || !e.HeightChanged) return;
+            var alto = Math.Round(ActualHeight - 2 * Margen);
+            if (Math.Abs(alto - app.Cfg.AltoChat) > 4) { app.Cfg.AltoChat = alto; app.Cfg.Guardar(); }
+        };
         enviar = new Button { Content = "\uE74A", Width = 28, Height = 28, Style = (Style)Application.Current.Resources["BotonCirculo"], ToolTip = "Enviar (Enter)", IsEnabled = false };
         enviar.Click += async (_, _) => await Enviar();
         var raiz = new DockPanel();
@@ -58,7 +77,15 @@ public sealed class ChatVentana : Window
         var pie = Pie(); DockPanel.SetDock(pie, Dock.Bottom); raiz.Children.Add(pie);
         desliz.Content = log;
         raiz.Children.Add(desliz);
-        Content = raiz;
+        marco.SetResourceReference(Border.BackgroundProperty, "GloboFondo");
+        marco.BorderBrush = Ui.Brillo(1.3);
+        marco.Child = raiz;
+        marco.Clip = null;
+        var sombra = new Border { CornerRadius = new CornerRadius(26), Effect = Ui.Sombra(28, .35), Background = Brushes.Black, Opacity = .55, Margin = new Thickness(2) };
+        var raizV = new Grid { Margin = new Thickness(Margen) };
+        raizV.Children.Add(sombra); raizV.Children.Add(marco);
+        raizV.RenderTransformOrigin = new Point(1, 1);
+        Content = raizV;
         Bienvenida();
         StateChanged += (_, _) => { if (WindowState == WindowState.Minimized) { WindowState = WindowState.Normal; app.VolverAlOrbe(); } };
         Closing += (_, e) => { if (!app.Saliendo) { e.Cancel = true; app.VolverAlOrbe(); } };
@@ -87,8 +114,13 @@ public sealed class ChatVentana : Window
         txt.Children.Add(Ui.Texto("IVO", 14, FontWeights.SemiBold, null, false));
         txt.Children.Add(estado);
         d.Children.Add(txt);
-        var b = new Border { Child = d, BorderThickness = new Thickness(0, 0, 0, 1) };
+        var b = new Border { Child = d, BorderThickness = new Thickness(0, 0, 0, .5), Background = Brushes.Transparent, Cursor = Cursors.SizeAll };
         b.SetResourceReference(Border.BorderBrushProperty, "Linea");
+        b.MouseLeftButtonDown += (_, e) =>
+        {   // la cabecera sirve para arrastrar el chat (no hay barra de título)
+            if (e.OriginalSource is DependencyObject o && Arriba<Button>(o) != null) return;
+            try { DragMove(); } catch { }
+        };
         return b;
     }
 
@@ -171,6 +203,26 @@ public sealed class ChatVentana : Window
         }
         bienvenida.Children.Add(ops);
         log.Children.Add(bienvenida);
+    }
+
+    static T? Arriba<T>(DependencyObject? o) where T : DependencyObject
+    {
+        while (o != null && o is not T) o = o is Visual or System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(o) : LogicalTreeHelper.GetParent(o);
+        return o as T;
+    }
+
+    /// <summary>Entrada tipo iOS: crece desde la esquina del orbe con un rebote suave.</summary>
+    public void Aparecer(bool orbeArriba, bool orbeDerecha)
+    {
+        if (Content is not FrameworkElement raizV) return;
+        raizV.RenderTransformOrigin = new Point(orbeDerecha ? 1 : 0, orbeArriba ? 0 : 1);
+        var esc = new ScaleTransform(.86, .86);
+        raizV.RenderTransform = esc;
+        raizV.Opacity = 0;
+        var resorte = new ElasticEase { Oscillations = 1, Springiness = 8, EasingMode = EasingMode.EaseOut };
+        esc.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(460)) { EasingFunction = resorte });
+        esc.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(460)) { EasingFunction = resorte });
+        raizV.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(180)));
     }
 
     public void EnLinea(bool si)
@@ -288,6 +340,8 @@ public sealed class ChatVentana : Window
             "recordar" => $"Recordatorio: {r.S("legible")}",
             "agendar" => $"Agendado {r.S("fecha")} {r.S("hora")}",
             "importar_inventario" => $"Importación lista para revisar",
+            "buscar_correos" => r?["error"] != null ? "" : $"Busqué en tu Outlook ({r.S("periodo")}): {r.S("total")} correo(s)",
+            "apps_m365" => "Revisé las apps de Microsoft 365 de tu PC",
             _ => "",
         };
     }
@@ -311,6 +365,7 @@ public sealed class ChatVentana : Window
             if (!j.B("comando")) foreach (var a in j.A("acciones")) { var r = Resumen(a); if (r.Length > 0) LineaAccion(r); }
             Mensaje(j.S("respuesta", "(sin respuesta)"), false);
             Sonidos.Tocar("recibe");
+            if (!IsVisible) app.GloboRespuesta(j.S("respuesta", "(sin respuesta)"));   // chat minimizado: globo junto al orbe
             foreach (var a in j.A("acciones"))
                 if (a.S("herramienta") == "importar_inventario" && a?["resultado"]?["id"] != null) TarjetaImportacion(a!["resultado"]!);
             historial.Add(new JsonObject { ["role"] = "user", ["content"] = t });
@@ -325,6 +380,7 @@ public sealed class ChatVentana : Window
         {
             log.Children.Remove(esc);
             Mensaje(ex is ApiError ? "Error: " + ex.Message : "Sin conexión con el servidor.", false);
+            if (!IsVisible) app.GloboRespuesta(ex is ApiError ? "Error: " + ex.Message : "Sin conexión con el servidor.");
             Sonidos.Tocar("error"); app.EstadoOrbe("error");
         }
         finally { esperando--; }

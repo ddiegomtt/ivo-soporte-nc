@@ -35,6 +35,17 @@ public sealed class ConfigVentana : Window
         Title = "Configuración de IVO"; Width = 820; Height = 640; MinWidth = 700; MinHeight = 460;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Ui.Ventana(this);
+        guardar = Ui.Boton("Guardar cambios", () => _ = Guardar(), true);
+        descartar = Ui.Boton("Descartar", () => _ = Descartar());
+        guardar.IsEnabled = descartar.IsEnabled = false;
+        aviso.SetResourceReference(TextBlock.ForegroundProperty, "Ojo");
+        Closing += (_, e) =>
+        {
+            if (pendientes.Count == 0 || app.Saliendo) return;
+            var si = Dialogo.Confirmar(this, "Tienes cambios sin guardar. ¿Guardarlos antes de cerrar?", "Configuración", "Guardar", "Descartar");
+            if (si) { e.Cancel = true; _ = Guardar().ContinueWith(_ => Dispatcher.Invoke(() => { if (pendientes.Count == 0) Close(); })); }
+            else pendientes.Clear();
+        };
         Secciones();
         var g = new Grid();
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(236) });
@@ -43,14 +54,14 @@ public sealed class ConfigVentana : Window
         var der = new DockPanel();
         // barra superior del panel: atrás + título (como la barra de Ajustes del Sistema)
         var barra = new DockPanel { Margin = new Thickness(14, 12, 20, 6) };
-        var volver = Ui.Icono("", "Atrás", () => { if (atras.Count > 0) { var id = atras.Pop(); Seleccionar(id, false); } });
+        var volver = Ui.Icono("\uE76B", "Atrás", () => { if (atras.Count > 0) { var id = atras.Pop(); Seleccionar(id, false); } });
         volver.FontSize = 12;
         DockPanel.SetDock(volver, Dock.Left); barra.Children.Add(volver);
         tituloPanel.VerticalAlignment = VerticalAlignment.Center; tituloPanel.Margin = new Thickness(6, 0, 0, 0);
         barra.Children.Add(tituloPanel);
         DockPanel.SetDock(barra, Dock.Top); der.Children.Add(barra);
-        estado.Margin = new Thickness(28, 0, 28, 10);
-        DockPanel.SetDock(estado, Dock.Bottom); der.Children.Add(estado);
+        var pie = BarraGuardar();
+        DockPanel.SetDock(pie, Dock.Bottom); der.Children.Add(pie);
         der.Children.Add(panel);
         Grid.SetColumn(der, 1); g.Children.Add(der);
         Content = g;
@@ -74,7 +85,7 @@ public sealed class ConfigVentana : Window
         // buscador redondeado con lupa
         var b = new Grid { Margin = new Thickness(2, 0, 2, 12) };
         b.Children.Add(buscar);
-        var lupa = Ui.Glifo("", 11.5, "Tenue"); lupa.Margin = new Thickness(9, 0, 0, 0); lupa.IsHitTestVisible = false; lupa.HorizontalAlignment = HorizontalAlignment.Left;
+        var lupa = Ui.Glifo("\uE721", 11.5, "Tenue"); lupa.Margin = new Thickness(9, 0, 0, 0); lupa.IsHitTestVisible = false; lupa.HorizontalAlignment = HorizontalAlignment.Left;
         var pista = Ui.Texto("Buscar", 13, null, "Tenue", false); pista.Margin = new Thickness(27, 0, 0, 0); pista.VerticalAlignment = VerticalAlignment.Center; pista.IsHitTestVisible = false;
         buscar.TextChanged += (_, _) => pista.Visibility = buscar.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         b.Children.Add(lupa); b.Children.Add(pista);
@@ -82,9 +93,9 @@ public sealed class ConfigVentana : Window
         // tarjeta de la cuenta (como el Apple ID arriba de Ajustes)
         var cuenta = new ListBoxItem { Tag = "cuenta", Style = (Style)Application.Current.Resources["ItemLateral"] };
         var c = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2, 0, 2) };
-        c.Children.Add(Avatar(app.Prefs.S("nombre_cuenta", app.Usuario), 38));
+        c.Children.Add(Avatar(S("nombre_cuenta", app.Usuario), 38));
         var t = new StackPanel { Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
-        t.Children.Add(new TextBlock { Text = app.Prefs.S("nombre_cuenta", "Mi cuenta"), FontSize = 13.5, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 150 });
+        t.Children.Add(new TextBlock { Text = S("nombre_cuenta", "Mi cuenta"), FontSize = 13.5, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 150 });
         t.Children.Add(new TextBlock { Text = "Cuenta de IVO", FontSize = 11.5, Opacity = .65 });
         c.Children.Add(t);
         cuenta.Content = c;
@@ -112,16 +123,17 @@ public sealed class ConfigVentana : Window
     void Secciones()
     {
         secciones.Add(("cuenta", "Cuenta de IVO", "", "", "cuenta contraseña verificación 2fa dispositivos celular vincular sesión estilo tono", Cuenta, false, false));
-        secciones.Add(("general", "General", "", "Gris", "trato nombre apodo sonidos minimizar inicio windows atajos teclado", General, false, true));
-        secciones.Add(("apariencia", "Apariencia", "", "Indigo", "tema oscuro claro sistema tamaño orbe vida animaciones", Apariencia, false, false));
-        secciones.Add(("orbe", "Orbe y avisos", "", "Mal", "pantalla monitor esquina posición avisos notificaciones globos segundos ocultar", OrbeYAvisos, false, false));
-        secciones.Add(("recordatorios", "Recordatorios", "", "Ojo", "recordatorios agenda mañana tarde olvidos pendientes", Recordatorios, false, false));
-        secciones.Add(("seguridad", "Privacidad y seguridad", "", "Acento", "contraseña verificación 2fa dispositivos sesión privacidad", Seguridad, false, false));
-        secciones.Add(("usuarios", "Usuarios", "", "Acento", "usuarios permisos acceso enlace invitación admin", Usuarios, true, true));
-        secciones.Add(("correo", "Correo de acceso", "", "Celeste", "correo brevo smtp envío", Correo, true, false));
-        secciones.Add(("sistema", "Estado del servidor", "", "Bien", "servidor ram cpu disco memoria modelo upgrade optimizar", Sistema, true, false));
-        secciones.Add(("bitacora", "Bitácora", "", "Gris", "bitácora auditoría registro", Bitacora, true, false));
-        secciones.Add(("acerca", "Acerca de IVO", "", "Gris", "versión actualizar acerca registro", Acerca, false, true));
+        secciones.Add(("general", "General", "\uE713", "Gris", "trato nombre apodo sonidos minimizar inicio windows atajos teclado", General, false, true));
+        secciones.Add(("apariencia", "Apariencia", "\uE790", "Indigo", "tema oscuro claro sistema tamaño orbe vida animaciones", Apariencia, false, false));
+        secciones.Add(("orbe", "Orbe y avisos", "\uEA8F", "Mal", "pantalla monitor esquina posición avisos notificaciones globos segundos ocultar", OrbeYAvisos, false, false));
+        secciones.Add(("recordatorios", "Recordatorios", "\uE787", "Ojo", "recordatorios agenda mañana tarde olvidos pendientes", Recordatorios, false, false));
+        secciones.Add(("equipo", "Este equipo", "\uE7F8", "Celeste", "equipo pc apps microsoft 365 office teams outlook onedrive versión canal", EsteEquipo, false, false));
+        secciones.Add(("seguridad", "Privacidad y seguridad", "\uE72E", "Acento", "contraseña verificación 2fa dispositivos sesión privacidad", Seguridad, false, false));
+        secciones.Add(("usuarios", "Usuarios", "\uE716", "Acento", "usuarios permisos acceso enlace invitación admin", Usuarios, true, true));
+        secciones.Add(("correo", "Correo, SMS y WhatsApp", "\uE715", "Celeste", "correo brevo smtp envío sms whatsapp celular", Correo, true, false));
+        secciones.Add(("sistema", "Estado del servidor", "\uE9D9", "Bien", "servidor ram cpu disco memoria modelo upgrade optimizar", Sistema, true, false));
+        secciones.Add(("bitacora", "Bitácora", "\uE81C", "Gris", "bitácora auditoría registro", Bitacora, true, false));
+        secciones.Add(("acerca", "Acerca de IVO", "\uE946", "Gris", "versión actualizar acerca registro", Acerca, false, true));
     }
 
     void Filtrar()
@@ -171,10 +183,67 @@ public sealed class ConfigVentana : Window
     void Ok(string t) { estado.Text = t; estado.SetResourceReference(TextBlock.ForegroundProperty, "Tenue"); }
     void Mal(Exception ex) { estado.Text = ex.Message; estado.SetResourceReference(TextBlock.ForegroundProperty, "Mal"); Sonidos.Tocar("error"); }
 
-    async Task Pref(string k, object v)
+    // ---- «Guardar cambios»: las preferencias se juntan y se aplican de una vez con el botón ----
+    readonly Dictionary<string, object> pendientes = new();
+    readonly Button guardar, descartar;
+    readonly TextBlock aviso = Ui.Texto("", 12, null, "Tenue", false);
+
+    T P<T>(string k, T def)
     {
-        try { await app.GuardarPref(k, v); Ok("Guardado"); }
-        catch (Exception ex) { Mal(ex); }
+        if (pendientes.TryGetValue(k, out var v)) { try { return (T)Convert.ChangeType(v, typeof(T)); } catch { } }
+        return app.P(k, def);
+    }
+
+    string S(string k, string def = "") => pendientes.TryGetValue(k, out var v) ? v.ToString() ?? def : app.Prefs.S(k, def);
+
+    Task Pref(string k, object v)
+    {
+        if (app.Prefs[k] is JsonNode n && n.ToJsonString() == JsonValue.Create(v)?.ToJsonString()) pendientes.Remove(k);
+        else pendientes[k] = v;
+        Pendientes();
+        return Task.CompletedTask;
+    }
+
+    void Pendientes()
+    {
+        int n = pendientes.Count;
+        guardar.IsEnabled = descartar.IsEnabled = n > 0;
+        aviso.Text = n == 0 ? "" : n == 1 ? "1 cambio sin guardar" : $"{n} cambios sin guardar";
+        if (n > 0) estado.Text = "";
+    }
+
+    async Task Guardar()
+    {
+        if (pendientes.Count == 0) return;
+        guardar.IsEnabled = false; aviso.Text = "Guardando…";
+        try
+        {
+            await app.GuardarPrefs(new Dictionary<string, object>(pendientes));
+            pendientes.Clear(); Pendientes(); Ok("Cambios guardados"); Sonidos.Tocar("ok");
+        }
+        catch (Exception ex) { Pendientes(); Mal(ex); }
+    }
+
+    async Task Descartar()
+    {
+        pendientes.Clear(); Pendientes(); Ok("Cambios descartados");
+        await Recargar();
+    }
+
+    UIElement BarraGuardar()
+    {
+        var d = new DockPanel { Margin = new Thickness(20, 8, 20, 10) };
+        var bs = new StackPanel { Orientation = Orientation.Horizontal };
+        descartar.Margin = new Thickness(0, 0, 8, 0); guardar.Margin = new Thickness(0);
+        bs.Children.Add(descartar); bs.Children.Add(guardar);
+        DockPanel.SetDock(bs, Dock.Right); d.Children.Add(bs);
+        var izq = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        izq.Children.Add(aviso); izq.Children.Add(estado);
+        estado.Margin = new Thickness(0);
+        d.Children.Add(izq);
+        var b = new Border { Child = d, BorderThickness = new Thickness(0, .5, 0, 0) };
+        b.SetResourceReference(Border.BorderBrushProperty, "Linea");
+        return b;
     }
 
     async Task Hacer(Func<Task> a, string? listo = null)
@@ -233,9 +302,9 @@ public sealed class ConfigVentana : Window
         });
         sp.Children.Add(Ui.Bloque("Cómo te llamo", $"«{nombre}», «{nombre.Split(' ')[0]}» o tu apodo. Vale en el PC y en el celular.", Fila("Trato", null, trato), filaApodo));
         sp.Children.Add(Ui.Bloque("Uso", null,
-            Fila("Sonidos", "Tonos suaves al llegar un aviso, enviar y aprobar.", Interruptor(app.P("sonidos", true), v => _ = Pref("sonidos", v))),
+            Fila("Sonidos", "Tonos suaves al llegar un aviso, enviar y aprobar.", Interruptor(P("sonidos", true), v => _ = Pref("sonidos", v))),
             Fila("Volver al orbe solo", "Si no usas el chat, se minimiza.",
-                Lista([(0, "Nunca"), (15, "A los 15 s"), (30, "A los 30 s"), (60, "Al minuto"), (120, "A los 2 min")], app.P("auto_min", 15), v => _ = Pref("auto_min", (int)v), 140)),
+                Lista([(0, "Nunca"), (15, "A los 15 s"), (30, "A los 30 s"), (60, "Al minuto"), (120, "A los 2 min")], P("auto_min", 15), v => _ = Pref("auto_min", (int)v), 140)),
             Fila("Abrir al iniciar sesión en Windows", null, Interruptor(InicioConWindows, v => { InicioConWindows = v; Ok("Guardado"); }))));
         sp.Children.Add(Ui.Bloque("Atajos de teclado", null,
             Fila("Abrir el chat donde está el cursor", null, Tecla("Ctrl", "Alt", "J")),
@@ -277,7 +346,7 @@ public sealed class ConfigVentana : Window
         var sp = new StackPanel();
         // tres miniaturas como en macOS: Claro, Oscuro, Automático
         var modos = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 12, 0, 12) };
-        var actualModo = app.Prefs.S("modo", "oscuro");
+        var actualModo = S("modo", "oscuro");
         var marcos = new List<Border>();
         foreach (var (v, t, fondo, barra) in new[] { ("claro", "Claro", "#F5F5F7", "#FFFFFF"), ("oscuro", "Oscuro", "#1E1E20", "#2C2C2F"), ("sistema", "Automático", "#8E8E93", "#C7C7CC") })
         {
@@ -303,13 +372,100 @@ public sealed class ConfigVentana : Window
             modos.Children.Add(col);
         }
         sp.Children.Add(Ui.Bloque(null, null, Ui.Pila(Fila("Apariencia", null, new TextBlock()), modos)));
-        var tam = new Slider { Minimum = 48, Maximum = 112, TickFrequency = 8, IsSnapToTickEnabled = true, Width = 200, Value = app.P("orbe_tam", 72.0) };
-        tam.PreviewMouseLeftButtonUp += (_, _) => { if ((int)tam.Value != app.P("orbe_tam", 72)) _ = Pref("orbe_tam", (int)tam.Value); };
-        tam.KeyUp += (_, _) => { if ((int)tam.Value != app.P("orbe_tam", 72)) _ = Pref("orbe_tam", (int)tam.Value); };
+        sp.Children.Add(Ui.Bloque("Aspecto del orbe", "Se aplica al orbe, al chat, a los avisos y al ícono de IVO al guardar.", ElegirOrbe()));
+        var tam = new Slider { Minimum = 48, Maximum = 112, TickFrequency = 8, IsSnapToTickEnabled = true, Width = 200, Value = P("orbe_tam", 72.0) };
+        tam.PreviewMouseLeftButtonUp += (_, _) => { if ((int)tam.Value != P("orbe_tam", 72)) _ = Pref("orbe_tam", (int)tam.Value); };
+        tam.KeyUp += (_, _) => { if ((int)tam.Value != P("orbe_tam", 72)) _ = Pref("orbe_tam", (int)tam.Value); };
         sp.Children.Add(Ui.Bloque("Orbe", null,
             Fila("Tamaño", null, tam),
-            Fila("Orbe con vida", "Mira el cursor, bosteza, se duerme y despierta al acercarte.", Interruptor(app.P("vida", true), v => _ = Pref("vida", v)))));
+            Fila("Orbe con vida", "Mira el cursor, bosteza, se duerme y despierta al acercarte.", Interruptor(P("vida", true), v => _ = Pref("vida", v)))));
         return Task.FromResult<UIElement>(sp);
+    }
+
+    /// <summary>Vista previa grande y dos filas de opciones (colores y cara) con orbes vivos, como el selector de
+    /// Memoji o de fondos de iOS: lo elegido queda marcado con un anillo de acento.</summary>
+    UIElement ElegirOrbe()
+    {
+        var tema = S("tema", "grafito"); var cara = S("cara", "pildora");
+        var grande = new Orbe { Width = 110, Height = 110, Tema = tema, Cara = cara, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 14, 0, 6) };
+        var nombre = Ui.Texto("", 13, FontWeights.SemiBold, "Tinta", false); nombre.HorizontalAlignment = HorizontalAlignment.Center;
+        void Nombre() => nombre.Text = Orbe.Temas[grande.Tema ?? "grafito"].Nombre + " · " + Orbe.Caras.First(c => c.Id == (grande.Cara ?? "pildora")).Nombre;
+        Nombre();
+        var sp = new StackPanel { Margin = new Thickness(12, 0, 12, 12) };
+        sp.Children.Add(grande); sp.Children.Add(nombre);
+        WrapPanel Opciones<TK>(string titulo, IEnumerable<(string id, string texto)> ops, string actualId, Func<string, Orbe> crear, Action<string> elegir)
+        {
+            var t = Ui.Texto(titulo, 12, FontWeights.SemiBold, "Tenue", false); t.Margin = new Thickness(4, 14, 0, 6);
+            sp.Children.Add(t);
+            var w = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center };
+            var anillos = new List<Border>();
+            foreach (var (id, texto) in ops)
+            {
+                var o = crear(id); o.Width = o.Height = 52;
+                var anillo = new Border { CornerRadius = new CornerRadius(32), BorderThickness = new Thickness(2.5), Padding = new Thickness(3), Child = o, Cursor = Cursors.Hand, ToolTip = texto };
+                if (id == actualId) anillo.SetResourceReference(Border.BorderBrushProperty, "Acento"); else anillo.BorderBrush = Brushes.Transparent;
+                anillos.Add(anillo);
+                var col = new StackPanel { Margin = new Thickness(6, 0, 6, 0) };
+                col.Children.Add(anillo);
+                var tt = Ui.Texto(texto, 11.5, null, "Tinta", false); tt.HorizontalAlignment = HorizontalAlignment.Center; tt.Margin = new Thickness(0, 4, 0, 0);
+                col.Children.Add(tt);
+                anillo.MouseLeftButtonUp += (_, _) =>
+                {
+                    foreach (var x in anillos) x.BorderBrush = Brushes.Transparent;
+                    anillo.SetResourceReference(Border.BorderBrushProperty, "Acento");
+                    elegir(id); Nombre(); grande.Saltar();
+                };
+                w.Children.Add(col);
+            }
+            sp.Children.Add(w);
+            return w;
+        }
+        Opciones<string>("Colores", Orbe.Temas.Select(k => (k.Key, k.Value.Nombre)), tema, id => new Orbe { Tema = id, Cara = cara },
+            id => { grande.Tema = id; _ = Pref("tema", id); });
+        Opciones<string>("Cara", Orbe.Caras.Select(c => (c.Id, c.Nombre)), cara, id => new Orbe { Tema = tema, Cara = id },
+            id => { grande.Cara = id; _ = Pref("cara", id); });
+        return sp;
+    }
+
+    Button BotonActualizar()
+    {
+        Button? b = null;
+        b = Ui.Boton("Actualizar", () => _ = Hacer(async () =>
+        {
+            b!.IsEnabled = false; b.Content = "Buscando…";
+            try { Ok(await app.ActualizarAhora()); }
+            finally { b.IsEnabled = true; b.Content = "Actualizar"; }
+        }), true, "\uE896");
+        return b;
+    }
+
+    // ---------------- Este equipo: apps de Microsoft 365 ----------------
+    async Task<UIElement> EsteEquipo()
+    {
+        var sp = new StackPanel();
+        sp.Children.Add(Portada("\uE7F8", "Celeste", "Este equipo", "Apps de Microsoft 365 instaladas en " + Environment.MachineName + ". IVO también lo sabe: pregúntale en el chat."));
+        var o = await app.InformarEquipo() ?? await Task.Run(Equipo.Revisar);
+        if (o["office"] is JsonObject of)
+            sp.Children.Add(Ui.Bloque("Microsoft 365 Apps", null,
+                Fila("Versión", null, Valor(of.S("version"))),
+                Fila("Canal de actualización", null, Valor(of.S("canal"))),
+                Fila("Arquitectura", null, Valor(of.S("arquitectura"))),
+                Fila("Productos", null, Valor(of.S("productos").Replace(",", ", "))),
+                Fila("Actualizaciones automáticas", null, Valor(of.S("actualizaciones") == "True" ? "Sí" : of.S("actualizaciones")))));
+        else sp.Children.Add(Ui.Bloque("Microsoft 365 Apps", null, Fila("No instalado", "No encontré Office «Hacer clic y ejecutar» en este PC.", new TextBlock())));
+        var filas = new List<UIElement>();
+        foreach (var a in o["apps"]?.AsArray() ?? new JsonArray())
+        {
+            var glifo = a.S("tipo") == "Tienda" ? "\uE719" : a.S("tipo") == "Office" ? "\uE8A5" : "\uE7B8";
+            var color = a.S("nombre").Contains("Teams") ? "Indigo" : a.S("nombre").Contains("Outlook") ? "Acento" : a.S("nombre").Contains("Excel") ? "Bien"
+                : a.S("nombre").Contains("Word") ? "Acento" : a.S("nombre").Contains("PowerPoint") ? "Ojo" : "Gris";
+            filas.Add(Ui.Ajuste(a.S("nombre"), a.S("tipo"), Valor(a.S("version")), glifo, color));
+        }
+        if (filas.Count > 0) sp.Children.Add(Ui.Bloque("Apps", "Revisado " + o.S("revisado"), filas.ToArray()));
+        sp.Children.Add(Ui.Fila(
+            Ui.Boton("Revisar de nuevo", () => _ = Recargar(), false, "\uE72C"),
+            Ui.Boton("Copiar informe", () => { Clipboard.SetText(Equipo.Informe(o)); Ok("Informe copiado"); }, false, "\uE8C8")));
+        return sp;
     }
 
     // ---------------- Orbe y avisos ----------------
@@ -321,8 +477,8 @@ public sealed class ConfigVentana : Window
         int n = 1;
         foreach (var m in pantallas) ops.Add((m.Nombre, $"Pantalla {n++}{(m.Principal ? " (principal)" : "")} · {m.Ancho}×{m.Alto}"));
         var esquina = Lista([("abajo-derecha", "Abajo a la derecha"), ("abajo-izquierda", "Abajo a la izquierda"), ("arriba-derecha", "Arriba a la derecha"), ("arriba-izquierda", "Arriba a la izquierda")],
-            app.Prefs.S("posicion", "abajo-derecha"), v => _ = Pref("posicion", (string)v), 190);
-        var llevar = Ui.Boton("Llevar ahí", () => { app.Esc.PonerEnEsquina(app.Esc.PantallaActual(), app.Prefs.S("posicion", "abajo-derecha")); app.AplicarPrefs(); Ok("Orbe movido"); });
+            S("posicion", "abajo-derecha"), v => _ = Pref("posicion", (string)v), 190);
+        var llevar = Ui.Boton("Llevar ahí", () => { app.Esc.PonerEnEsquina(app.Esc.PantallaActual(), S("posicion", "abajo-derecha")); app.AplicarPrefs(); Ok("Orbe movido"); });
         llevar.Margin = new Thickness(8, 0, 0, 0);
         var fe = new StackPanel { Orientation = Orientation.Horizontal }; fe.Children.Add(esquina); fe.Children.Add(llevar);
         sp.Children.Add(Ui.Bloque("Orbe", "Puedes arrastrar el orbe a cualquier lugar: IVO recuerda dónde y en qué pantalla lo dejaste.",
@@ -338,8 +494,8 @@ public sealed class ConfigVentana : Window
             }, 240)),
             Fila("Esquina", null, fe)));
         sp.Children.Add(Ui.Bloque("Avisos", "Los avisos aparecen junto al orbe. Si pasas el mouse encima, esperan.",
-            Fila("Estilo", null, Ui.Opciones([("s", "Compacto"), ("m", "Normal"), ("l", "Grande")], app.Prefs.S("globo_tam", "m"), v => _ = Pref("globo_tam", v))),
-            Fila("Tiempo en pantalla", null, Lista([(5, "5 segundos"), (10, "10 segundos"), (15, "15 segundos"), (30, "30 segundos"), (60, "1 minuto")], app.P("aviso_seg", 15), v => _ = Pref("aviso_seg", (int)v), 140)),
+            Fila("Estilo", null, Ui.Opciones([("s", "Compacto"), ("m", "Normal"), ("l", "Grande")], S("globo_tam", "m"), v => _ = Pref("globo_tam", v))),
+            Fila("Tiempo en pantalla", null, Lista([(5, "5 segundos"), (10, "10 segundos"), (15, "15 segundos"), (30, "30 segundos"), (60, "1 minuto")], P("aviso_seg", 15), v => _ = Pref("aviso_seg", (int)v), 140)),
             Fila("Vista previa", null, Ui.Boton("Mostrar aviso", () => app.MostrarAviso(new Aviso("recordatorio", "Así se ven los avisos de IVO.", null))))));
         return Task.FromResult<UIElement>(sp);
     }
@@ -350,16 +506,16 @@ public sealed class ConfigVentana : Window
         var sp = new StackPanel();
         TextBox Hora(string k)
         {
-            var t = new TextBox { Text = app.Prefs.S(k), Width = 70, TextAlignment = TextAlignment.Center };
-            t.LostFocus += async (_, _) => { if (t.Text.Trim() != app.Prefs.S(k)) await Pref(k, t.Text.Trim()); };
+            var t = new TextBox { Text = S(k), Width = 70, TextAlignment = TextAlignment.Center };
+            t.LostFocus += async (_, _) => { if (t.Text.Trim() != S(k)) await Pref(k, t.Text.Trim()); };
             return t;
         }
         sp.Children.Add(Ui.Bloque("Eventos agendados", "Cuando agendas un cambio o entrega, IVO te avisa el día anterior dos veces y, si quieres, el mismo día.",
             Fila("Aviso de la mañana", "Día anterior", Hora("rec_manana")),
             Fila("Aviso de la tarde", "Día anterior", Hora("rec_tarde")),
-            Fila("Avisar también el mismo día", null, Interruptor(app.P("rec_mismo_dia", true), v => _ = Pref("rec_mismo_dia", v)))));
+            Fila("Avisar también el mismo día", null, Interruptor(P("rec_mismo_dia", true), v => _ = Pref("rec_mismo_dia", v)))));
         sp.Children.Add(Ui.Bloque("Pendientes olvidados", "Un aviso al día, de lunes a viernes entre 8 y 19 h.",
-            Fila("Avisar si un caso no se mueve", null, Lista([(0, "Nunca"), (24, "Tras 24 horas"), (48, "Tras 48 horas"), (72, "Tras 72 horas")], app.P("olvido_horas", 48), v => _ = Pref("olvido_horas", (int)v), 150))));
+            Fila("Avisar si un caso no se mueve", null, Lista([(0, "Nunca"), (24, "Tras 24 horas"), (48, "Tras 48 horas"), (72, "Tras 72 horas")], P("olvido_horas", 48), v => _ = Pref("olvido_horas", (int)v), 150))));
         sp.Children.Add(Ui.Bloque(null, null, Fila("Ver la agenda completa", "Eventos y recordatorios de los próximos 14 días.", Ui.Boton("Abrir Panel", () => app.AbrirPanel("agenda")))));
         return Task.FromResult<UIElement>(sp);
     }
@@ -369,16 +525,16 @@ public sealed class ConfigVentana : Window
     {
         var sp = new StackPanel();
         var cab = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 6, 0, 18) };
-        var av = Avatar(app.Prefs.S("nombre_cuenta", app.Usuario), 72); av.HorizontalAlignment = HorizontalAlignment.Center;
+        var av = Avatar(S("nombre_cuenta", app.Usuario), 72); av.HorizontalAlignment = HorizontalAlignment.Center;
         cab.Children.Add(av);
-        var n = Ui.Texto(app.Prefs.S("nombre_cuenta"), 18, FontWeights.Bold); n.TextAlignment = TextAlignment.Center; n.Margin = new Thickness(0, 10, 0, 2);
+        var n = Ui.Texto(S("nombre_cuenta"), 18, FontWeights.Bold); n.TextAlignment = TextAlignment.Center; n.Margin = new Thickness(0, 10, 0, 2);
         cab.Children.Add(n);
         var u = Ui.Nota(app.Usuario); u.TextAlignment = TextAlignment.Center; cab.Children.Add(u);
         sp.Children.Add(cab);
         sp.Children.Add(Ui.Bloque(null, null,
-            Ui.Ajuste("Privacidad y seguridad", "Contraseña, verificación en dos pasos y dispositivos", Ui.Glifo("", 11, "Tenue"), "", "Acento") is var fs ? Clic(fs, () => Seleccionar("seguridad", true)) : null!,
-            Ui.Ajuste("Rol", null, Valor(app.EsAdmin ? "Administrador" : "Usuario"), "", "Gris"),
-            Ui.Ajuste("Servidor", null, Valor(app.Api.Base.Replace("https://", "")), "", "Gris")));
+            Ui.Ajuste("Privacidad y seguridad", "Contraseña, verificación en dos pasos y dispositivos", Ui.Glifo("\uE76C", 11, "Tenue"), "\uE72E", "Acento") is var fs ? Clic(fs, () => Seleccionar("seguridad", true)) : null!,
+            Ui.Ajuste("Rol", null, Valor(app.EsAdmin ? "Administrador" : "Usuario"), "\uE77B", "Gris"),
+            Ui.Ajuste("Servidor", null, Valor(app.Api.Base.Replace("https://", "")), "\uE968", "Gris")));
         sp.Children.Add(Ui.Bloque("Cómo me hablas", "IVO adapta su tono a tu forma de escribir. Solo guarda contadores, nunca tus mensajes.", await Estilo()));
         var salir = Ui.Boton("Cerrar sesión…", () => { if (Dialogo.Confirmar(this, "La clave de este PC dejará de servir. Para volver a entrar necesitas tu contraseña y tu código.", "¿Cerrar sesión en este PC?", "Cerrar sesión")) _ = app.CerrarSesion(); });
         salir.HorizontalAlignment = HorizontalAlignment.Right;
@@ -406,7 +562,7 @@ public sealed class ConfigVentana : Window
     async Task<UIElement> Seguridad()
     {
         var sp = new StackPanel();
-        sp.Children.Add(Portada("", "Acento", "Privacidad y seguridad", "IVO corre en la red interna. Nada sale a nubes públicas y cada PC o celular tiene su propia clave."));
+        sp.Children.Add(Portada("\uE72E", "Acento", "Privacidad y seguridad", "IVO corre en la red interna. Nada sale a nubes públicas y cada PC o celular tiene su propia clave."));
         var dosfa = await app.Api.Get("/v1/yo/2fa");
         bool activa = dosfa.B("activo");
         sp.Children.Add(Ui.Bloque("Inicio de sesión", null,
@@ -423,7 +579,7 @@ public sealed class ConfigVentana : Window
                        : Ui.Boton("Activar…", () => { new DosfaVentana(app, false) { Owner = this }.ShowDialog(); _ = Recargar(); }, true))));
         var dispositivos = (await app.Api.Get("/v1/yo/claves") as JsonArray ?? new JsonArray()).Select(c =>
             (UIElement)Ui.Ajuste(c.S("etiqueta", "Dispositivo"), "Desde " + Fecha(c.S("creado_en")) + (c.S("ultimo_uso").Length > 0 ? " · último uso " + Fecha(c.S("ultimo_uso")) : ""),
-                new TextBlock(), c.S("etiqueta").StartsWith("PC") ? "" : "", "Gris")).ToList();
+                new TextBlock(), c.S("etiqueta").StartsWith("PC") ? "\uE7F8" : "\uE8EA", "Gris")).ToList();
         dispositivos.Add(Fila("Vincular el celular", "Código de 10 minutos para entrar sin escribir claves.", Ui.Boton("Generar código", () => _ = Hacer(async () =>
         {
             var r = await app.Api.Post("/v1/yo/codigo", new { etiqueta = "Celular" });
@@ -449,14 +605,22 @@ public sealed class ConfigVentana : Window
             var mas = new Button { Content = "Opciones", Padding = new Thickness(12, 3, 10, 3) };
             var menu = new ContextMenu();
             void Item(string t, Action a) { var i = new MenuItem { Header = t }; i.Click += (_, _) => a(); menu.Items.Add(i); }
-            Item(u.B("con_pass") ? "Enlace para restablecer contraseña…" : "Enviar enlace de acceso…", () => _ = Hacer(async () =>
+            // enlace de acceso: correo, SMS, WhatsApp o solo mostrarlo
+            var tipoEnlace = u.B("con_pass") ? "restablecer" : "invitacion";
+            var enlace = new MenuItem { Header = u.B("con_pass") ? "Enlace para cambiar contraseña" : "Enviar enlace de acceso", Icon = Ui.Glifo("\uE71B", 13) };
+            void Sub(string t, string glifo, string canal, bool enviar) { var i = new MenuItem { Header = t, Icon = Ui.Glifo(glifo, 13) }; i.Click += (_, _) => _ = Hacer(() => EnviarEnlace(ruta, correo, u.S("telefono"), tipoEnlace, canal, enviar)); enlace.Items.Add(i); }
+            Sub("Por correo", "\uE715", "correo", true);
+            Sub("Por SMS", "\uE8BD", "sms", true);
+            Sub("Por WhatsApp", "\uE8EA", "whatsapp", true);
+            enlace.Items.Add(new Separator());
+            Sub("Solo mostrar el enlace", "\uE8C8", "correo", false);
+            menu.Items.Add(enlace);
+            Item(u.S("telefono").Length > 0 ? "Celular: +" + u.S("telefono") + "…" : "Agregar celular…", () => _ = Hacer(async () =>
             {
-                var tipo = u.B("con_pass") ? "restablecer" : "invitacion";
-                var enviar = Dialogo.Confirmar(this, $"IVO puede enviar el enlace a {correo} (solo el enlace) o mostrártelo para copiarlo.", "Enlace de acceso", "Enviar por correo", "Solo mostrar");
-                var inv = await app.Api.Post(ruta + "/invitacion", new { tipo, enviar });
-                if (enviar && inv.S("via") == "smtp") Ok("Correo enviado a " + correo);
-                else Dialogo.Mostrar(this, "Enlace de acceso", inv.S("url"), (enviar ? (inv.S("smtp_error").Length > 0 ? "El envío directo falló (" + inv.S("smtp_error") + "). " : "") + "Quedó en cola para tu Outlook. " : "") + "Sirve una vez y vence en " + inv.I("horas", 72) + " h.");
-            }));
+                var tel = Dialogo.Pedir(this, "Celular de " + correo, "Para enviarle el enlace de acceso por SMS o WhatsApp. Déjalo vacío para quitarlo.", u.S("telefono").Length > 0 ? "+" + u.S("telefono") : "+56 9 ", false, "Guardar");
+                if (tel == null) return;
+                await app.Api.Patch(ruta, new { telefono = tel.Trim() == "+56 9" ? "" : tel.Trim() }); await Recargar();
+            }, "Celular guardado"));
             Item("Código de vinculación…", () => _ = Hacer(async () =>
             {
                 var c = await app.Api.Post(ruta + "/codigo", new { etiqueta = "Vinculado por admin" });
@@ -500,12 +664,37 @@ public sealed class ConfigVentana : Window
         return sp;
     }
 
+    async Task EnviarEnlace(string ruta, string correo, string telefono, string tipo, string canal, bool enviar)
+    {
+        string? tel = null;
+        if (enviar && canal != "correo" && telefono.Length == 0)
+        {
+            tel = Dialogo.Pedir(this, "Celular de " + correo, "¿A qué celular le envío el enlace? Queda guardado para la próxima.", "+56 9 ", false, canal == "sms" ? "Enviar SMS" : "Enviar WhatsApp");
+            if (string.IsNullOrWhiteSpace(tel) || tel.Trim() == "+56 9") return;
+        }
+        var inv = await app.Api.Post(ruta + "/invitacion", new { tipo, enviar, canal, telefono = tel ?? "" });
+        switch (inv.S("via"))
+        {
+            case "smtp": Ok("Correo enviado a " + correo); break;
+            case "sms": Ok("SMS enviado al +" + inv.S("telefono")); Sonidos.Tocar("ok"); break;
+            case "whatsapp": Ok("WhatsApp enviado al +" + inv.S("telefono")); Sonidos.Tocar("ok"); break;
+            case "whatsapp_web":
+                Process.Start(new ProcessStartInfo(inv.S("whatsapp_url")) { UseShellExecute = true });
+                Ok("Se abrió WhatsApp con el mensaje listo: solo presiona Enviar.");
+                break;
+            default:
+                Dialogo.Mostrar(this, "Enlace de acceso", inv.S("url"), (enviar ? (inv.S("smtp_error").Length > 0 ? "El envío directo falló (" + inv.S("smtp_error") + "). " : "") + "Quedó en cola para tu Outlook. " : "") + "Sirve una vez y vence en " + inv.I("horas", 72) + " h.");
+                break;
+        }
+        if (tel != null) await Recargar();
+    }
+
     // ---------------- Correo de acceso (admin) ----------------
     async Task<UIElement> Correo()
     {
         var sp = new StackPanel();
         var c = await app.Api.Get("/v1/admin/correo");
-        sp.Children.Add(Portada("", "Celeste", "Correo de acceso", "IVO solo envía un correo por su cuenta: el enlace de acceso a la persona invitada. El firewall de la sede bloquea SMTP, por eso se recomienda la API de Brevo (HTTPS)."));
+        sp.Children.Add(Portada("\uE715", "Celeste", "Correo de acceso", "IVO solo envía un correo por su cuenta: el enlace de acceso a la persona invitada. El firewall de la sede bloquea SMTP, por eso se recomienda la API de Brevo (HTTPS)."));
         string tipo = c.B("configurado") ? c.S("tipo", "brevo_api") : "brevo_api";
         var host = new TextBox { Text = c.S("host", "smtp-relay.brevo.com"), Width = 230 };
         var puerto = new TextBox { Text = c.I("puerto", 2525).ToString(), Width = 80 };
@@ -538,6 +727,22 @@ public sealed class ConfigVentana : Window
             await Recargar();
         }, "Configuración guardada"), true));
         sp.Children.Add(acc);
+        // SMS y WhatsApp con la misma clave de API de Brevo
+        var k = await app.Api.Get("/v1/admin/canales");
+        var rem = new TextBox { Text = k.S("sms_remitente", "IVOSoporte"), Width = 160, MaxLength = 11 };
+        var waNum = new TextBox { Text = k.S("wa_numero").Length > 0 ? "+" + k.S("wa_numero") : "", Width = 160 };
+        var waPl = new TextBox { Text = k.S("wa_plantilla") is var pl && pl != "null" ? pl : "", Width = 80 };
+        sp.Children.Add(Ui.Bloque("SMS y WhatsApp", "Usan la clave de API de Brevo de arriba. El mensaje lleva solo el enlace (sin nombres ni datos). " +
+            "Sin número de WhatsApp en Brevo, IVO abre WhatsApp en tu PC con el mensaje listo para que lo envíes tú. " +
+            "Para enviarlo directo por Brevo, la plantilla aprobada debe tener la variable {{params.ENLACE}}.",
+            Fila("Remitente de SMS", "Hasta 11 letras o números", rem),
+            Fila("Número de WhatsApp en Brevo", "Opcional", waNum),
+            Fila("ID de plantilla de WhatsApp", "Opcional", waPl),
+            Fila("", null, Ui.Boton("Guardar SMS y WhatsApp", () => _ = Hacer(async () =>
+            {
+                await app.Api.Put("/v1/admin/canales", new { sms_remitente = rem.Text.Trim(), wa_numero = waNum.Text.Trim(), wa_plantilla = int.TryParse(waPl.Text, out var n) ? n : (int?)null });
+                await Recargar();
+            }, "Guardado")))));
         return sp;
     }
 
@@ -547,7 +752,7 @@ public sealed class ConfigVentana : Window
         var sp = new StackPanel();
         var e = await app.Api.Get("/v1/admin/sistema");
         var salud = e.S("salud", "bien");
-        var (txt, col, gl) = salud switch { "mal" => ("Necesita atención", "Mal", ""), "atencion" => ("Revisar pronto", "Ojo", ""), _ => ("Todo funciona bien", "Bien", "") };
+        var (txt, col, gl) = salud switch { "mal" => ("Necesita atención", "Mal", "\uE7BA"), "atencion" => ("Revisar pronto", "Ojo", "\uE7BA"), _ => ("Todo funciona bien", "Bien", "\uE73E") };
         sp.Children.Add(Portada(gl, col, txt, $"Servidor de IVO · encendido hace {e.D("encendido_h")} h"));
         UIElement Barra(string titulo, string glifo, string color, double pct, string detalle)
         {
@@ -571,18 +776,18 @@ public sealed class ConfigVentana : Window
         }
         var ram = e?["ram"]; var cpu = e?["cpu"]; var disco = e?["disco"]; var mod = e?["modelo"]; var resp = e?["respuesta"];
         sp.Children.Add(Ui.Bloque("Recursos de la máquina", null,
-            Barra("Memoria", "", "Acento", ram.D("pct"), $"{ram.D("usada_gb")} de {ram.D("total_gb")} GB · swap {ram.D("swap_gb")} GB"),
-            Barra("Procesador", "", "Indigo", cpu.D("pct"), $"{cpu.I("nucleos")} núcleos · carga {cpu.D("carga_1m")} (1 min), {cpu.D("carga_15m")} (15 min)"),
-            Barra("Disco", "", "Gris", disco.D("pct"), $"{disco.D("usado_gb")} de {disco.D("total_gb")} GB · {disco.I("respaldos")} respaldos ({disco.D("respaldos_gb")} GB)")));
+            Barra("Memoria", "\uE964", "Acento", ram.D("pct"), $"{ram.D("usada_gb")} de {ram.D("total_gb")} GB · swap {ram.D("swap_gb")} GB"),
+            Barra("Procesador", "\uE9D9", "Indigo", cpu.D("pct"), $"{cpu.I("nucleos")} núcleos · carga {cpu.D("carga_1m")} (1 min), {cpu.D("carga_15m")} (15 min)"),
+            Barra("Disco", "\uEDA2", "Gris", disco.D("pct"), $"{disco.D("usado_gb")} de {disco.D("total_gb")} GB · {disco.I("respaldos")} respaldos ({disco.D("respaldos_gb")} GB)")));
         var med = resp?["mediana_s"] == null ? "sin datos aún" : $"{resp.D("mediana_s")} s";
         sp.Children.Add(Ui.Bloque("Inteligencia artificial", null,
-            Ui.Ajuste("Modelo", null, Valor(mod.S("modelo")), "", "Morado"),
-            Ui.Ajuste("Contexto", null, Valor(mod.I("contexto") + " tokens"), "", "Gris"),
-            Ui.Ajuste("En memoria", null, Valor(mod.B("cargado") ? "Sí" : "No" + (mod.S("error").Length > 0 ? " · " + mod.S("error") : "")), "", "Gris"),
-            Ui.Ajuste("Tiempo de respuesta", $"Mediana de {resp.I("muestras")} respuestas", Valor(med), "", "Gris")));
+            Ui.Ajuste("Modelo", null, Valor(mod.S("modelo")), "\uE99A", "Morado"),
+            Ui.Ajuste("Contexto", null, Valor(mod.I("contexto") + " tokens"), "\uE8F1", "Gris"),
+            Ui.Ajuste("En memoria", null, Valor(mod.B("cargado") ? "Sí" : "No" + (mod.S("error").Length > 0 ? " · " + mod.S("error") : "")), "\uE964", "Gris"),
+            Ui.Ajuste("Tiempo de respuesta", $"Mediana de {resp.I("muestras")} respuestas", Valor(med), "\uE823", "Gris")));
         var recs = e.A("recomendaciones");
         sp.Children.Add(Ui.Bloque("Recomendaciones", null, recs.Count == 0 ? [Fila("Nada que mejorar por ahora", null, new TextBlock())] :
-            recs.Select(r => (UIElement)Ui.Ajuste(r.S("titulo"), r.S("detalle"), new TextBlock(), r.S("nivel") == "info" ? "" : "",
+            recs.Select(r => (UIElement)Ui.Ajuste(r.S("titulo"), r.S("detalle"), new TextBlock(), r.S("nivel") == "info" ? "\uE946" : "\uE7BA",
                 r.S("nivel") switch { "alto" => "Mal", "medio" => "Ojo", _ => "Acento" })).ToArray()));
         var b = Ui.Boton("Actualizar", () => _ = Recargar()); b.HorizontalAlignment = HorizontalAlignment.Right;
         sp.Children.Add(b);
@@ -611,8 +816,9 @@ public sealed class ConfigVentana : Window
         cab.Children.Add(v);
         sp.Children.Add(cab);
         sp.Children.Add(Ui.Bloque(null, null,
-            Fila("Actualizaciones", "IVO revisa cada 6 horas y se instala solo cuando apruebas el aviso.",
-                Ui.Boton("Buscar ahora", () => _ = Hacer(async () => { var n = await app.BuscarVersion(true); Ok(n == null ? "Tienes la última versión." : "Versión " + n + " disponible: revisa el aviso junto al orbe."); }))),
+            Fila("Actualizar", app.EsAdmin ? "Trae la última versión compilada, la verifica y se instala sola. IVO se cierra y vuelve a abrir."
+                                         : "Busca una versión nueva en el servidor y se instala sola. IVO se cierra y vuelve a abrir.",
+                BotonActualizar()),
             Fila("Servidor", null, Valor(app.Api.Base)),
             Fila("Registro", "Para soporte: errores del programa y del agente de Outlook.", Ui.Boton("Mostrar en el Explorador", () =>
             {
