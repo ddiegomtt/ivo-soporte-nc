@@ -309,12 +309,30 @@ public partial class App : Application
         {
             logo = Orbe.Imagen(64);
             foreach (Window w in Windows) if (w is not OrbeVentana and not AvisosVentana) w.Icon = logo;
-            if (bandeja != null) bandeja.IconSource = Orbe.Imagen(32);
+            if (bandeja != null) bandeja.Icon = IconoDe(Orbe.Imagen(32));   // la bandeja no acepta RenderTargetBitmap
         }
         catch (Exception ex) { Registro("logo: " + ex.Message); }
     }
 
     public ImageSource? Logo => logo;
+
+    /// <summary>Ícono de Windows (.ico con PNG adentro) a partir de una imagen de WPF.</summary>
+    static System.Drawing.Icon IconoDe(BitmapSource img)
+    {
+        var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(img));
+        using var png = new MemoryStream(); enc.Save(png);
+        var datos = png.ToArray();
+        using var ico = new MemoryStream();
+        using (var w = new BinaryWriter(ico, Encoding.UTF8, true))
+        {
+            w.Write((short)0); w.Write((short)1); w.Write((short)1);                     // cabecera: 1 imagen
+            w.Write((byte)img.PixelWidth); w.Write((byte)img.PixelHeight); w.Write((byte)0); w.Write((byte)0);
+            w.Write((short)1); w.Write((short)32); w.Write(datos.Length); w.Write(22);   // entrada del directorio
+            w.Write(datos);
+        }
+        ico.Position = 0;
+        return new System.Drawing.Icon(ico);
+    }
 
     // ---------------- orbe, chat y avisos ----------------
     ContextMenu Menu()

@@ -33,6 +33,11 @@ from pathlib import Path
 
 import httpx
 
+try:                      # pywin32 lo necesita para leer fechas de Outlook (ReceivedTime); PyInstaller no lo ve solo
+    import win32timezone  # noqa: F401
+except ImportError:       # pruebas en Linux
+    pass
+
 SERVER = os.getenv("JARVIS_URL", "https://ivo.lan")
 VERIFY = os.getenv("JARVIS_CA", True)
 POLL = int(os.getenv("OUTLOOK_POLL_SECONDS", "30"))
@@ -195,13 +200,17 @@ def buscar_correos(ns, q: dict) -> list[dict]:
                     items = items.Restrict(_dasl(terminos, intento))
                 n = 0
                 for it in items:
-                    if getattr(it, "Class", None) != OL_MAILITEM_CLASS:
+                    try:
+                        if getattr(it, "Class", None) != OL_MAILITEM_CLASS:
+                            continue
+                        rec = it.ReceivedTime
+                        out.append((str(rec)[:19], {
+                            "fecha": f"{rec:%Y-%m-%d %H:%M}", "carpeta": f.Name, "de": f"{it.SenderName} <{_smtp(it)}>",
+                            "para": (it.To or "")[:200], "asunto": it.Subject or "",
+                            "extracto": (it.Body or "")[:900], "adjuntos": it.Attachments.Count}))
+                    except Exception as e:  # noqa: BLE001  un correo dañado no corta la búsqueda
+                        print("correo omitido en búsqueda:", e)
                         continue
-                    rec = it.ReceivedTime
-                    out.append((str(rec)[:19], {
-                        "fecha": f"{rec:%Y-%m-%d %H:%M}", "carpeta": f.Name, "de": f"{it.SenderName} <{_smtp(it)}>",
-                        "para": (it.To or "")[:200], "asunto": it.Subject or "",
-                        "extracto": (it.Body or "")[:900], "adjuntos": it.Attachments.Count}))
                     n += 1
                     if n >= maximo:
                         break

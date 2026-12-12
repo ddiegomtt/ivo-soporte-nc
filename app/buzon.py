@@ -17,7 +17,7 @@ from datetime import date, timedelta
 from app import fechas
 from app.security import redact_secrets
 
-ESPERA_SEG = 40
+ESPERA_SEG = 60
 MAX_RESULTADOS = 15
 DIAS_DEFECTO = 120
 _PALABRAS_VACIAS = set("""a al algo alguna algun algún ayer anteayer antes busca buscame búscame buscar busques correo correos
