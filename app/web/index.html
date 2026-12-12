@@ -5,7 +5,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="apple-touch-icon" href="/icon-192.png">
 <!-- Diseño: orbe-visor.css + ivo-temas.css (temas th-*, caras fc-*) y liquid-glass.css (solo globos de aviso) -->
-<link rel="stylesheet" href="/orbe-visor.css"><link rel="stylesheet" href="/ivo-temas.css"><link rel="stylesheet" href="/liquid-glass.css">
+<link rel="stylesheet" href="/orbe-visor.css"><link rel="stylesheet" href="/ivo-temas.css"><link rel="stylesheet" href="/liquid-glass.css"><link rel="stylesheet" href="/ios27.css">
 <title>IVO</title>
 <style>
 :root{--ok:#34d399;--warn:#fbbf24;--bad:#f87171;--r:22px;--acc1:#c43ad6;--acc2:#4f7bff;--gw:360px;--gf:15px}
@@ -164,20 +164,38 @@ body.mac::before,body.mac::after{display:none}
 #mac .vacio{color:var(--msub);text-align:center;padding:40px 0}
 #mac .aviso{position:sticky;bottom:0;margin:12px auto 0;max-width:720px;min-height:18px}
 </style></head><body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="g-clip" viewBox="0 0 24 24"><path d="M20.5 11.5 12 20a5.5 5.5 0 0 1-7.8-7.8l8.9-8.9a3.7 3.7 0 0 1 5.2 5.2L9.4 17.4a1.8 1.8 0 0 1-2.6-2.6l8-8"/></symbol>
+<symbol id="g-bell" viewBox="0 0 24 24"><path d="M6 9a6 6 0 0 1 12 0c0 6.5 2.5 8 2.5 8h-17S6 15.5 6 9"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/></symbol>
+<symbol id="g-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 13.5a7.6 7.6 0 0 0 0-3l2-1.6-2-3.4-2.4 1a7.5 7.5 0 0 0-2.6-1.5L14 2.5h-4l-.4 2.5A7.5 7.5 0 0 0 7 6.5l-2.4-1-2 3.4 2 1.6a7.6 7.6 0 0 0 0 3l-2 1.6 2 3.4 2.4-1a7.5 7.5 0 0 0 2.6 1.5l.4 2.5h4l.4-2.5a7.5 7.5 0 0 0 2.6-1.5l2.4 1 2-3.4z"/></symbol>
+<symbol id="g-min" viewBox="0 0 24 24"><path d="M6 12h12"/></symbol>
+<symbol id="g-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+<symbol id="g-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="m11 12 8.5-8.5M16 7l2.5 2.5M14 9l2 2"/></symbol>
+<symbol id="g-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/></symbol>
+<symbol id="g-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m3.5 6.5 8.5 6 8.5-6"/></symbol>
+<symbol id="g-tray" viewBox="0 0 24 24"><path d="M3 13.5 5.5 5h13l2.5 8.5V19H3z"/><path d="M3 13.5h5l1.5 2.5h5l1.5-2.5h5"/></symbol>
+<symbol id="g-bubble" viewBox="0 0 24 24"><path d="M4 12a8 7 0 1 1 3.6 5.9L4 19.5l1.2-3.4A6.9 6.9 0 0 1 4 12z"/></symbol>
+<symbol id="g-tag" viewBox="0 0 24 24"><path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.3"/></symbol>
+<symbol id="g-shield" viewBox="0 0 24 24"><path d="M12 3 4.5 6v6c0 4.6 3.2 7.9 7.5 9 4.3-1.1 7.5-4.4 7.5-9V6z"/><path d="m9 12 2 2 4-4"/></symbol>
+<symbol id="g-warn" viewBox="0 0 24 24"><path d="M12 3.5 2.5 20h19z"/><path d="M12 10v4.5M12 17.3v.2"/></symbol>
+<symbol id="g-sparkle" viewBox="0 0 24 24"><path d="M12 3c.6 4.2 2.8 6.4 7 7-4.2.6-6.4 2.8-7 7-.6-4.2-2.8-6.4-7-7 4.2-.6 6.4-2.8 7-7z"/></symbol>
+</defs></svg>
+<div id="actualizado" class="glass"><svg class="g"><use href="#g-sparkle"/></svg><span id="actTx">IVO se actualizó</span></div>
 <div id="alerta"><div id="orbeAviso" class="vo st-idle" data-size="72" data-tauri-drag-region title="Arrastra para mover"></div><div id="pila" role="region" aria-label="Avisos de IVO" aria-live="polite"></div></div>
 
 <div id="app">
-<header><div class="vo st-idle" data-size="44"></div><div><h1 id="nombre">IVO</h1><small><span id="dot"></span><span id="estado">sin conexión</span></small></div>
- <span class="sp"></span><button class="btn sm" id="push" hidden>🔔 Activar avisos</button>
- <button class="btn sm" id="gear" title="Configuración" aria-label="Configuración">⚙︎</button></header>
+<header data-tauri-drag-region><div class="vo st-idle" data-size="44"></div><div data-tauri-drag-region><h1 id="nombre" data-tauri-drag-region>IVO</h1><small><span id="dot"></span><span id="estado">sin conexión</span></small></div>
+ <span class="sp" data-tauri-drag-region></span><button class="btn sm" id="push" hidden><svg class="g"><use href="#g-bell"/></svg>Activar avisos</button>
+ <button class="btn ico" id="gear" title="Configuración" aria-label="Configuración"><svg class="g"><use href="#g-gear"/></svg></button>
+ <button class="btn ico" id="minimizar" title="Minimizar (Ctrl+Alt+K)" aria-label="Minimizar"><svg class="g"><use href="#g-min"/></svg></button></header>
 <nav class="glass"><button data-tab="chat" class="on">Chat</button><button data-tab="casos">Por hacer<span class="badge" id="nCasos" hidden></span></button>
  <button data-tab="aprobar">Aprobar<span class="badge" id="nPend" hidden></span></button></nav>
 
 <section id="tab-chat" class="on">
  <div id="log"></div><div id="adj"></div><div id="sug" class="glass" role="listbox" aria-label="Comandos"></div>
- <div id="bar" class="glass"><label title="Foto, Excel, CSV, PDF o Word">📎<input id="file" type="file" hidden
+ <div id="bar" class="glass"><label title="Foto, Excel, CSV, PDF o Word"><svg class="g"><use href="#g-clip"/></svg><input id="file" type="file" hidden
   accept="image/*,.xlsx,.xlsm,.csv,.tsv,.pdf,.docx,.txt"></label>
-  <textarea id="msg" rows="1" placeholder="Escribe o usa / para comandos"></textarea><button class="btn pri" id="send">↑</button></div>
+  <textarea id="msg" rows="1" placeholder="Escribe o usa / para comandos"></textarea><button class="btn pri" id="send" aria-label="Enviar"><svg class="g" style="stroke-width:2.4"><use href="#g-up"/></svg></button></div>
 </section>
 
 <section id="tab-casos">
@@ -212,17 +230,17 @@ body.mac::before,body.mac::after{display:none}
   <h2>¡Hola! Soy IVO, tu asistente de Soporte TI.</h2>
   <p style="color:var(--sub);margin:4px 0 0">Funciono en el servidor local del equipo: nada sale a internet. Te ayudo con lo del día a día:</p>
   <ul class="funcs">
-   <li><b>📬</b><span>Leo los correos que llegan y armo los casos: cuentas, tickets, cambios, asignaciones, devoluciones, préstamos y bajas.</span></li>
-   <li><b>💬</b><span>Te aviso con un globo junto al reloj (y con notificación en el celular).</span></li>
-   <li><b>🏷️</b><span>Leo etiquetas en fotos (COM, serie), busco en el inventario y preparo solicitudes y borradores de correo.</span></li>
+   <li><b><svg class="g"><use href="#g-tray"/></svg></b><span>Leo los correos que llegan y armo los casos: cuentas, tickets, cambios, asignaciones, devoluciones, préstamos y bajas.</span></li>
+   <li><b><svg class="g"><use href="#g-bubble"/></svg></b><span>Te aviso con un globo junto al reloj (y con notificación en el celular).</span></li>
+   <li><b><svg class="g"><use href="#g-tag"/></svg></b><span>Leo etiquetas en fotos (COM, serie), busco en el inventario y preparo solicitudes y borradores de correo.</span></li>
    <li><b>⏰</b><span>Te recuerdo lo agendado y lo que se te está quedando pendiente, como un ticket sin cerrar.</span></li>
-   <li><b>🔒</b><span>Nunca envío correos ni cambio el inventario o Aranda sin que lo apruebes con el código.</span></li></ul>
+   <li><b><svg class="g"><use href="#g-lock"/></svg></b><span>Nunca envío correos ni cambio el inventario o Aranda sin que lo apruebes con el código.</span></li></ul>
   <div class="fila" style="margin-top:16px"><span class="nota">Toma menos de un minuto.</span><button class="btn pri" data-ir="2">Empezar</button></div></div>
  <div data-w="2" hidden>
   <div class="paso">Diseño · 2 de 5</div><h2>Elige cómo se ve IVO</h2>
   <h3>Tema</h3><div class="opts" id="wTemas"></div><h3>Cara</h3><div class="opts" id="wCaras"></div>
   <h3>Modo</h3><div class="seg" id="wModo"><button data-v="oscuro">Oscuro</button><button data-v="claro">Claro</button><button data-v="sistema">Como Windows</button></div>
-  <p class="nota">Tamaño, esquina y duración de los avisos están en Configuración ⚙︎.</p>
+  <p class="nota">Tamaño, esquina y duración de los avisos están en Configuración.</p>
   <div class="fila" style="margin-top:14px"><button class="btn" data-ir="1">Atrás</button><button class="btn pri" data-ir="3">Continuar</button></div></div>
  <div data-w="3" hidden>
   <div class="paso">Trato · 3 de 5</div>
@@ -260,7 +278,7 @@ body.mac::before,body.mac::after{display:none}
   <button class="btn pri" style="width:100%;margin-top:6px">Entrar</button></form>
  <p class="nota" style="margin:6px 0 0">¿Sin contraseña todavía? Pide al administrador tu enlace de acceso.</p>
  <details style="margin-top:12px;text-align:left"><summary>Tengo un código de vinculación</summary>
- <p class="nota" style="margin:4px 0 8px">Se pide en IVO desde otro equipo (⚙︎ › Tu acceso › Vincular otro dispositivo).</p>
+ <p class="nota" style="margin:4px 0 8px">Se pide en IVO desde otro equipo (Configuración › Cuenta y seguridad › Vincular otro dispositivo).</p>
  <form id="fVinc"><input id="vCod" class="cod" placeholder="XXXX-XXXX" maxlength="9" autocomplete="one-time-code" autocapitalize="characters" aria-label="Código de vinculación">
   <input id="vOtp" class="cod" placeholder="000000" inputmode="numeric" maxlength="9" autocomplete="one-time-code" aria-label="Código de tu app autenticadora" hidden>
   <button class="btn" style="width:100%;margin-top:6px">Vincular</button></form></details>
@@ -317,16 +335,18 @@ body.mac::before,body.mac::after{display:none}
   <button class="btn pri" style="margin-top:6px">Crear usuario</button></form>
  <h3>Correo de acceso</h3>
  <p class="nota" style="margin:0 0 6px" id="smEst">Sin casilla configurada: los correos de acceso salen desde tu Outlook (agente de IVO en tu PC).</p>
- <details id="smBox"><summary>Configurar casilla de envío (Brevo u otro SMTP)</summary><form id="fSmtp">
-  <div class="fila" style="gap:6px"><input id="smHost" placeholder="smtp-relay.brevo.com" value="smtp-relay.brevo.com" aria-label="Servidor SMTP">
+ <details id="smBox"><summary>Configurar envío (Brevo)</summary><form id="fSmtp">
+  <div class="seg" id="smTipo" style="margin:4px 0 8px"><button type="button" data-v="brevo_api" class="on">API de Brevo (HTTPS)</button><button type="button" data-v="smtp">SMTP</button></div>
+  <p class="nota" id="smTipoN" style="margin:0 0 6px">Recomendado en la red de AIEP: sale por HTTPS (443), que no está bloqueado.</p>
+  <div class="fila soloSmtp" style="gap:6px"><input id="smHost" placeholder="smtp-relay.brevo.com" value="smtp-relay.brevo.com" aria-label="Servidor SMTP">
    <select id="smPort" aria-label="Puerto" style="width:auto"><option value="587">587 STARTTLS</option><option value="2525">2525 STARTTLS</option><option value="465">465 SSL</option></select></div>
-  <input id="smUsr" placeholder="Usuario SMTP (en Brevo: …@smtp-brevo.com)" autocomplete="off" aria-label="Usuario SMTP">
-  <input id="smPw" type="password" placeholder="Clave SMTP (xsmtpsib-…)" autocomplete="new-password" aria-label="Clave SMTP">
+  <input id="smUsr" class="soloSmtp" placeholder="Usuario SMTP (en Brevo: …@smtp-brevo.com)" autocomplete="off" aria-label="Usuario SMTP">
+  <input id="smPw" type="password" placeholder="Clave de API (xkeysib-…)" autocomplete="new-password" aria-label="Clave">
   <input id="smDe" type="email" placeholder="Remitente verificado (ivo.soporte.nc@gmail.com)" autocomplete="off" aria-label="Correo remitente">
   <input id="smNom" placeholder="Nombre visible" value="IVO · Soporte TI" aria-label="Nombre del remitente">
   <div class="fila" style="flex-wrap:wrap;justify-content:flex-start;gap:6px;margin-top:6px"><button class="btn sm pri">Guardar</button>
    <button type="button" class="btn sm" id="smPrueba">Enviar correo de prueba</button><button type="button" class="btn sm" id="smQuitar">Quitar</button></div>
-  <p class="nota">Solo envía correos de acceso a IVO (un destinatario, únicamente el enlace). La clave SMTP se guarda cifrada y no vuelve a mostrarse.</p></form></details>
+  <p class="nota">Solo envía correos de acceso a IVO (un destinatario, únicamente el enlace). La clave se guarda cifrada y no vuelve a mostrarse.</p></form></details>
  <h3>Bitácora</h3><div id="adBit"></div>
  <p id="adMsg" class="nota"></p></div></div>
 
@@ -434,32 +454,32 @@ $('fVinc').onsubmit=async e=>{ e.preventDefault(); $('accMsg').textContent='';
   try{ const r=await fetch('/v1/vincular',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({codigo:$('vCod').value,etiqueta:etiquetaDisp(),otp:$('vOtp').value.trim()})});
     const j=await r.json();
     if(r.status===401&&j.detail==='2fa_requerido'){ const nuevo=$('vOtp').hidden; $('vOtp').hidden=false; $('vOtp').focus();
-      $('accMsg').textContent=nuevo?'Esta cuenta tiene verificación en dos pasos: escribe los 6 dígitos de tu app.':'⚠ Código de la app incorrecto.'; return }
+      $('accMsg').textContent=nuevo?'Esta cuenta tiene verificación en dos pasos: escribe los 6 dígitos de tu app.':'Código de la app incorrecto.'; return }
     if(!r.ok) throw new Error(j.detail||r.status); $('vCod').value=''; $('vOtp').value=''; $('vOtp').hidden=true; entrar(j.clave) }
-  catch(err){ $('accMsg').textContent='⚠ '+err.message } };
+  catch(err){ $('accMsg').textContent=''+err.message } };
 $('fLogin').onsubmit=async e=>{ e.preventDefault(); $('accMsg').textContent='';
   try{ const r=await fetch('/v1/login',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({usuario:$('lUsr').value.trim(),password:$('lPw').value,otp:$('lOtp').value.trim(),etiqueta:etiquetaDisp()})});
     const j=await r.json();
     if(r.status===401&&j.detail==='2fa_requerido'){ const nuevo=$('lOtp').hidden; $('lOtp').hidden=false; $('lOtp').value=''; $('lOtp').focus();
-      $('accMsg').textContent=nuevo?'Escribe los 6 dígitos de tu app autenticadora.':'⚠ Código de la app incorrecto.'; return }
+      $('accMsg').textContent=nuevo?'Escribe los 6 dígitos de tu app autenticadora.':'Código de la app incorrecto.'; return }
     if(!r.ok) throw new Error(j.detail||r.status);
     $('lPw').value=''; $('lOtp').value=''; $('lOtp').hidden=true; entrar(j.clave) }   // arrancar() abre la configuración de 2FA si falta
-  catch(err){ $('lPw').value=''; $('accMsg').textContent='⚠ '+err.message } };
+  catch(err){ $('lPw').value=''; $('accMsg').textContent=''+err.message } };
 // Enlace de invitación: ?invitacion=<token> (un solo uso). Se quita de la barra de direcciones al leerlo.
 const INV=qs.get('invitacion');
 if(INV){ history.replaceState(null,'',location.pathname); $('invita').classList.add('on');
   fetch('/v1/invitacion/'+encodeURIComponent(INV)).then(async r=>{ const j=await r.json(); if(!r.ok) throw new Error(j.detail||r.status);
     $('ivUsr').value=j.upn; $('ivT').textContent=j.tipo==='restablecer'?'Nueva contraseña':'Crea tu contraseña';
     $('ivN').textContent=`Hola${j.nombre?' '+j.nombre:''}: este enlace sirve una sola vez.` })
-  .catch(err=>{ $('fInv').hidden=true; $('ivMsg').textContent='⚠ '+err.message }) }
+  .catch(err=>{ $('fInv').hidden=true; $('ivMsg').textContent=''+err.message }) }
 $('fInv').onsubmit=async e=>{ e.preventDefault(); $('ivMsg').textContent='';
-  if($('ivPw').value!==$('ivPw2').value){ $('ivMsg').textContent='⚠ Las contraseñas no coinciden.'; return }
+  if($('ivPw').value!==$('ivPw2').value){ $('ivMsg').textContent='Las contraseñas no coinciden.'; return }
   try{ const r=await fetch('/v1/invitacion/'+encodeURIComponent(INV),{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({password:$('ivPw').value,etiqueta:etiquetaDisp()})}); const j=await r.json();
     if(!r.ok) throw new Error(j.detail||r.status); $('ivPw').value=''; $('ivPw2').value=''; $('invita').classList.remove('on');
     entrar(j.clave) }   // arrancar() abre la configuración de 2FA si falta
-  catch(err){ $('ivMsg').textContent='⚠ '+err.message } };
+  catch(err){ $('ivMsg').textContent=''+err.message } };
 $('keyOk').onclick=()=>{ const k=$('key').value.trim(); if(k){ $('key').value=''; entrar(k) } };
 $('vCod').oninput=e=>{ let v=e.target.value.toUpperCase().replace(/[^A-Z0-9]/g,''); if(v.length>4) v=v.slice(0,4)+'-'+v.slice(4,8); e.target.value=v };
 function revelar(titulo,valor,nota){ $('rvT').textContent=titulo; $('rvV').textContent=valor; $('rvN').textContent=nota||'Cópiala ahora: no se vuelve a mostrar.'; $('revelar').classList.add('on') }
@@ -534,27 +554,41 @@ function online(on){$('dot').style.background=on?'var(--ok)':'var(--bad)';$('est
 let hist=JSON.parse(sessionStorage.h||'[]'), fileId=sessionStorage.f||'', att=null;
 function bubbleMsg(t,c){const d=document.createElement('div');d.className='msg '+c;d.textContent=t;$('log').append(d);$('log').scrollTop=1e9;return d}
 for(const m of hist) bubbleMsg(m.content,m.role==='user'?'u':'a');
-function setAtt(f){att=f;$('adj').textContent=f?'📎 '+(f.name||'imagen'):(fileId?'Archivo activo: '+fileId:'')}
+function setAtt(f){att=f; const t=f?(f.name||'imagen'):(fileId?'Archivo activo: '+fileId:''); $('adj').replaceChildren();
+  if(t){ $('adj').innerHTML='<svg class="g"><use href="#g-clip"/></svg>'; $('adj').append(t) } }
 setAtt(null); $('file').onchange=e=>setAtt(e.target.files[0]||null);
-function resumen(a){const r=a.resultado||{}; if(r.error) return `⚠ ${a.herramienta}: ${r.error}`;
+function resumen(a){const r=a.resultado||{}; if(r.error) return `${a.herramienta}: ${r.error}`;
   switch(a.herramienta){case 'crear_solicitud':case 'ticket_respaldo': return `Solicitud ${r.id} · ${r.estado} · hash ${r.hash8}`;
    case 'generar_borrador': return `Borrador: ${r.asunto} → ${(r.para||[]).join(', ')}`;
    case 'buscar_equipo': return `Inventario: ${r.total} resultado(s)`; case 'listar_casos': return `Casos: ${r.total}`;
    case 'gestionar_caso': return `Caso ${r.id} → ${r.estado}`;
    case 'recordar': return `Recordatorio: ${r.legible}`; case 'agendar': return `Agendado ${r.fecha}${r.hora?' '+r.hora:''} · avisos: ${(r.recordatorios||[]).join(', ')||'—'}`; default: return `${a.herramienta} ✓`}}
 async function send(){const t=$('msg').value.trim(); if(!t&&!att) return; const texto=t||'¿Qué ves en el adjunto?';
-  bubbleMsg(texto+(att?`\n📎 ${att.name}`:''),'u'); $('msg').value=''; setState('thinking');
+  bubbleMsg(texto+(att?`\nAdjunto: ${att.name}`:''),'u'); sonido('envio'); $('msg').value=''; setState('thinking');
   const fd=new FormData(); fd.append('mensaje',texto); fd.append('historial',JSON.stringify(hist)); fd.append('canal',MOBILE?'movil':'windows');
   if(fileId) fd.append('archivo_id',fileId); if(att) fd.append('archivo',att,att.name);
   const wait=bubbleMsg('…','a');
   try{const r=await fetch('/v1/chat',{method:'POST',headers:H(),body:fd}); const j=await r.json(); wait.remove();
     if(!r.ok){setState('error');return bubbleMsg('Error: '+(j.detail||r.status),'a')}
     if(!j.comando) for(const a of j.acciones||[]) bubbleMsg(resumen(a),'t'); bubbleMsg(j.respuesta||'(sin respuesta)','a');
+    for(const a of j.acciones||[]) if(a.herramienta==='importar_inventario'&&a.resultado?.id) tarjetaImport(a.resultado);
     hist.push({role:'user',content:texto},{role:'assistant',content:j.respuesta||''}); hist=hist.slice(-10);
     sessionStorage.h=JSON.stringify(hist); if(j.archivo_id){fileId=j.archivo_id;sessionStorage.f=fileId}
     setAtt(null); $('file').value=''; setState('ok'); setTimeout(()=>setState('idle'),3000); cargarPend(); cargarCasos(); cargarProx();
   }catch(e){wait.remove();setState('error');bubbleMsg('Sin conexión con el servidor.','a')}}
 $('send').onclick=send;
+// Importación de inventario: tarjeta con Aplicar / Descartar (pide 2FA si corresponde)
+function tarjetaImport(r){ const d=document.createElement('div'); d.className='msg a tarjeta-acc';
+  d.append(Object.assign(document.createElement('b'),{textContent:'Actualizar base de equipos'}),
+    Object.assign(document.createElement('span'),{textContent:`${r.nuevos} nuevos · ${r.cambios} cambios · ${r.sin_cambios} iguales`}));
+  const f=document.createElement('div'); f.className='acc';
+  const bt=(t,cls,dec)=>Object.assign(document.createElement('button'),{className:'btn sm '+cls,textContent:t,onclick:async()=>{
+    for(const x of f.children) x.disabled=true;
+    try{ const j=await api(`/v1/importaciones/${r.id}/${dec}`,{method:'POST',body:'{}'});
+      f.replaceChildren(Object.assign(document.createElement('span'),{className:'nota',textContent:dec==='aplicar'?`Listo: ${j.insertados} nuevos y ${j.actualizados} actualizados.`:'Descartada.'}));
+      sonido('ok') }
+    catch(e){ for(const x of f.children) x.disabled=false; bubbleMsg('No se aplicó: '+e.message,'a') } }});
+  f.append(bt('Aplicar','pri','aplicar'),bt('Descartar','','rechazar')); d.append(f); $('log').append(d); $('log').scrollTop=1e9 }
 // ---------- comandos: «/» muestra la lista y autocompleta ----------
 let CMDS=[], sugSel=0;
 async function cargarCmds(){ if(CMDS.length||!localStorage.k) return; try{ CMDS=await api('/v1/comandos') }catch(e){} }
@@ -624,11 +658,11 @@ async function cargarProx(){ if(!localStorage.k) return; try{ const l=await api(
     $('proxLista').replaceChildren(...l.slice(0,6).map(r=>{ const f=document.createElement('div'); f.className='fila';
       const x=Object.assign(document.createElement('button'),{className:'x',textContent:'✕',title:r.evento_id?'Cancelar el evento y sus avisos':'Cancelar'});
       x.setAttribute('aria-label','Cancelar recordatorio');
-      x.onclick=async()=>{ try{ await api('/v1/recordatorios/'+r.id,{method:'DELETE'}); cargarProx() }catch(e){ $('recMsg').textContent='⚠ '+e.message } };
+      x.onclick=async()=>{ try{ await api('/v1/recordatorios/'+r.id,{method:'DELETE'}); cargarProx() }catch(e){ $('recMsg').textContent=''+e.message } };
       f.append(Object.assign(document.createElement('span'),{className:'cu',textContent:r.legible}),Object.assign(document.createElement('span'),{className:'tx',textContent:r.texto,title:r.texto}),x); return f })) }catch(e){} }
 $('nuevoRec').onsubmit=async e=>{ e.preventDefault(); const t=$('recTxt').value.trim(); if(!t) return;
   try{ const r=await api('/v1/recordatorios',{method:'POST',body:JSON.stringify({cuando:t})}); $('recTxt').value=''; $('recMsg').textContent='Te aviso '+r.legible+'.'; cargarProx() }
-  catch(err){ $('recMsg').textContent='⚠ '+err.message+'. Ej: «mañana 9:00 llamar a Jean».' } };
+  catch(err){ $('recMsg').textContent=''+err.message+'. Ej: «mañana 9:00 llamar a Jean».' } };
 function yo(){return localStorage.u||''}
 async function abrirCaso(id){ if(!id) return; $('fEstado').value='abiertos'; await cargarCasos(); const el=$('caso-'+id); if(el){el.click();el.scrollIntoView({block:'center'})} }
 
@@ -677,7 +711,7 @@ async function cargarPrefs(){ if(!localStorage.k) return; try{ const j=await api
     if(T&&j.primera_vez){ try{ const n=await T.core.invoke('nombre_equipo'); if(n) P.nombre_cuenta=n }catch(_){} }
     aplicar(); if(MAC){ pintarAjustes(); pintarCuentaMac() } if(!MAC&&(j.primera_vez||!P.presentado)) abrirWizard() }catch(e){} }
 async function guardarPrefs(c,msg){ Object.assign(P,c); aplicar(); try{ const j=await api('/v1/preferencias',{method:'PUT',body:JSON.stringify(c)});
-    P={...DEF,...j.datos}; aplicar(); if(msg) msg.textContent=''; return true }catch(e){ if(msg) msg.textContent='⚠ '+e.message; return false } }
+    P={...DEF,...j.datos}; aplicar(); if(msg) msg.textContent=''; return true }catch(e){ if(msg) msg.textContent=''+e.message; return false } }
 // Primer uso
 const CMD_INTRO=['asignar','devolucion','prestamo','pendientes','ticket','cerrar','recordar','agendar'];
 function pintarCmds(){ const l=CMDS.filter(c=>CMD_INTRO.includes(c.cmd));
@@ -738,14 +772,14 @@ async function pintarAcceso(){ try{ YO=await api('/v1/yo'); $('ajYo').textConten
 $('ajCodigo').onclick=async()=>{ try{ const j=await api('/v1/yo/codigo',{method:'POST',body:JSON.stringify({etiqueta:''})});
     $('ajCodV').replaceChildren(Object.assign(document.createElement('div'),{className:'revela cod',textContent:j.codigo}),
       Object.assign(document.createElement('p'),{className:'nota',textContent:`Escríbelo en el otro dispositivo (vence en ${j.minutos} min, sirve una vez).`})) }
-  catch(e){ $('ajMsg').textContent='⚠ '+e.message } };
+  catch(e){ $('ajMsg').textContent=''+e.message } };
 $('ajRotar').onclick=async()=>{ if(!confirm('¿Cambiar la clave de este dispositivo? La actual deja de funcionar al instante.')) return;
   try{ const j=await api('/v1/yo/clave',{method:'POST',body:JSON.stringify({etiqueta:etiquetaDisp()})}); localStorage.k=j.clave;
     revelar('Clave nueva de este dispositivo',j.clave,'Este dispositivo ya la guardó. Cópiala solo si la usas en otro lado (por ejemplo, en instalar-ivo.ps1 para los agentes).'); pintarAcceso() }
-  catch(e){ $('ajMsg').textContent='⚠ '+e.message } };
+  catch(e){ $('ajMsg').textContent=''+e.message } };
 $('ajDf').onclick=async()=>{ try{
     if($('ajDf').dataset.on){ if(!confirm('¿Desactivar la verificación en dos pasos?')) return; await api('/v1/yo/2fa/desactivar',{method:'POST',body:'{}'}); return pintarAcceso() }
-    $('ajustes').classList.remove('on'); await abrirDosfa(false) }catch(e){ $('ajMsg').textContent='⚠ '+e.message } };
+    $('ajustes').classList.remove('on'); await abrirDosfa(false) }catch(e){ $('ajMsg').textContent=''+e.message } };
 async function abrirDosfa(obligatoria){ const j=await api('/v1/yo/2fa/iniciar',{method:'POST',body:'{}'});
   $('dfQr').innerHTML=j.qr_svg; $('dfSec').textContent=j.secreto; $('dfCod').value=''; $('dfMsg').textContent='';
   $('dfApp').hidden=!MOBILE; $('dfApp').href=j.uri; $('dfObl').hidden=!obligatoria; $('dfCerrar').hidden=!!obligatoria;
@@ -753,13 +787,13 @@ async function abrirDosfa(obligatoria){ const j=await api('/v1/yo/2fa/iniciar',{
 $('fDf').onsubmit=async e=>{ e.preventDefault();
   try{ const j=await api('/v1/yo/2fa/confirmar',{method:'POST',body:JSON.stringify({codigo:$('dfCod').value})}); $('dosfa').classList.remove('on'); $('dfQr').replaceChildren(); $('dfSec').textContent='';
     revelar('Códigos de respaldo',j.respaldo.join('   '),'Guárdalos fuera del teléfono (ej. impresos). Cada uno sirve una vez si pierdes el teléfono. No se vuelven a mostrar.') }
-  catch(err){ $('dfMsg').textContent='⚠ '+err.message } };
+  catch(err){ $('dfMsg').textContent=''+err.message } };
 $('dfCerrar').onclick=()=>{ $('dosfa').classList.remove('on'); $('dfQr').replaceChildren(); $('dfSec').textContent='' };
 $('ajSalir').onclick=async()=>{ if(!confirm('¿Desconectar este dispositivo? Tendrás que iniciar sesión de nuevo.')) return;
   await fetch('/v1/yo/salir',{method:'POST',headers:H()}).catch(()=>{}); delete localStorage.k; location.reload() };
 $('fPw').onsubmit=async e=>{ e.preventDefault();
   try{ await api('/v1/yo/password',{method:'POST',body:JSON.stringify({actual:$('pwA').value,nueva:$('pwN').value})}); $('ajMsg').textContent='Contraseña actualizada ✓' }
-  catch(err){ $('ajMsg').textContent='⚠ '+err.message } $('pwA').value=''; $('pwN').value='' };
+  catch(err){ $('ajMsg').textContent=''+err.message } $('pwA').value=''; $('pwN').value='' };
 $('ajAdmin').onclick=()=>{ $('ajustes').classList.remove('on'); abrirAdmin() };
 // Panel de administración
 const PERM={chat:'Chat',crear:'Crear',aprobar:'Aprobar',borradores:'Borradores',correos:'Correos',agente:'Agente'};
@@ -769,40 +803,47 @@ function chipsPerm(box,sel,cb){ box.replaceChildren(...PERMISOS.map(p=>{ const b
 async function abrirAdmin(){ if(MAC) return irSeccion('usuarios'); if(T&&TRAY) return T.core.invoke('abrir_panel',{seccion:'usuarios'}).catch(()=>{});
   $('admin').classList.add('on'); await pintarAdmin(); pintarSmtp() }
 async function pintarSmtp(){ try{ const c=await api('/v1/admin/correo');
-    $('smEst').textContent=c.configurado?`Los correos de acceso salen desde ${c.remitente} (${c.host}:${c.puerto}${c.origen==='env'?', definido en el .env':''}).`
+    if(c.configurado) tipoSmtp(c.tipo||'smtp');
+    $('smEst').textContent=c.configurado?`Los correos de acceso salen desde ${c.remitente} (${c.tipo==='brevo_api'?'API de Brevo por HTTPS':c.host+':'+c.puerto}${c.origen==='env'?', definido en el .env':''}).`
       :'Sin casilla configurada: los correos de acceso salen desde tu Outlook (agente de IVO en tu PC).';
     $('smQuitar').hidden=!(c.configurado&&c.origen==='panel'); $('smPrueba').hidden=!c.configurado;
     if(c.configurado&&c.origen==='panel'){ $('smHost').value=c.host; $('smPort').value=String(c.puerto); $('smUsr').value=c.usuario; $('smDe').value=c.remitente; $('smNom').value=c.nombre||''; $('smPw').placeholder='Guardada (déjala vacía para conservarla)' } }
   catch(e){} }
+let SMTIPO='brevo_api';
+function tipoSmtp(t){ SMTIPO=t; for(const b of $('smTipo').children) b.classList.toggle('on',b.dataset.v===t);
+  for(const e of document.querySelectorAll('.soloSmtp')) e.hidden=t!=='smtp';
+  $('smPw').placeholder=t==='smtp'?'Clave SMTP (xsmtpsib-…)':'Clave de API (xkeysib-…)';
+  $('smTipoN').textContent=t==='smtp'?'Necesita el puerto 587, 2525 o 465 abierto hacia Internet.':'Recomendado en la red de AIEP: sale por HTTPS (443), que no está bloqueado.' }
+for(const b of $('smTipo').children) b.onclick=()=>tipoSmtp(b.dataset.v); tipoSmtp('brevo_api');
 $('fSmtp').onsubmit=async e=>{ e.preventDefault();
-  try{ await api('/v1/admin/correo',{method:'PUT',body:JSON.stringify({host:$('smHost').value.trim(),puerto:+$('smPort').value,usuario:$('smUsr').value.trim(),remitente:$('smDe').value.trim(),
+  try{ await api('/v1/admin/correo',{method:'PUT',body:JSON.stringify({tipo:SMTIPO,host:$('smHost').value.trim(),puerto:+$('smPort').value,usuario:$('smUsr').value.trim(),remitente:$('smDe').value.trim(),
       password:$('smPw').value||null,nombre:$('smNom').value})}); $('smPw').value=''; $('adMsg').textContent='Casilla guardada ✓ Envía un correo de prueba.'; pintarSmtp() }
-  catch(err){ $('adMsg').textContent='⚠ '+err.message } };
+  catch(err){ $('adMsg').textContent=''+err.message } };
 $('smPrueba').onclick=async()=>{ $('adMsg').textContent='Enviando prueba…';
   try{ const j=await api('/v1/admin/correo/prueba',{method:'POST',body:'{}'}); $('adMsg').textContent=`Prueba enviada a ${j.para} ✓ Revisa tu bandeja (y spam).` }
-  catch(err){ $('adMsg').textContent='⚠ '+err.message } };
+  catch(err){ $('adMsg').textContent=''+err.message } };
 $('smQuitar').onclick=async()=>{ if(!confirm('¿Quitar la casilla? Los correos de acceso volverán a salir desde tu Outlook.')) return;
-  try{ await api('/v1/admin/correo',{method:'DELETE'}); pintarSmtp() }catch(err){ $('adMsg').textContent='⚠ '+err.message } };
+  try{ await api('/v1/admin/correo',{method:'DELETE'}); pintarSmtp() }catch(err){ $('adMsg').textContent=''+err.message } };
 async function pintarAdmin(){ try{ const j=await api('/v1/admin/usuarios'); PERMISOS=j.permisos;
     $('adLista').replaceChildren(...j.usuarios.map(tarjetaUsr)); chipsPerm($('adPerms'),['chat','crear','borradores','correos']);
     const b=await api('/v1/admin/bitacora'); $('adBit').replaceChildren(...b.slice(0,30).map(x=>Object.assign(document.createElement('div'),{className:'bit',
       textContent:`${x.ts.slice(5,16)} · ${x.usuario} · ${x.evento.replace('admin:','')} · ${x.detalle||''}`}))) }
-  catch(e){ $('adMsg').textContent='⚠ '+e.message } }
+  catch(e){ $('adMsg').textContent=''+e.message } }
 function tarjetaUsr(u){ const d=document.createElement('div'); d.className='usr'+(u.activo?'':' off');
   const top=document.createElement('div'); top.className='top';
   top.append(Object.assign(document.createElement('b'),{textContent:u.nombre||u.upn}),...(u.dosfa?[Object.assign(document.createElement('span'),{className:'pill',textContent:'🔐 2FA'})]:[]),
     Object.assign(document.createElement('span'),{className:'pill',textContent:u.rol==='admin'?'admin':u.activo?'activo':'desactivado'}));
   const sub=Object.assign(document.createElement('div'),{className:'sub',textContent:u.nombre?u.upn:''});
   const perms=document.createElement('div'); perms.className='perms';
-  const patch=async body=>{ try{ await api('/v1/admin/usuarios/'+encodeURIComponent(u.upn),{method:'PATCH',body:JSON.stringify(body)}); $('adMsg').textContent='' }catch(e){ $('adMsg').textContent='⚠ '+e.message } pintarAdmin() };
+  const patch=async body=>{ try{ await api('/v1/admin/usuarios/'+encodeURIComponent(u.upn),{method:'PATCH',body:JSON.stringify(body)}); $('adMsg').textContent='' }catch(e){ $('adMsg').textContent=''+e.message } pintarAdmin() };
   chipsPerm(perms,u.scopes,sc=>patch({scopes:sc}));
   const ks=document.createElement('div');
   for(const k of u.claves){ const r=document.createElement('div'); r.className='kl';
-    r.append(Object.assign(document.createElement('span'),{textContent:`🔑 ${k.etiqueta} · …${k.fin} · ${k.ultimo_uso?'usada '+k.ultimo_uso.slice(5,16):'sin uso'}`}));
+    r.append(Object.assign(document.createElement('span'),{innerHTML:'<svg class="g"><use href="#g-key"/></svg> ',textContent:`${k.etiqueta} · …${k.fin} · ${k.ultimo_uso?'usada '+k.ultimo_uso.slice(5,16):'sin uso'}`}));
     const bt=(t,fn)=>Object.assign(document.createElement('button'),{className:'btn sm',textContent:t,onclick:fn});
     r.append(bt('Rotar',async()=>{ if(!confirm(`¿Rotar «${k.etiqueta}»? La clave actual deja de funcionar.`)) return;
-        try{ const j=await api(`/v1/admin/claves/${k.id}/rotar`,{method:'POST',body:'{}'}); revelar(`Clave nueva · ${k.etiqueta}`,j.clave); pintarAdmin() }catch(e){ $('adMsg').textContent='⚠ '+e.message } }),
-      bt('Revocar',async()=>{ if(!confirm(`¿Revocar «${k.etiqueta}»?`)) return; try{ await api('/v1/admin/claves/'+k.id,{method:'DELETE'}); pintarAdmin() }catch(e){ $('adMsg').textContent='⚠ '+e.message } }));
+        try{ const j=await api(`/v1/admin/claves/${k.id}/rotar`,{method:'POST',body:'{}'}); revelar(`Clave nueva · ${k.etiqueta}`,j.clave); pintarAdmin() }catch(e){ $('adMsg').textContent=''+e.message } }),
+      bt('Revocar',async()=>{ if(!confirm(`¿Revocar «${k.etiqueta}»?`)) return; try{ await api('/v1/admin/claves/'+k.id,{method:'DELETE'}); pintarAdmin() }catch(e){ $('adMsg').textContent=''+e.message } }));
     ks.append(r) }
   const acc=document.createElement('div'); acc.className='fila'; acc.style.cssText='flex-wrap:wrap;justify-content:flex-start;margin-top:8px';
   const b=(t,fn,cls='')=>Object.assign(document.createElement('button'),{className:'btn sm '+cls,textContent:t,onclick:fn});
@@ -811,14 +852,14 @@ function tarjetaUsr(u){ const d=document.createElement('div'); d.className='usr'
                       :`¿Crear un enlace nuevo para ${u.upn}? El anterior deja de servir.`)) return;
     try{ const j=await api(`/v1/admin/usuarios/${encodeURIComponent(u.upn)}/invitacion`,{method:'POST',body:JSON.stringify({tipo,enviar})});
       revelar(enviar?'Correo de acceso':'Enlace de acceso',j.url,(enviar?notaCorreo(j,u.upn):'Envíaselo por Teams o correo. ')+
-        `Sirve una vez y vence en ${j.horas} h. Al abrirlo crea su contraseña y su verificación en dos pasos.`); pintarAdmin() }catch(e){ $('adMsg').textContent='⚠ '+e.message } };
+        `Sirve una vez y vence en ${j.horas} h. Al abrirlo crea su contraseña y su verificación en dos pasos.`); pintarAdmin() }catch(e){ $('adMsg').textContent=''+e.message } };
   acc.append(b(u.con_pass?'✉ Restablecer contraseña':'✉ Enviar correo de acceso',()=>invitar(true)),b('Copiar enlace',()=>invitar(false)),
     b('Código para vincular',async()=>{ try{ const j=await api(`/v1/admin/usuarios/${encodeURIComponent(u.upn)}/codigo`,{method:'POST',body:'{}'});
-        revelar('Código de vinculación',j.codigo,`Para ${u.upn}. Vence en ${j.minutos} min y sirve una sola vez.`) }catch(e){ $('adMsg').textContent='⚠ '+e.message } }),
+        revelar('Código de vinculación',j.codigo,`Para ${u.upn}. Vence en ${j.minutos} min y sirve una sola vez.`) }catch(e){ $('adMsg').textContent=''+e.message } }),
     b('Clave para agente',async()=>{ const etq=prompt('¿Para qué es la clave? (ej. Agentes PC Diego)','Agentes de Windows'); if(!etq) return;
-        try{ const j=await api(`/v1/admin/usuarios/${encodeURIComponent(u.upn)}/claves`,{method:'POST',body:JSON.stringify({etiqueta:etq})}); revelar('Clave nueva · '+etq,j.clave); pintarAdmin() }catch(e){ $('adMsg').textContent='⚠ '+e.message } }),
+        try{ const j=await api(`/v1/admin/usuarios/${encodeURIComponent(u.upn)}/claves`,{method:'POST',body:JSON.stringify({etiqueta:etq})}); revelar('Clave nueva · '+etq,j.clave); pintarAdmin() }catch(e){ $('adMsg').textContent=''+e.message } }),
     ...(u.dosfa?[b('Restablecer 2FA',async()=>{ if(!confirm(`¿Quitar la verificación en dos pasos de ${u.upn}? Deberá activarla de nuevo.`)) return;
-        try{ await api(`/v1/admin/usuarios/${encodeURIComponent(u.upn)}/2fa/restablecer`,{method:'POST',body:'{}'}); pintarAdmin() }catch(e){ $('adMsg').textContent='⚠ '+e.message } })]:[]),
+        try{ await api(`/v1/admin/usuarios/${encodeURIComponent(u.upn)}/2fa/restablecer`,{method:'POST',body:'{}'}); pintarAdmin() }catch(e){ $('adMsg').textContent=''+e.message } })]:[]),
     b(u.rol==='admin'?'Quitar admin':'Hacer admin',()=>patch({rol:u.rol==='admin'?'usuario':'admin'})),
     b(u.activo?'Desactivar':'Activar',()=>{ if(!u.activo||confirm(`¿Desactivar a ${u.upn}? Todas sus claves dejan de funcionar.`)) patch({activo:!u.activo}) }));
   d.append(top,sub,perms,ks,acc); return d }
@@ -830,7 +871,7 @@ $('adNuevo').onsubmit=async e=>{ e.preventDefault();
     const j=await api(`/v1/admin/usuarios/${encodeURIComponent(upn)}/invitacion`,{method:'POST',body:JSON.stringify({tipo:'invitacion',enviar})});
     revelar('Usuario creado',j.url,(enviar?notaCorreo(j,upn):'Envíale este enlace por Teams o correo. ')+
       `Sirve una vez y vence en ${j.horas} h: ahí crea su contraseña y su verificación en dos pasos.`); pintarAdmin() }
-  catch(err){ $('adMsg').textContent='⚠ '+err.message } };
+  catch(err){ $('adMsg').textContent=''+err.message } };
 function notaCorreo(j,upn){ if(j.via==='smtp') return `Correo enviado a ${upn} ✓ `;
   if(j.smtp_error) return `La casilla de envío falló (${j.smtp_error}); quedó en cola en tu Outlook. `;
   return j.agente_activo?`IVO le envía el correo a ${upn} desde tu Outlook en menos de un minuto; te aviso cuando salga. `

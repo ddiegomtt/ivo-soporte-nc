@@ -29,8 +29,11 @@ COMANDOS = [
      "/agendar 15/12 10:00 cambio de equipo sala 204"),
     ("recordatorios", "/recordatorios", "Próximos recordatorios (cancelar: /cancelar <id>)", "/recordatorios"),
     ("cancelar", "/cancelar <id>", "Cancela un recordatorio o evento", "/cancelar a1b2c3"),
-    ("aprobar", "/aprobar <solicitud> <hash8> [código 2FA]", "Aprueba una solicitud repitiendo el hash",
+    ("aprobar", "/aprobar <solicitud o importación> <hash8> [código 2FA]", "Aprueba repitiendo el hash",
      "/aprobar 9e1f2a 3c4d5e6f 123456"),
+    ("importar", "/importar [hoja]", "Adjunta un Excel o CSV: compara con la base de equipos y deja la "
+     "actualización lista para aprobar", "/importar NOTEBOOK NC"),
+    ("inventario", "/inventario", "Resumen de la base de equipos (total, asignados, por estado y sede)", "/inventario"),
 ]
 ALIAS = {"devolución": "devolucion", "préstamo": "prestamo", "help": "ayuda", "?": "ayuda", "pendiente": "pendientes",
          "recordatorio": "recordar", "agenda": "agendar", "buscar_equipo": "buscar"}
@@ -263,6 +266,17 @@ def _aprobar(ctx, arg):
                     "<6 dígitos de tu app>")
         except usuarios.UsuarioError as e:
             return str(e)
+    if partes[0].lower().startswith("imp"):
+        from app import inventario
+        try:
+            imp = inventario.obtener(ctx.con, partes[0].lower())
+            if not imp["payload_hash"].startswith(partes[1].lower()) or len(partes[1]) < 8:
+                return "El hash no coincide con la vista previa de esa importación."
+            r = inventario.aplicar(ctx.con, imp["id"], ctx.user)
+        except inventario.InventarioError as e:
+            return f"No se aplicó: {e}"
+        return (f"Base de equipos actualizada: {r['insertados']} nuevos y {r['actualizados']} actualizados.",
+                [{"herramienta": "importacion_aplicada", "resultado": r}])
     rows = ctx.con.execute("SELECT id FROM solicitudes WHERE id LIKE ?", (partes[0].lower() + "%",)).fetchall()
     if len(partes[0]) < 6 or len(rows) != 1:
         return "No encontré esa solicitud (escribe al menos 6 caracteres del id)."
@@ -278,7 +292,24 @@ def _aprobar(ctx, arg):
 HANDLERS = {"ayuda": _ayuda, "asignar": _cmd_solicitud("asignacion", True), "cambio": _cmd_solicitud("cambio", True),
             "devolucion": _cmd_solicitud("devolucion", False), "prestamo": _prestamo, "buscar": _buscar,
             "pendientes": _pendientes, "ticket": _ticket, "cerrar": _cerrar, "recordar": _recordar,
-            "agendar": _agendar, "recordatorios": _lista_rec, "cancelar": _cancelar, "aprobar": _aprobar}
+            "agendar": _agendar, "recordatorios": _lista_rec, "cancelar": _cancelar, "aprobar": _aprobar,
+            "importar": lambda ctx, arg: _importar(ctx, arg), "inventario": lambda ctx, arg: _inventario(ctx)}
+
+
+def _importar(ctx, arg):
+    r = run_tool(ctx, "importar_inventario", {"hoja": arg.strip()})
+    if r.get("error"):
+        return r["error"]
+    from app.assistant import texto_importacion
+    return texto_importacion(r), [{"herramienta": "importar_inventario", "resultado": r}]
+
+
+def _inventario(ctx):
+    r = run_tool(ctx, "estadisticas_inventario", {})
+    estados = ", ".join(f"{x['valor']}: {x['n']}" for x in r["por_estado"][:5]) or "sin datos"
+    sedes = ", ".join(f"{x['valor']}: {x['n']}" for x in r["por_sede"][:5]) or "sin datos"
+    return (f"Base de equipos: {r['total']} equipos ({r['asignados']} asignados, {r['sin_asignar']} sin asignar).\n"
+            f"Por estado: {estados}.\nPor sede: {sedes}.")
 
 
 def ejecutar(ctx: Ctx, mensaje: str) -> dict:

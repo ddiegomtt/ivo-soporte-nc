@@ -42,6 +42,19 @@ CREATE TRIGGER IF NOT EXISTS equipos_ad AFTER DELETE ON equipos BEGIN
   INSERT INTO equipos_fts(equipos_fts, rowid, af, serie, marca, modelo, colaborador, correo)
   VALUES ('delete', old.id, old.af, old.serie, old.marca, old.modelo, old.colaborador, old.correo);
 END;
+CREATE TRIGGER IF NOT EXISTS equipos_au AFTER UPDATE ON equipos BEGIN
+  INSERT INTO equipos_fts(equipos_fts, rowid, af, serie, marca, modelo, colaborador, correo)
+  VALUES ('delete', old.id, old.af, old.serie, old.marca, old.modelo, old.colaborador, old.correo);
+  INSERT INTO equipos_fts(rowid, af, serie, marca, modelo, colaborador, correo)
+  VALUES (new.id, new.af, new.serie, new.marca, new.modelo, new.colaborador, new.correo);
+END;
+
+-- Importaciones de inventario desde el chat: nacen pendientes de aprobación (payload_hash SHA-256)
+CREATE TABLE IF NOT EXISTS importaciones (
+    id TEXT PRIMARY KEY, usuario TEXT NOT NULL, archivo TEXT NOT NULL, hoja TEXT, nombre TEXT,
+    resumen_json TEXT NOT NULL, payload_hash TEXT NOT NULL,
+    estado TEXT NOT NULL DEFAULT 'pending_approval', decidido_por TEXT, decidido_en TEXT,
+    creado_en TEXT DEFAULT (datetime('now')));
 
 CREATE TABLE IF NOT EXISTS solicitudes (
     id TEXT PRIMARY KEY,               -- ULID/UUID

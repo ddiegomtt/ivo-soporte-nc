@@ -21,6 +21,8 @@ log = logging.getLogger("jarvis.chat")
 NAME = os.getenv("ASSISTANT_NAME", "IVO")
 MAX_ITER = 5
 MAX_TOOL_CHARS = 6000
+_PIDE_IMPORTAR = __import__("re").compile(
+    r"(?i)\b(actualiz|carg|import|sub|reemplaz|sincroniz|agreg)\w*\b.*\b(base|inventario|equipos|bd|datos)\b")
 
 SYSTEM = f"""Eres {NAME}, asistente local de Soporte TI NC (AIEP). Responde en español, breve y directo.
 Reglas:
@@ -35,6 +37,10 @@ Reglas:
 - Recordatorios: «recuérdame…» usa recordar; un evento con fecha (cambio de equipo, entrega, devolución de
   préstamo) usa agendar, que avisa el día anterior en la mañana y a media tarde. Pasa el «cuando» tal como lo
   dijo el usuario (ej. "mañana 9:00", "15/12 10:00", "el lunes").
+- Si el usuario adjunta un Excel/CSV y pide actualizar, cargar o importar la base de equipos o el inventario,
+  usa importar_inventario: compara con la base y deja la actualización pendiente de aprobación. Para
+  preguntas como «cuántos equipos hay» usa estadisticas_inventario. Para analizar el archivo sin tocar la
+  base usa analizar_archivo.
 - El usuario también puede usar comandos rápidos (/ayuda los lista).
 Plantillas de correo disponibles: {", ".join(PLANTILLAS)}."""
 
@@ -85,6 +91,16 @@ TOOLS = [
             "caso_id": {"type": "string"}, "descripcion": {"type": "string"},
             "afectado": {"type": "string", "description": "correo del usuario afectado si no es el del caso"}},
             "required": ["caso_id"]}}},
+    {"type": "function", "function": {
+        "name": "importar_inventario",
+        "description": "Actualiza la base de equipos con el Excel/CSV adjunto: detecta columnas (COM, serie, marca, "
+                       "modelo, colaborador, correo, sede...), compara y deja la importación pendiente de aprobación.",
+        "parameters": {"type": "object", "properties": {"hoja": {"type": "string",
+                       "description": "Nombre de la hoja, si el usuario la indicó"}}}}},
+    {"type": "function", "function": {
+        "name": "estadisticas_inventario",
+        "description": "Resumen de la base de equipos: total, asignados, sin asignar, por estado, marca y sede.",
+        "parameters": {"type": "object", "properties": {}}}},
     {"type": "function", "function": {
         "name": "recordar", "description": "Crea un recordatorio puntual para el usuario.",
         "parameters": {"type": "object", "properties": {
@@ -205,7 +221,38 @@ def _agendar(ctx: Ctx, cuando: str, titulo: str, caso_id: str | None = None) -> 
         return {"error": str(e)}
 
 
-HANDLERS = {"recordar": _recordar, "agendar": _agendar, "listar_casos": _listar_casos, "gestionar_caso": _gestionar, "ticket_respaldo": _ticket,
+def _importar(ctx: Ctx, hoja: str = "") -> dict:
+    if not ctx.archivo_id:
+        return {"error": "Adjunta el Excel o CSV con la base de equipos y vuelve a pedírmelo."}
+    if "crear" not in ctx.scopes:
+        return {"error": "Tu clave no tiene permiso para proponer cambios al inventario."}
+    from app import inventario
+    try:
+        return inventario.previsualizar(ctx.con, ctx.user, ctx.archivo_id, hoja or "",
+                                        getattr(ctx, "archivo_nombre", "") or "")
+    except inventario.InventarioError as e:
+        return {"error": str(e)}
+
+
+def _estadisticas(ctx: Ctx) -> dict:
+    from app import inventario
+    return inventario.estadisticas(ctx.con)
+
+
+def texto_importacion(r: dict) -> str:
+    """Respuesta fija (no depende del modelo) para una vista previa de importación."""
+    ej = "; ".join(
+        (f"nuevo {e.get('af') or e.get('serie')}" + (f" ({e['colaborador']})" if e.get("colaborador") else ""))
+        if e["tipo"] == "nuevo" else
+        f"{e.get('af') or e.get('serie')}: " + ", ".join(f"{k} {v}" for k, v in e["cambios"].items())
+        for e in r.get("ejemplos", [])[:3])
+    return (f"Revisé la hoja «{r['hoja']}»: {r['filas']} equipos. {r['nuevos']} nuevos, {r['cambios']} con cambios "
+            f"y {r['sin_cambios']} iguales." + (f" Ejemplos: {ej}." if ej else "") +
+            (f" Hay {r['solo_en_base']} equipos en la base que no vienen en el archivo; no los borro." if r["solo_en_base"] else "") +
+            f"\nPara aplicarlo: /aprobar {r['id']} {r['hash8']} (o el botón Aplicar).")
+
+
+HANDLERS = {"importar_inventario": _importar, "estadisticas_inventario": _estadisticas, "recordar": _recordar, "agendar": _agendar, "listar_casos": _listar_casos, "gestionar_caso": _gestionar, "ticket_respaldo": _ticket,
             "buscar_equipo": _buscar, "crear_solicitud": _crear, "generar_borrador": _borrador,
             "analizar_archivo": _analizar}
 
@@ -239,6 +286,12 @@ def _preambulo(ctx: Ctx, mensaje: str) -> str:
 def chat(ctx: Ctx, mensaje: str, historial: list[dict] | None = None, client: httpx.Client | None = None) -> dict:
     if "chat" not in ctx.scopes:
         return {"respuesta": "Tu clave no tiene permiso de chat.", "acciones": []}
+    # Excel adjunto + «actualiza/carga/importa … base/inventario/equipos»: sin depender del modelo pequeño
+    if ctx.archivo_id and _PIDE_IMPORTAR.search(mensaje or ""):
+        res = _importar(ctx)
+        if res.get("error"):
+            return {"respuesta": res["error"], "acciones": []}
+        return {"respuesta": texto_importacion(res), "acciones": [{"herramienta": "importar_inventario", "resultado": res}]}
     hist = [{"role": m["role"], "content": str(m.get("content", ""))[:4000]}
             for m in (historial or [])[-10:] if m.get("role") in {"user", "assistant"}]
     sistema = SYSTEM + f"\nTrata al usuario como «{prefs.trato(ctx.con, ctx.user)}» (tutéalo)."

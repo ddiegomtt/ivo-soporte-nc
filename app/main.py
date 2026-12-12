@@ -330,6 +330,7 @@ def admin_invitar(upn: str, i: InvitacionIn, admin: Admin, clave: Clave = "", ot
 
 
 class SmtpIn(BaseModel):
+    tipo: Literal["smtp", "brevo_api"] = "smtp"
     host: str = "smtp-relay.brevo.com"
     puerto: int = 587
     usuario: str
@@ -347,7 +348,8 @@ def admin_correo(admin: Admin):
 def admin_correo_guardar(c: SmtpIn, admin: Admin, clave: Clave = "", otp: Otp = ""):
     _2fa(admin, clave, otp)
     try:
-        return correo_smtp.guardar(con, USUARIOS._f, admin, c.host, c.puerto, c.usuario, c.password, c.remitente, c.nombre)
+        return correo_smtp.guardar(con, USUARIOS._f, admin, c.host, c.puerto, c.usuario, c.password, c.remitente,
+                                  c.nombre, c.tipo)
     except correo_smtp.SmtpError as e:
         raise HTTPException(422, str(e)) from e
 
@@ -488,9 +490,9 @@ def pwa():
 
 @app.get("/{nombre}.css")
 def css(nombre: str):
-    if nombre not in ("orbe-visor", "liquid-glass", "ivo-temas"):
+    if nombre not in ("orbe-visor", "liquid-glass", "ivo-temas", "ios27"):
         raise HTTPException(404)
-    return FileResponse(WEB / f"{nombre}.css", media_type="text/css")
+    return FileResponse(WEB / f"{nombre}.css", media_type="text/css", headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/ivo-cara-anime.svg")
@@ -654,11 +656,33 @@ async def chat(p: Principal, mensaje: str = Form(...), historial: str = Form("[]
                 raise HTTPException(415, str(e)) from e
     ctx = assistant.Ctx(con, user, scopes, canal, imagen=imagen, archivo_id=archivo_id or None)
     ctx.clave, ctx.otp = clave, otp                     # /aprobar exige 2FA si el usuario lo activó
+    ctx.archivo_nombre = Path(archivo.filename).name if archivo is not None and archivo.filename else ""
     if comandos.es_comando(mensaje):                   # /asignar, /recordar…: sin modelo, al instante
         out = await run_in_threadpool(comandos.ejecutar, ctx, mensaje)
         return {**out, "archivo_id": archivo_id or None}
     out = await run_in_threadpool(assistant.chat, ctx, mensaje, hist)   # Ollama en CPU tarda: no bloquear
     return {**out, "archivo_id": archivo_id or None}
+
+
+@app.get("/v1/importaciones/{iid}")
+def ver_importacion(iid: str, user: Chat):
+    from app import inventario
+    try:
+        return inventario.obtener(con, iid)
+    except inventario.InventarioError as e:
+        raise HTTPException(404, str(e)) from e
+
+
+@app.post("/v1/importaciones/{iid}/{decision}")
+def decidir_importacion(iid: str, decision: Literal["aplicar", "rechazar"], user: Aprobador, clave: Clave = "",
+                        otp: Otp = ""):
+    """Compuerta humana: aplicar la actualización de inventario exige permiso «aprobar» y 2FA si la tiene."""
+    from app import inventario
+    _2fa(user, clave, otp)
+    try:
+        return (inventario.aplicar if decision == "aplicar" else inventario.rechazar)(con, iid, user)
+    except inventario.InventarioError as e:
+        raise HTTPException(409, str(e)) from e
 
 
 @app.get("/v1/comandos")
