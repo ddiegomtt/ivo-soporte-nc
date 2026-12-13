@@ -112,6 +112,8 @@ def test_actualizador_trae_instalador_de_github(tmp_path, monkeypatch):
 
     def h(req: httpx.Request):
         assert req.headers["Authorization"] == "Bearer t"
+        if req.url.path.endswith("/releases/latest"):
+            return httpx.Response(404)          # repo sin Releases: usa el artefacto de Actions
         if req.url.path.endswith("/runs"):
             return httpx.Response(200, json={"workflow_runs": [{"id": 9, "head_sha": "abcdef123", "head_branch": "main"}]})
         if req.url.path.endswith("/artifacts"):
@@ -144,6 +146,8 @@ def test_actualizador_acepta_tags_y_salta_artefactos_vencidos(tmp_path, monkeypa
     vistos = []
 
     def h(req: httpx.Request):
+        if req.url.path.endswith("/releases/latest"):
+            return httpx.Response(403)          # token solo con Actions: Read
         if req.url.path.endswith("/runs"):
             assert "branch" not in req.url.params
             return httpx.Response(200, json={"workflow_runs": runs})

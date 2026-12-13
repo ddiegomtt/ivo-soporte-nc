@@ -646,10 +646,19 @@ public partial class App : Application
     {
         // Antes, si el servidor no tenía GITHUB_TOKEN o no tenía instaladores, decía «ya tienes la última versión»
         // aunque no fuera cierto. Ahora se informa qué pasó en cada caso.
-        string? avisoGithub = null;
+        string? avisoGithub = null, avisoServidor = null;
         if (EsAdmin)
         {
-            try { await Api.Post("/v1/admin/actualizaciones/github"); }
+            try
+            {
+                // Desde 0.19 el servidor también se actualiza solo desde la Release de GitHub (servicio ivo-actualizar de la VM)
+                var g = await Api.Post("/v1/admin/actualizaciones/github");
+                var srv = g?["servidor"];
+                if (srv is not null && srv.S("programada") == "true")
+                    avisoServidor = "El servidor se está actualizando a " + srv.S("disponible") + ": IVO queda sin conexión unos minutos.";
+                else if (srv is not null && !string.IsNullOrEmpty(srv.S("aviso")))
+                    avisoServidor = srv.S("aviso");
+            }
             catch (ApiError ex) when (ex.Estado == 409)
             {
                 Registro("github: " + ex.Message);
@@ -664,7 +673,9 @@ public partial class App : Application
         if (!Version.TryParse(v, out var nueva) || !Version.TryParse(Api.Version, out var actual))
             return "No pude comparar versiones (tienes " + Api.Version + ", el servidor ofrece " + v + ").";
         if (nueva <= actual)
-            return "Ya tienes la última versión que tiene el servidor (" + Api.Version + ")." + (avisoGithub is null ? "" : " " + avisoGithub);
+            return "Ya tienes la última versión que tiene el servidor (" + Api.Version + ")." + (avisoGithub is null ? "" : " " + avisoGithub)
+                   + (avisoServidor is null ? "" : " " + avisoServidor);
+        if (avisoServidor is not null) Registro("servidor: " + avisoServidor);
         await Actualizar(r!);
         return "Instalando " + v + "…";
     }

@@ -19,6 +19,7 @@ from app import recordatorios as rec
 from app import actualizador, ad, buzon, correo_smtp, mensajes, ms_login, security, usuarios
 from app.fechas import TZ
 from app.config import settings
+from app.version import VERSION
 from app.matching import build_propuesta
 from app.ocr.pipeline import extract
 from app.schemas import Accion, Canal, Extraccion, IdLeido, SolicitudOut
@@ -27,7 +28,7 @@ from app.mail_templates import render as render_plantilla
 from app.security import is_approver, require_admin, require_principal, require_scope, require_user, setup_logging
 
 setup_logging()
-app = FastAPI(title="IVO · Soporte TI", version="0.18.0", docs_url="/docs")
+app = FastAPI(title="IVO · Soporte TI", version=VERSION, docs_url="/docs")
 con = db.connect()
 User = Annotated[str, Depends(require_user)]
 Creador = Annotated[str, Depends(require_scope("crear"))]
@@ -594,12 +595,15 @@ async def app_windows(user: User):
 
 @app.post("/v1/admin/actualizaciones/github")
 async def traer_de_github(user: Admin):
-    """Botón «Actualizar»: trae el último instalador compilado en GitHub Actions (solo descarga)."""
+    """Botón «Actualizar»: trae de la última GitHub Release el instalador de Windows y, si el servidor quedó atrás,
+    pide a la VM que se actualice sola (data/actualizar.pedido → servicio ivo-actualizar). Solo descarga."""
     try:
         r = await run_in_threadpool(actualizador.traer)
     except actualizador.ActualizacionError as e:
         raise HTTPException(409, str(e)) from e
-    db.audit(con, user, "admin:actualizacion", None, f"GitHub {r['version']} ({r.get('commit', '')})")
+    srv = r.get("servidor") or {}
+    db.audit(con, user, "admin:actualizacion", None, f"GitHub {r['version']} ({r.get('commit', '')})"
+             + (f"; servidor {srv.get('actual')} -> {srv.get('disponible')}" if srv.get("programada") else ""))
     return r
 
 

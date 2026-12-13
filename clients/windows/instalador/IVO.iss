@@ -1,7 +1,7 @@
 ; Instalador de IVO para Windows (Inno Setup 6). "Llegar e instalar": programa nativo autocontenido (.NET incluido),
 ; agente de Outlook sin Python, nombre del servidor y certificado de la CA interna (configurar.ps1).
 ; Instalación por usuario (sin permisos de administrador, salvo el paso del certificado si falta).
-; Compilar: iscc /DAppVer=0.13.0 IVO.iss   (lo hace .github/workflows/windows.yml)
+; Compilar: iscc /DAppVer=<contenido de VERSION> IVO.iss   (lo hace .github/workflows/windows.yml)
 
 #ifndef AppVer
   #define AppVer "0.0.0"

@@ -7,6 +7,7 @@ RUN useradd -m -u 1000 jarvis
 WORKDIR /srv
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
+COPY VERSION ./
 COPY app ./app
 # Precarga modelos OCR en la imagen: en runtime no se descarga nada
 RUN python -c "from rapidocr import RapidOCR; RapidOCR()"

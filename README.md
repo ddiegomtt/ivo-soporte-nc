@@ -1,8 +1,10 @@
 # IVO · Soporte TI NC: núcleo local + Teams + OCR de etiquetas
 
-Versión 0.9. Instalación: `deploy/proxmox/README.md` (servidor) y `deploy/windows/` (PC; instalador en GitHub Actions › «Instalador Windows»).
-
-Prototipo v0.1 · Estado: para revisión. Sin repositorio todavía.
+**Versión**: la del archivo [`VERSION`](VERSION) (única fuente; no se escribe en ningún otro lado).
+**Instalar y actualizar**: [`docs/INSTALACION.md`](docs/INSTALACION.md). Paquetes oficiales en
+[GitHub Releases](https://github.com/ddiegomtt/ivo-soporte-nc/releases): servidor (`ivo-servidor-X.Y.Z.tar.gz`) e
+instalador de Windows (`IVO_X.Y.Z_x64-setup.exe`). Publicar = subir `VERSION` en el PR y mergear a `main`;
+la VM y la app se actualizan solas.
 
 ## 1. Arquitectura
 
@@ -192,7 +194,7 @@ python deploy\windows\teams_agent.py        # chat consigo mismo en Teams
   se activa con `MS_TENANT_ID` y `MS_CLIENT_ID`. Solo entra quien ya está activo en el panel.
 - Migración: al primer arranque de v0.9 las claves de `JARVIS_API_KEYS` pasan a la base (etiqueta «Clave del .env
   (rotar)») y siguen funcionando hasta que se roten. Aprobador = permiso «aprobar».
-- Actualizar sin perder datos: `deploy/proxmox/actualizar.sh` (respaldo SQLite + `.env`, código nuevo, rebuild).
+- Actualizar sin perder datos: automático desde GitHub Releases (`deploy/proxmox/actualizar.sh`, ver `docs/INSTALACION.md`).
 
 ## 5d. Invitación, contraseña y verificación en dos pasos (v0.10)
 - **Alta**: el admin crea al usuario y IVO genera un **enlace de un solo uso** (72 h, `?invitacion=…`). Se copia
