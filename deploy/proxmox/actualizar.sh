@@ -27,7 +27,7 @@ exec 9>/run/ivo-actualizar.lock; flock -n 9 || { echo ">> Ya hay una actualizaci
 cd "$DIR"
 rm -f data/actualizar.pedido
 env_var() { sed -n "s/^$1=//p" .env 2>/dev/null | tail -1 | tr -d '"'"'"'\r'; }
-ACTUAL=$(tr -d ' \r\n' < VERSION 2>/dev/null || echo 0.0.0)
+ACTUAL=$( (tr -d ' \r\n' < VERSION) 2>/dev/null || echo 0.0.0)
 
 instalar_servicio() {
   cat >/etc/systemd/system/ivo-actualizar.service <<X
