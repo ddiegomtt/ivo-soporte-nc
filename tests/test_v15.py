@@ -112,8 +112,10 @@ def test_actualizador_trae_instalador_de_github(tmp_path, monkeypatch):
 
     def h(req: httpx.Request):
         assert req.headers["Authorization"] == "Bearer t"
+        if req.url.path.endswith("/releases/latest"):
+            return httpx.Response(404)          # repo sin Releases: usa el artefacto de Actions
         if req.url.path.endswith("/runs"):
-            return httpx.Response(200, json={"workflow_runs": [{"id": 9, "head_sha": "abcdef123"}]})
+            return httpx.Response(200, json={"workflow_runs": [{"id": 9, "head_sha": "abcdef123", "head_branch": "main"}]})
         if req.url.path.endswith("/artifacts"):
             return httpx.Response(200, json={"artifacts": [{"name": "IVO-Windows", "archive_download_url": "https://api.github.com/zip", "size_in_bytes": 10}]})
         return httpx.Response(200, content=zip_bytes)
@@ -123,6 +125,40 @@ def test_actualizador_trae_instalador_de_github(tmp_path, monkeypatch):
     assert r == {"version": "0.15.0", "nueva": True, "commit": "abcdef1"}
     assert (tmp_path / "actualizaciones" / "IVO_0.15.0_x64-setup.exe").read_bytes() == b"MZ-instalador"
     assert actualizador.traer(c)["nueva"] is False
+
+
+def test_actualizador_acepta_tags_y_salta_artefactos_vencidos(tmp_path, monkeypatch):
+    import io
+    import zipfile
+
+    import httpx
+
+    from app import actualizador
+    from app.config import settings
+    monkeypatch.setenv("GITHUB_TOKEN", "t"); monkeypatch.setenv("GITHUB_REPO", "o/r")
+    monkeypatch.setattr(type(settings), "data_dir", property(lambda s: tmp_path), raising=False)
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("IVO_0.17.0_x64-setup.exe", b"MZ")
+    runs = [{"id": 1, "head_sha": "rama0000", "head_branch": "claude/x"},   # rama de trabajo: no se publica
+            {"id": 2, "head_sha": "tag00000", "head_branch": "v0.17.0"},    # lanzada por tag: antes quedaba fuera
+            {"id": 3, "head_sha": "main0000", "head_branch": "main"}]
+    vistos = []
+
+    def h(req: httpx.Request):
+        if req.url.path.endswith("/releases/latest"):
+            return httpx.Response(403)          # token solo con Actions: Read
+        if req.url.path.endswith("/runs"):
+            assert "branch" not in req.url.params
+            return httpx.Response(200, json={"workflow_runs": runs})
+        if req.url.path.endswith("/artifacts"):
+            rid = int(req.url.path.split("/")[-2]); vistos.append(rid)
+            return httpx.Response(200, json={"artifacts": [{"name": "IVO-Windows", "expired": rid == 2,
+                                                            "archive_download_url": "https://api.github.com/zip", "size_in_bytes": 10}]})
+        return httpx.Response(200, content=buf.getvalue())
+
+    r = actualizador.traer(httpx.Client(transport=httpx.MockTransport(h)))
+    assert vistos == [2, 3] and r == {"version": "0.17.0", "nueva": True, "commit": "main000"}
 
 
 def test_enlace_por_sms_y_whatsapp(con, monkeypatch):  # noqa: F811

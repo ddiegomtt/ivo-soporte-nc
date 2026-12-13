@@ -1,14 +1,51 @@
-# Instalador de Windows de IVO: programa nativo WPF (.NET 10, autocontenido) + agente de Outlook sin Python +
-# configuración del servidor (hosts y certificado), empaquetado con Inno Setup. Manual o al crear un tag v*.
+# Publicar IVO: una sola fuente de versión (archivo VERSION) y una sola salida (GitHub Release vX.Y.Z).
+#
+# Al integrar en main un cambio que sube VERSION, este flujo:
+#   1. corre las pruebas,
+#   2. compila el instalador de Windows (programa WPF autocontenido + agentes sin Python, Inno Setup),
+#   3. arma el paquete del servidor (ivo-servidor-X.Y.Z.tar.gz),
+#   4. crea el tag vX.Y.Z y la Release con los tres archivos.
+# El servidor (botón «Actualizar» y timer nocturno de la VM) y la app de Windows toman la versión de esa Release.
+# Si VERSION no cambió (la Release ya existe) no se compila nada. «Run workflow» a mano compila; solo publica desde main.
+# El archivo se sigue llamando windows.yml y sigue subiendo el artefacto IVO-Windows para servidores ≤ 0.18.
 name: Instalador Windows
 on:
   workflow_dispatch:
   push:
-    tags: ["v*"]
+    branches: [main]
 permissions:
   contents: read
+concurrency:
+  group: publicar-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      publicar: ${{ steps.v.outputs.publicar }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v=$(tr -d ' \r\n' < VERSION)
+          [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::VERSION inválido: '$v' (usa X.Y.Z)"; exit 1; }
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          if gh release view "v$v" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "publicar=false" >> "$GITHUB_OUTPUT"; echo "La Release v$v ya existe: no se publica de nuevo."
+          else
+            echo "publicar=true" >> "$GITHUB_OUTPUT"; echo "Se publicará IVO $v."
+          fi
+
+  pruebas:
+    needs: version
+    if: needs.version.outputs.publicar == 'true' || github.event_name == 'workflow_dispatch'
+    uses: ./.github/workflows/pruebas.yml
+
   instalador:
+    needs: [version, pruebas]
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -24,41 +61,61 @@ jobs:
         run: |
           python -m pip install --quiet pyinstaller pywin32 httpx openpyxl msal
           python -m PyInstaller --noconfirm --clean --onedir --noconsole --name ivo-agentes `
-            --hidden-import outlook_agent --hidden-import teams_agent --hidden-import excel_agent --hidden-import clasificador_pc `
+            --hidden-import outlook_agent --hidden-import teams_agent --hidden-import excel_agent --hidden-import clasificador_pc --hidden-import ad_agent `
             --hidden-import win32com.client --hidden-import pythoncom --hidden-import win32timezone ivo_agentes.py
           New-Item -ItemType Directory -Force ../../clients/windows/instalador/agentes | Out-Null
           Copy-Item -Recurse -Force dist/ivo-agentes/* ../../clients/windows/instalador/agentes/
-      - name: Versión
-        id: ver
-        shell: pwsh
-        run: |
-          $v = ([xml](Get-Content clients/windows/IVO/IVO.csproj)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
-          "version=$v" >> $env:GITHUB_OUTPUT
-          Write-Host "IVO $v"
-      - name: Programa nativo (un solo IVO.exe con .NET incluido)
+      - name: Programa nativo (un solo IVO.exe con .NET incluido; versión desde VERSION)
         shell: pwsh
         working-directory: clients/windows/IVO
         run: |
           dotnet publish IVO.csproj -c Release -r win-x64 --self-contained true -o publicado `
             -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true `
             -p:DebugType=none
-          Get-ChildItem publicado
+          $fv = (Get-Item publicado/IVO.exe).VersionInfo.ProductVersion
+          Write-Host "IVO.exe $fv"
+          if (-not $fv.StartsWith("${{ needs.version.outputs.version }}")) { Write-Error "IVO.exe dice $fv y VERSION dice ${{ needs.version.outputs.version }}"; exit 1 }
       - name: Instalador (Inno Setup)
         shell: pwsh
         working-directory: clients/windows/instalador
         run: |
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
-          & $iscc /Qp "/DAppVer=${{ steps.ver.outputs.version }}" IVO.iss
+          & $iscc /Qp "/DAppVer=${{ needs.version.outputs.version }}" IVO.iss
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Get-ChildItem salida
       - name: Paquete de agentes para instalación manual (opcional)
         shell: pwsh
         working-directory: deploy/windows
-        run: Compress-Archive -Path outlook_agent.py,teams_agent.py,excel_agent.py,ivo_agentes.py,instalar-ivo.ps1 -DestinationPath IVO-agentes.zip
+        run: Compress-Archive -Path outlook_agent.py,teams_agent.py,excel_agent.py,ad_agent.py,clasificador_pc.py,ivo_agentes.py,instalar-ivo.ps1 -DestinationPath IVO-agentes.zip
       - uses: actions/upload-artifact@v4
         with:
           name: IVO-Windows
           path: |
             clients/windows/instalador/salida/*.exe
             deploy/windows/IVO-agentes.zip
+
+  release:
+    needs: [version, instalador]
+    if: needs.version.outputs.publicar == 'true' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: IVO-Windows
+          path: salida
+      - name: Paquete del servidor y Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ needs.version.outputs.version }}
+        run: |
+          # Paquete del servidor: el repo tal cual en este commit (sin el cliente de Windows, que va en el .exe)
+          git archive --format=tar.gz -o "ivo-servidor-$V.tar.gz" HEAD -- . ':!clients'
+          find salida -type f -exec mv {} . \;
+          ls -l
+          sha256sum "ivo-servidor-$V.tar.gz" "IVO_${V}_x64-setup.exe" IVO-agentes.zip > SHA256SUMS.txt
+          gh release create "v$V" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "IVO $V" --generate-notes \
+            "ivo-servidor-$V.tar.gz" "IVO_${V}_x64-setup.exe" IVO-agentes.zip SHA256SUMS.txt

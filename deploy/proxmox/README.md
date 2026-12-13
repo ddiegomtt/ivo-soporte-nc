@@ -36,14 +36,14 @@ En el host (no toca otras VMs; se detiene si la IP responde o si no alcanza la R
 ```bash
 IP=10.45.36.60/22 bash deploy/proxmox/crear-vm.sh      # .60: libre en el arp-scan del 11/12
 ```
-Copiar el paquete a la VM e instalar:
+Bajar `ivo-servidor-X.Y.Z.tar.gz` de la última [Release](https://github.com/ddiegomtt/ivo-soporte-nc/releases), copiarlo a la VM e instalar:
 ```bash
-scp ivo-v0.8.tar.gz ivo@10.45.36.60:
-ssh ivo@10.45.36.60 'sudo mkdir -p /opt/ivo && sudo tar xzf ivo-v0.8.tar.gz -C /opt/ivo && sudo bash /opt/ivo/deploy/proxmox/instalar.sh'
+scp ivo-servidor-0.19.0.tar.gz ivo@10.45.36.60:
+ssh ivo@10.45.36.60 'sudo mkdir -p /opt/ivo && sudo tar xzf ivo-servidor-0.19.0.tar.gz -C /opt/ivo && sudo bash /opt/ivo/deploy/proxmox/instalar.sh'
 # modelo más liviano: ... sudo MODELO=qwen3.5:2b bash /opt/ivo/deploy/proxmox/instalar.sh
 ```
-Con el repo privado (requiere una deploy key de solo lectura en la VM): `sudo REPO=git@github.com:<usuario>/<repo>.git bash instalar.sh`.
-`instalar.sh` deja Docker, IVO, el modelo, el timer `ivo-salud` y la suspensión bloqueada.
+`instalar.sh` deja Docker, IVO, el modelo, el timer `ivo-salud`, el servicio `ivo-actualizar` y la suspensión bloqueada.
+Después se agrega `GITHUB_TOKEN` al `.env` y la VM se actualiza sola desde Releases: ver [`docs/INSTALACION.md`](../../docs/INSTALACION.md).
 
 ## Siempre encendido
 - **Host**: la VM arranca sola con Proxmox y primero que las de laboratorio:
