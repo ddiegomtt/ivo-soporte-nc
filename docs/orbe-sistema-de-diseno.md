@@ -16,6 +16,7 @@ El orbe es la cara de IVO: vive flotando sobre el escritorio, abre el chat y com
 | Reflejo + chispa | Brillo especular arriba-izquierda | Se mueve al revés de la mirada (paralaje) |
 | Destello | Barra diagonal que cruza | Ocasional (6–14 s), nunca en bucle |
 | Visor y cara | Píldora, Puntos, Robot o Anime | Siempre alto contraste con la bola |
+| Cara sin ojos | Luz líquida, Ondas o Aura (v0.17) | Reemplaza luz interior, visor y ojos; el estado cambia la forma de la luz. Aura es mate: sin reflejo, canto ni filo |
 
 ## Tokens
 **Colores (tema → A, B, K1, K2, K3, Ojo):** Noche, Océano, Boreal, Atardecer, Grafito (predeterminado), Claro.
@@ -38,6 +39,18 @@ El orbe es la cara de IVO: vive flotando sobre el escritorio, abre el chat y com
 | Listo | Halo verde | Ojos felices + asiente |
 | Error | Halo rojo | Niega con la cabeza |
 | Dormido | Luz baja | Ojos cerrados + «z z z», tras 75 s sin uso |
+
+## Caras sin ojos (v0.17)
+| Estado | Luz líquida | Ondas | Aura |
+|---|---|---|---|
+| Disponible | 3 manchas azul, rosa y celeste giran lento (14 s) | 3 ondas calmas | 3 arcos de color giran lento + punto |
+| Pensando | Se encogen y giran rápido (2,2 s) | Ondas altas y rápidas | 2 arcos que se persiguen (1,1 s) |
+| Aviso | Suben y se vuelven naranja | Un pico naranja | Anillo naranja que late |
+| Listo | Se funden en un núcleo verde con un pulso | Un visto que se dibuja | El anillo verde se cierra |
+| Error | Se separan a los lados, rojo | Línea quebrada roja | Anillo rojo cortado |
+| Dormido | Se hunden y se apagan | Línea plana gris | Solo un arco abajo |
+
+Brillos del vidrio (reflejo, canto, cáustica y filo en reposo) al 50 % desde v0.16.2.
 
 ## Accesibilidad
 - Nombre para lectores de pantalla: «IVO, asistente de Soporte TI»; el estado va como texto de ayuda.
