@@ -16,7 +16,7 @@ import asyncio
 
 from app import approvals, assistant, casos, comandos, db, drafts, executors, files, notify, prefs
 from app import recordatorios as rec
-from app import actualizador, buzon, correo_smtp, mensajes, ms_login, security, usuarios
+from app import actualizador, ad, buzon, correo_smtp, mensajes, ms_login, security, usuarios
 from app.fechas import TZ
 from app.config import settings
 from app.matching import build_propuesta
@@ -27,7 +27,7 @@ from app.mail_templates import render as render_plantilla
 from app.security import is_approver, require_admin, require_principal, require_scope, require_user, setup_logging
 
 setup_logging()
-app = FastAPI(title="IVO · Soporte TI", version="0.17.0", docs_url="/docs")
+app = FastAPI(title="IVO · Soporte TI", version="0.18.0", docs_url="/docs")
 con = db.connect()
 User = Annotated[str, Depends(require_user)]
 Creador = Annotated[str, Depends(require_scope("crear"))]
@@ -995,6 +995,30 @@ def busqueda_resultado(bid: str, r: BusquedaRes, user: Lector):
     if not buzon.responder(con, user, bid, r.resultados, r.error):
         raise HTTPException(404, "búsqueda no existe")
     return {"ok": True}
+
+
+# --- Active Directory a pedido del chat (lo consulta el agente AD del PC del usuario, con RSAT) ---
+@app.get("/agent/ad")
+def ad_pendientes(user: Lector):
+    return ad.pendientes(con, user)
+
+
+class ADRes(BaseModel):
+    datos: dict = {}
+    error: str = ""
+
+
+@app.post("/agent/ad/{cid}")
+def ad_resultado(cid: str, r: ADRes, user: Lector):
+    if not ad.responder(con, user, cid, r.datos, r.error):
+        raise HTTPException(404, "consulta no existe")
+    return {"ok": True}
+
+
+@app.get("/v1/ad")
+def ad_consulta(user: Chat, tipo: str = "usuario", q: str = ""):
+    """Consulta de solo lectura a AD (usuario, buscar, grupos, miembros, equipo, bloqueados) vía el PC del usuario."""
+    return ad.consultar(con, user, tipo, q)
 
 
 @app.get("/v1/correos/resumen")

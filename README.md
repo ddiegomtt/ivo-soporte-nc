@@ -170,7 +170,7 @@ python deploy\windows\teams_agent.py        # chat consigo mismo en Teams
 - **Comandos** (`app/comandos.py`, sin pasar por el modelo; escribe `/` en el chat para la lista):
   `/asignar`, `/devolucion`, `/cambio`, `/prestamo … hasta <fecha>`, `/buscar`, `/pendientes`, `/ticket <caso>`,
   `/cerrar <caso>`, `/recordar <cuándo> <qué>`, `/agendar <fecha> [hora] <qué> [#caso]`, `/recordatorios`,
-  `/cancelar <id>`, `/aprobar <solicitud> <hash8>`. Lo que toca inventario o Aranda sigue naciendo en `pending_approval`.
+  `/cancelar <id>`, `/aprobar <solicitud> <hash8>`, `/ad <usuario>` (v0.18). Lo que toca inventario o Aranda sigue naciendo en `pending_approval`.
 - **Fechas en español** (`app/fechas.py`): «mañana 9:00», «pasado mañana», «el lunes en la tarde», «15/12 10:00»,
   «20 de diciembre», «en 2 horas». Zona America/Santiago.
 - **Recordatorios** (`app/recordatorios.py`, hilo cada 60 s en la API):
@@ -213,6 +213,20 @@ python deploy\windows\teams_agent.py        # chat consigo mismo en Teams
   Guía Brevo: `deploy/BREVO.md`.
 - `IVO_URL` (por defecto `https://ivo.lan`) define la dirección de los enlaces.
 - Base SQLite compartida entre hilos: cada sentencia y transacción va con candado (`db.Conexion`).
+
+## 5e. Active Directory (v0.18, solo lectura)
+- El servidor no está en el dominio: la consulta queda en cola (`consultas_ad`) y el **agente AD** del PC del usuario
+  (`deploy/windows/ad_agent.py`, tarea programada `IVO\AD`, `ivo-agentes.exe ad`) la ejecuta con su sesión de Windows en
+  `aiep.corp` y el módulo `ActiveDirectory` de RSAT. Solo `Get-*`/`Search-ADAccount`: no desbloquea ni cambia nada.
+- La app de Windows crea la tarea `IVO\AD` solo si el PC tiene RSAT y está en el dominio. Sin RSAT:
+  `Get-WindowsCapability -Online -Name Rsat.ActiveDirectory* | Add-WindowsCapability -Online`.
+- Script de PowerShell fijo; el texto del chat llega como dato (variable `IVO_AD_Q`) y los filtros LDAP se escapan (RFC 4515).
+  Nunca se devuelven RUT, `employeeID` ni contraseñas. Prueba local: `python ad_agent.py --probar juan.perez`.
+- Chat: `/ad juan.perez` (ficha: habilitada, bloqueada, intentos fallidos, último inicio, contraseña y vencimiento,
+  OU, grupos), `/ad juan perez` (buscar por nombre), `/ad grupos <usuario>`, `/ad grupo <grupo>` (miembros),
+  `/ad equipo <PC>`, `/ad bloqueados`. En lenguaje natural («¿está bloqueada la cuenta de juan.perez?») usa la
+  herramienta `consultar_ad`. Endpoints: `GET /v1/ad?tipo=&q=`, agente `GET /agent/ad`, `POST /agent/ad/{id}`.
+- Opcional en el PC: `AD_SERVER` (DC concreto), `AD_TIMEOUT_SECONDS` (25).
 
 ## 6. Supuestos y pendientes
 
