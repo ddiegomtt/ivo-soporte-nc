@@ -49,7 +49,7 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 
 [Run]
 Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\recursos\configurar.ps1"""; StatusMsg: "Configurando la conexión con el servidor de IVO…"; Flags: runhidden waituntilterminated
-Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command ""Start-ScheduledTask -TaskPath \IVO\ -TaskName Outlook -ErrorAction SilentlyContinue"""; Flags: runhidden
+Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command ""Start-ScheduledTask -TaskPath \IVO\ -TaskName Outlook -ErrorAction SilentlyContinue; Start-ScheduledTask -TaskPath \IVO\ -TaskName AD -ErrorAction SilentlyContinue"""; Flags: runhidden
 ; también tras una actualización silenciosa: IVO vuelve solo
 Filename: "{app}\IVO.exe"; Description: "Abrir IVO"; Flags: nowait postinstall
 

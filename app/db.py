@@ -181,6 +181,8 @@ CREATE TABLE IF NOT EXISTS recordatorios (
 CREATE INDEX IF NOT EXISTS ix_rec_cuando ON recordatorios(estado, cuando);
 CREATE TABLE IF NOT EXISTS busquedas_correo (id TEXT PRIMARY KEY, usuario TEXT NOT NULL, consulta TEXT NOT NULL,
     estado TEXT NOT NULL, resultado TEXT, creado_en TEXT DEFAULT (datetime('now')));
+CREATE TABLE IF NOT EXISTS consultas_ad (id TEXT PRIMARY KEY, usuario TEXT NOT NULL, consulta TEXT NOT NULL,
+    estado TEXT NOT NULL, resultado TEXT, creado_en TEXT DEFAULT (datetime('now')));
 CREATE TABLE IF NOT EXISTS equipos_pc (usuario TEXT NOT NULL, equipo TEXT NOT NULL, datos TEXT NOT NULL,
     actualizado_en TEXT DEFAULT (datetime('now')), PRIMARY KEY (usuario, equipo));
 CREATE TABLE IF NOT EXISTS olvidos_avisados (clave TEXT NOT NULL, dia TEXT NOT NULL, PRIMARY KEY (clave, dia));
