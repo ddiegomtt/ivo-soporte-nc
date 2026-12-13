@@ -281,13 +281,17 @@ public partial class App : Application
                 ("Tinta", "#1D1D1F"), ("SobreTinta", "#FFFFFF"), ("Tenue", "#86868B"), ("Linea", "#D9D9DE"), ("BurbujaIvo", "#E9E9EB"),
                 ("GloboFondo", "#F2FAFAFC"), ("GloboBorde", "#1A000000"), ("Apagado", "#E3E3E8"), ("Acento", "#007AFF"), ("AcentoSuave", "#40007AFF"),
                 ("Bien", "#34C759"), ("Ojo", "#FF9500"), ("Mal", "#FF3B30"), ("Morado", "#AF52DE"), ("Indigo", "#5856D6"), ("Celeste", "#32ADE6"),
-                ("Gris", "#8E8E93"), ("Rosa", "#FF2D55"), ("Amarillo", "#FFCC00") }
+                ("Gris", "#8E8E93"), ("Rosa", "#FF2D55"), ("Amarillo", "#FFCC00"),
+                ("ChatHoja", "#FFFFFF"), ("ChatMosaico", "#E9EEFC"), ("ChatIcono", "#3D4FD8"), ("ChatBurbuja", "#E9EEFC"), ("ChatNota", "#5A5F7A"),
+                ("ChatChip", "#FFFFFF"), ("ChatChipBorde", "#D9DCEA"), ("ChatBoton", "#3D4FD8") }
             : new (string, string)[] { ("Fondo", "#1E1E20"), ("Lateral", "#28282B"), ("Tarjeta", "#2C2C2F"), ("Campo", "#1C1C1E"), ("Pista", "#1A1A1C"),
                 ("SegmentoSel", "#5A5A5E"), ("Boton", "#4A4A4D"), ("BotonEncima", "#56565A"), ("Encima", "#14FFFFFF"), ("Presion", "#24FFFFFF"),
                 ("Tinta", "#F2F2F4"), ("SobreTinta", "#FFFFFF"), ("Tenue", "#98989F"), ("Linea", "#3A3A3D"), ("BurbujaIvo", "#3A3A3C"),
                 ("GloboFondo", "#EB2C2C2F"), ("GloboBorde", "#26FFFFFF"), ("Apagado", "#3A3A3E"), ("Acento", "#0A84FF"), ("AcentoSuave", "#550A84FF"),
                 ("Bien", "#30D158"), ("Ojo", "#FF9F0A"), ("Mal", "#FF453A"), ("Morado", "#BF5AF2"), ("Indigo", "#5E5CE6"), ("Celeste", "#64D2FF"),
-                ("Gris", "#8E8E93"), ("Rosa", "#FF375F"), ("Amarillo", "#FFD60A") };
+                ("Gris", "#8E8E93"), ("Rosa", "#FF375F"), ("Amarillo", "#FFD60A"),
+                ("ChatHoja", "#1C1C1E"), ("ChatMosaico", "#262A3A"), ("ChatIcono", "#8C9BFF"), ("ChatBurbuja", "#262B3D"), ("ChatNota", "#9A9FB5"),
+                ("ChatChip", "#1C1C1E"), ("ChatChipBorde", "#3A3D4A"), ("ChatBoton", "#5B6BFF") };
         foreach (var (k, c) in paleta) Pon(k, c);
         // vidrio líquido con poca transparencia: fondo de ventana y barra lateral dejan ver apenas el escritorio
         var fondo = paleta.First(p => p.Item1 == "Fondo").Item2[1..]; var lat = paleta.First(p => p.Item1 == "Lateral").Item2[1..];

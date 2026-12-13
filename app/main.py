@@ -550,7 +550,7 @@ def pwa():
 
 @app.get("/{nombre}.css")
 def css(nombre: str):
-    if nombre not in ("orbe-visor", "liquid-glass", "ivo-temas", "ios27"):
+    if nombre not in ("orbe-visor", "liquid-glass", "ivo-temas", "ios27", "chat-mago"):
         raise HTTPException(404)
     return FileResponse(WEB / f"{nombre}.css", media_type="text/css", headers={"Cache-Control": "no-cache"})
 

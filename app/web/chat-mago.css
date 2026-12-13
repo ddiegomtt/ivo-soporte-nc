@@ -1,0 +1,45 @@
+/* IVO · chat con la estética de «Mago»: hoja clara sobre una franja dorada, mosaicos índigo en la cabecera,
+   burbuja celeste para el usuario con la hora debajo, respuestas de IVO en texto plano con negritas,
+   opciones como chips con flecha y barra de escritura en cápsula con botón índigo. Va después de ios27.css. */
+[data-modo=claro]{--m-hoja:#ffffff;--m-tile:#E9EEFC;--m-ico:#3D4FD8;--m-burbuja:#E9EEFC;--m-nota:#5A5F7A;--m-chip:#ffffff;--m-chipb:#D9DCEA;--m-btn:#3D4FD8}
+[data-modo=oscuro]{--m-hoja:#1c1c1e;--m-tile:#262A3A;--m-ico:#8C9BFF;--m-burbuja:#262B3D;--m-nota:#9A9FB5;--m-chip:#1c1c1e;--m-chipb:#3A3D4A;--m-btn:#5B6BFF}
+:root{--m-oro:linear-gradient(90deg,#FFE600,#E4D022 60%,#BCAE58)}
+
+/* hoja sobre la franja dorada (celular y navegador) */
+body:not(.alerta):not(.mac):not(.tray){background:var(--m-oro) top/100% calc(env(safe-area-inset-top) + 18px) no-repeat,var(--m-hoja)}
+body:not(.alerta):not(.mac):not(.tray) #app{background:var(--m-hoja);border-radius:22px 22px 0 0;position:relative;
+ margin:calc(env(safe-area-inset-top) + 10px) auto 0;padding-top:16px;height:calc(100vh - env(safe-area-inset-top) - 10px);height:calc(100dvh - env(safe-area-inset-top) - 10px)}
+body:not(.alerta):not(.mac):not(.tray) #app::before{content:"";position:absolute;top:7px;left:50%;translate:-50% 0;width:38px;height:5px;border-radius:3px;background:var(--sub);opacity:.35}
+body.tray #app{background:var(--m-hoja);border-top:14px solid #E4D022}
+
+/* cabecera: botones como mosaicos redondeados con ícono índigo */
+header #nueva,header #gear,header #minimizar{flex:none;width:38px;height:38px;padding:0!important;border:0;border-radius:12px;background:var(--m-tile);color:var(--m-ico);place-items:center}
+header #nueva,header #gear{display:inline-grid}
+header #nueva:hover,header #gear:hover,header #minimizar:hover{filter:brightness(.96)}
+header small{color:var(--m-nota)}
+
+/* mensajes */
+.aviso-ia{font-size:12.5px;color:var(--m-nota);padding:4px 2px 10px}
+#log .msg.u{background:var(--m-burbuja);color:var(--txt);border-radius:22px 22px 6px 22px;padding:11px 16px 12px;max-width:82%;margin-top:8px}
+.hora{align-self:flex-end;font-size:11px;color:var(--m-nota);margin:3px 4px 6px;font-variant-numeric:tabular-nums}
+#log .msg.a{background:none;border:0;border-radius:0;padding:6px 2px;max-width:100%;line-height:1.45}
+#log .msg.a b{font-weight:650}
+#log .msg.escribiendo{padding:12px 2px}
+
+/* opciones al estilo Mago: píldora con borde y círculo con flecha encima del extremo derecho */
+.ops{display:flex;flex-direction:column;align-items:flex-end;gap:8px;margin:4px 0 6px}
+.op{position:relative;display:inline-flex;align-items:center;max-width:88%;height:44px;padding:0 58px 0 18px;border-radius:22px;
+ border:1.5px solid var(--m-chipb);background:var(--m-chip);color:var(--txt);font-size:14.5px;cursor:pointer;transition:transform .3s var(--spring),opacity .2s}
+.op .tx{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.op .fl{position:absolute;right:-2px;top:50%;translate:0 -50%;width:46px;height:46px;border-radius:50%;background:var(--m-chip);
+ border:1px solid var(--m-chipb);box-shadow:0 2px 10px -2px rgba(0,0,0,.12);display:grid;place-items:center}
+.op:active{transform:scale(.97)}.op:disabled{opacity:.45;cursor:default}
+
+/* barra de escritura: cápsula con [+] texto [cámara] (↑) */
+#tab-chat #bar{min-height:56px;padding:6px 6px 6px 8px;border-radius:28px;background:var(--m-chip);border:0;
+ box-shadow:0 0 0 1px var(--m-chipb),0 10px 26px -14px rgba(0,0,0,.35)}
+#tab-chat #bar label{color:var(--txt);width:40px;height:40px}
+#bar textarea{font-size:16px}
+#bar textarea::placeholder{color:var(--m-nota)}
+#bar #send{width:44px;height:44px;border-radius:50%;background:var(--m-btn);color:#fff;border:0;flex:none}
+#send .i{width:20px;height:20px}
