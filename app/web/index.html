@@ -361,6 +361,19 @@ body.mac::before,body.mac::after{display:none}
   <div class="fila" style="flex-wrap:wrap;justify-content:flex-start;gap:6px;margin-top:6px"><button class="btn sm pri">Guardar</button>
    <button type="button" class="btn sm" id="smPrueba">Enviar correo de prueba</button><button type="button" class="btn sm" id="smQuitar">Quitar</button></div>
   <p class="nota">Solo envía correos de acceso a IVO (un destinatario, únicamente el enlace). La clave se guarda cifrada y no vuelve a mostrarse.</p></form></details>
+ <h3>IA externa</h3>
+ <p class="nota" style="margin:0 0 6px" id="iaEst">Apagada: Ivo responde solo con el modelo local y nada sale del servidor.</p>
+ <form id="fIa">
+  <select id="iaProv" aria-label="Proveedor"><option value="gemini">Gemini (Google)</option><option value="openai">ChatGPT (OpenAI)</option><option value="compatible">Otra compatible con OpenAI (Azure OpenAI, etc.)</option></select>
+  <input id="iaClave" type="password" placeholder="Clave de API" autocomplete="new-password" aria-label="Clave de API">
+  <div class="fila" style="gap:6px"><input id="iaModelo" placeholder="Modelo" autocomplete="off" aria-label="Modelo"><input id="iaBase" placeholder="https://…/v1" autocomplete="off" aria-label="URL base" hidden></div>
+  <div class="seg" id="iaModo" style="margin:6px 0"><button type="button" data-v="apagado" class="on">Apagada</button><button type="button" data-v="manual">Solo con /ia</button><button type="button" data-v="respaldo">Respaldo</button><button type="button" data-v="siempre">Siempre</button></div>
+  <p class="nota" id="iaModoN" style="margin:0 0 6px"></p>
+  <label class="nota"><input type="checkbox" id="iaAnon" style="width:auto;margin-right:6px" checked>Ocultar correos, RUT y teléfonos antes de enviar</label>
+  <div class="fila" style="gap:6px;justify-content:flex-start"><span class="nota">Tope diario de consultas</span><input id="iaTope" type="number" min="1" max="5000" value="200" style="width:90px" aria-label="Tope diario"></div>
+  <div class="fila" style="flex-wrap:wrap;justify-content:flex-start;gap:6px;margin-top:6px"><button class="btn sm pri">Guardar</button>
+   <button type="button" class="btn sm" id="iaProbar">Probar conexión</button><button type="button" class="btn sm" id="iaQuitar">Quitar</button></div>
+  <p class="nota">Complementa al modelo local: lo que Ivo envía (tu pregunta, el historial reciente y los resultados de herramientas como el inventario) sale a la empresa del proveedor. Las herramientas se ejecutan aquí y las aprobaciones siguen siendo humanas. La clave se guarda cifrada; la bitácora registra cada uso sin el contenido.</p></form>
  <h3>Estado del servidor</h3><div id="adSis"><p class="nota">Cargando…</p></div>
  <button class="btn sm" id="adSisB" style="margin-top:6px">Actualizar</button>
  <h3>Bitácora</h3><div id="adBit"></div>
@@ -643,6 +656,7 @@ async function send(){const t=$('msg').value.trim(); if(!t&&!att) return; const 
   try{const r=await fetch('/v1/chat',{method:'POST',headers:H(),body:fd}); const j=await r.json(); wait.remove();
     ESPERANDO--; if(!r.ok){setState('error');sonido('error');return bubbleMsg('Error: '+(j.detail||r.status),'a')}
     if(!j.comando) for(const a of j.acciones||[]) bubbleMsg(resumen(a),'t'); bubbleMsg(j.respuesta||'(sin respuesta)','a'); sonido('recibe');
+    if(j.motor) $('log').append(Object.assign(document.createElement('div'),{className:'motor-ia',textContent:`Respondió ${j.motor} (IA externa)`}));
     for(const a of j.acciones||[]) if(a.herramienta==='importar_inventario'&&a.resultado?.id) tarjetaImport(a.resultado);
     hist.push({role:'user',content:texto},{role:'assistant',content:j.respuesta||''}); hist=hist.slice(-10);
     sessionStorage.h=JSON.stringify(hist); if(j.archivo_id){fileId=j.archivo_id;sessionStorage.f=fileId}
@@ -871,7 +885,7 @@ let PERMISOS=[];
 function chipsPerm(box,sel,cb){ box.replaceChildren(...PERMISOS.map(p=>{ const b=document.createElement('button'); b.type='button'; b.className='perm'+(sel.includes(p)?' on':'');
   b.textContent=PERM[p]||p; b.title=p; b.onclick=()=>{ b.classList.toggle('on'); cb&&cb([...box.querySelectorAll('.perm.on')].map(x=>x.title)) }; return b })) }
 async function abrirAdmin(){ if(MAC) return irSeccion('usuarios'); if(T&&TRAY) return T.core.invoke('abrir_panel',{seccion:'usuarios'}).catch(()=>{});
-  $('admin').classList.add('on'); await pintarAdmin(); pintarSmtp() }
+  $('admin').classList.add('on'); await pintarAdmin(); pintarSmtp(); pintarIa() }
 async function pintarSmtp(){ try{ const c=await api('/v1/admin/correo');
     if(c.configurado) tipoSmtp(c.tipo||'smtp');
     $('smEst').textContent=c.configurado?`Los correos de acceso salen desde ${c.remitente} (${c.tipo==='brevo_api'?'API de Brevo por HTTPS':c.host+':'+c.puerto}${c.origen==='env'?', definido en el .env':''}).`
@@ -894,6 +908,36 @@ $('smPrueba').onclick=async()=>{ $('adMsg').textContent='Enviando prueba…';
   catch(err){ $('adMsg').textContent=err.message } };
 $('smQuitar').onclick=async()=>{ if(!confirm('¿Quitar la casilla? Los correos de acceso volverán a salir desde tu Outlook.')) return;
   try{ await api('/v1/admin/correo',{method:'DELETE'}); pintarSmtp() }catch(err){ $('adMsg').textContent=err.message } };
+// IA externa complementaria (solo admin)
+const IA_MODO={apagado:'Nada sale del servidor.',manual:'Solo cuando alguien escribe «/ia pregunta». El resto, modelo local.',
+  respaldo:'«/ia» y además cuando el modelo local falla o no logra responder (sin haber ejecutado acciones).',
+  siempre:'Toda consulta de trabajo va a la IA externa. La charla, Active Directory y el resumen de correos siguen locales.'};
+let IAMODO='apagado', IAPROV=[];
+function modoIa(m){ IAMODO=m; for(const b of $('iaModo').children) b.classList.toggle('on',b.dataset.v===m); $('iaModoN').textContent=IA_MODO[m] }
+for(const b of $('iaModo').children) b.onclick=()=>modoIa(b.dataset.v); modoIa('apagado');
+function provIa(){ const p=$('iaProv').value, d=IAPROV.find(x=>x.id===p); $('iaBase').hidden=p!=='compatible';
+  $('iaModelo').placeholder=d&&d.modelo?`Modelo (por defecto ${d.modelo})`:'Modelo';
+  $('iaClave').placeholder=p==='gemini'?'Clave de API (AIza…, de aistudio.google.com)':p==='openai'?'Clave de API (sk-…, de platform.openai.com)':'Clave de API' }
+$('iaProv').onchange=provIa;
+async function pintarIa(){ try{ const c=await api('/v1/admin/ia-externa'); IAPROV=c.proveedores;
+    if(c.proveedor){ $('iaProv').value=c.proveedor; $('iaModelo').value=c.modelo||''; $('iaBase').value=c.proveedor==='compatible'?c.base_url:'' }
+    $('iaAnon').checked=c.anonimizar; $('iaTope').value=c.limite_diario; modoIa(c.modo); provIa();
+    if(c.con_clave) $('iaClave').placeholder='Guardada (déjala vacía para conservarla)';
+    $('iaEst').textContent=c.activa?`Activa con ${c.proveedor_nombre} (${c.modelo}) · modo ${({manual:'solo /ia',respaldo:'respaldo',siempre:'siempre'})[c.modo]} · ${c.usadas_hoy} de ${c.limite_diario} consultas hoy.`
+      :'Apagada: Ivo responde solo con el modelo local y nada sale del servidor.';
+    $('iaQuitar').hidden=!c.con_clave; $('iaProbar').hidden=!c.con_clave }
+  catch(e){} }
+$('fIa').onsubmit=async e=>{ e.preventDefault();
+  if(IAMODO!=='apagado'&&!$('iaAnon').checked&&!confirm('Sin ocultar datos, los correos, RUT y teléfonos saldrán tal cual al proveedor. ¿Seguir?')) return;
+  try{ await api('/v1/admin/ia-externa',{method:'PUT',body:JSON.stringify({proveedor:$('iaProv').value,modo:IAMODO,clave:$('iaClave').value||null,
+      modelo:$('iaModelo').value.trim(),base_url:$('iaBase').value.trim(),anonimizar:$('iaAnon').checked,limite_diario:+$('iaTope').value||200})});
+    $('iaClave').value=''; $('adMsg').textContent='IA externa guardada. Prueba la conexión.'; pintarIa() }
+  catch(err){ $('adMsg').textContent=err.message } };
+$('iaProbar').onclick=async()=>{ $('adMsg').textContent='Probando…';
+  try{ const j=await api('/v1/admin/ia-externa/probar',{method:'POST',body:'{}'}); $('adMsg').textContent=`${j.proveedor} respondió (${j.modelo}, ${j.segundos} s).` }
+  catch(err){ $('adMsg').textContent=err.message } };
+$('iaQuitar').onclick=async()=>{ if(!confirm('¿Quitar la IA externa y su clave? Ivo volverá a usar solo el modelo local.')) return;
+  try{ await api('/v1/admin/ia-externa',{method:'DELETE'}); $('iaClave').value=''; pintarIa() }catch(err){ $('adMsg').textContent=err.message } };
 async function pintarAdmin(){ try{ const j=await api('/v1/admin/usuarios'); PERMISOS=j.permisos;
     $('adLista').replaceChildren(...j.usuarios.map(tarjetaUsr)); chipsPerm($('adPerms'),['chat','crear','borradores','correos']);
     const b=await api('/v1/admin/bitacora'); $('adBit').replaceChildren(...b.slice(0,30).map(x=>Object.assign(document.createElement('div'),{className:'bit',
@@ -967,6 +1011,7 @@ const ICO={
   usuarios:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18.5 20a6.5 6.5 0 0 0-3-5.5"/>',
   correo:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
   servidor:'<rect x="4" y="4" width="16" height="7" rx="1.5"/><rect x="4" y="13" width="16" height="7" rx="1.5"/><path d="M8 7.5h.01M8 16.5h.01"/>',
+  ia:'<path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M18 15l.8 2.2L21 18l-2.2.8L18 21l-.8-2.2L15 18l2.2-.8z"/>',
   bitacora:'<path d="M5 4h11l3 3v13H5z"/><path d="M8 10h8M8 14h8M8 18h5"/>',
   acerca:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>' };
 const SECC=[ // id, título, color, grupos (títulos h3 de Ajustes/Administración), solo admin
@@ -978,10 +1023,11 @@ const SECC=[ // id, título, color, grupos (títulos h3 de Ajustes/Administraci�
   ['privacidad','Privacidad','#30a2ff',['Privacidad']],
   ['usuarios','Usuarios','#34c759',['Usuarios','Agregar usuario'],1],
   ['correo','Correo de acceso','#ff9f0a',['Correo de acceso'],1],
+  ['ia','IA externa','#bf5af2',['IA externa'],1],
   ['servidor','Estado del servidor','#636366',['Estado del servidor'],1],
   ['bitacora','Bitácora','#64d2ff',['Bitácora'],1],
   ['acerca','Acerca de IVO','#5e5ce6',['Acerca de IVO']] ];
-const GRUPOS_SIDE=[['general','apariencia','burbuja','recordatorios'],['seguridad','privacidad'],['usuarios','correo','servidor','bitacora'],['acerca']];
+const GRUPOS_SIDE=[['general','apariencia','burbuja','recordatorios'],['seguridad','privacidad'],['usuarios','correo','ia','servidor','bitacora'],['acerca']];
 const sinTilde=t=>t.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
 function trozos(panel){ // divide un panel en grupos [título, nodos] según sus <h3>
   const out=[]; let cur=null;
@@ -1040,7 +1086,7 @@ function irSeccion(id,historial){ const pg=$('pg-'+id); if(!pg) return;
   $('macTit').textContent=pg.dataset.titulo; $('macAtras').disabled=IDX<=0; $('macAdel').disabled=IDX>=HIST.length-1;
   $('ajMsg').textContent=''; $('adMsg').textContent=''; $('macPags').scrollTop=0;
   if(id==='seguridad') pintarAcceso();
-  if(id==='usuarios'||id==='bitacora') pintarAdmin(); if(id==='servidor') pintarSistema(); if(id==='correo') pintarSmtp() }
+  if(id==='usuarios'||id==='bitacora') pintarAdmin(); if(id==='servidor') pintarSistema(); if(id==='correo') pintarSmtp(); if(id==='ia') pintarIa() }
 window.irSeccion=irSeccion;
 // Ventanas de la app (burbuja/chat y Configuración) comparten el almacenamiento: los cambios se reflejan al instante
 window.addEventListener('storage',e=>{

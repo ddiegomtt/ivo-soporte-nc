@@ -131,6 +131,7 @@ public sealed class ConfigVentana : Window
         secciones.Add(("seguridad", "Privacidad y seguridad", "\uE72E", "Acento", "contraseña verificación 2fa dispositivos sesión privacidad", Seguridad, false, false));
         secciones.Add(("usuarios", "Usuarios", "\uE716", "Acento", "usuarios permisos acceso enlace invitación admin", Usuarios, true, true));
         secciones.Add(("correo", "Correo, SMS y WhatsApp", "\uE715", "Celeste", "correo brevo smtp envío sms whatsapp celular", Correo, true, false));
+        secciones.Add(("ia", "IA externa", "\uE945", "Morado", "ia externa chatgpt openai gemini google copilot nube api modelo potencia respaldo", IaExterna, true, false));
         secciones.Add(("sistema", "Estado del servidor", "\uE9D9", "Bien", "servidor ram cpu disco memoria modelo upgrade optimizar", Sistema, true, false));
         secciones.Add(("bitacora", "Bitácora", "\uE81C", "Gris", "bitácora auditoría registro", Bitacora, true, false));
         secciones.Add(("acerca", "Acerca de IVO", "\uE946", "Gris", "versión actualizar acerca registro", Acerca, false, true));
@@ -562,7 +563,7 @@ public sealed class ConfigVentana : Window
     async Task<UIElement> Seguridad()
     {
         var sp = new StackPanel();
-        sp.Children.Add(Portada("\uE72E", "Acento", "Privacidad y seguridad", "IVO corre en la red interna. Nada sale a nubes públicas y cada PC o celular tiene su propia clave."));
+        sp.Children.Add(Portada("\uE72E", "Acento", "Privacidad y seguridad", "IVO corre en la red interna. Nada sale a nubes públicas (salvo la IA externa, si un administrador la activa) y cada PC o celular tiene su propia clave."));
         var dosfa = await app.Api.Get("/v1/yo/2fa");
         bool activa = dosfa.B("activo");
         sp.Children.Add(Ui.Bloque("Inicio de sesión", null,
@@ -743,6 +744,65 @@ public sealed class ConfigVentana : Window
                 await app.Api.Put("/v1/admin/canales", new { sms_remitente = rem.Text.Trim(), wa_numero = waNum.Text.Trim(), wa_plantilla = int.TryParse(waPl.Text, out var n) ? n : (int?)null });
                 await Recargar();
             }, "Guardado")))));
+        return sp;
+    }
+
+    // ---------------- IA externa complementaria (admin) ----------------
+    async Task<UIElement> IaExterna()
+    {
+        var sp = new StackPanel();
+        var c = await app.Api.Get("/v1/admin/ia-externa");
+        sp.Children.Add(Portada("\uE945", "Morado", "IA externa", "Complementa al modelo local con ChatGPT, Gemini u otra IA compatible. " +
+            "Lo que se le pregunta (y los resultados de herramientas como el inventario) sale a la empresa del proveedor. " +
+            "Las herramientas corren en el servidor de IVO y las aprobaciones siguen siendo humanas."));
+        string prov = c.S("proveedor").Length > 0 ? c.S("proveedor") : "gemini";
+        string modo = c.S("modo", "apagado");
+        bool anon = c?["anonimizar"]?.GetValue<bool>() ?? true;
+        var modelo = new TextBox { Text = c.S("proveedor").Length > 0 ? c.S("modelo") : "", Width = 230 };
+        var baseUrl = new TextBox { Text = prov == "compatible" ? c.S("base_url") : "", Width = 230 };
+        var clave = new PasswordBox { Width = 230 };
+        var tope = new TextBox { Text = c.I("limite_diario", 200).ToString(), Width = 80 };
+        var fBase = Fila("URL base", "https://…/v1 (Azure OpenAI u otra compatible)", baseUrl);
+        void Ver() => fBase.Visibility = prov == "compatible" ? Visibility.Visible : Visibility.Collapsed;
+        Ver();
+        var notaModo = Ui.Nota("");
+        void Nota() => notaModo.Text = modo switch
+        {
+            "manual" => "Solo cuando alguien escribe «/ia pregunta». El resto lo responde el modelo local.",
+            "respaldo" => "«/ia» y además cuando el modelo local falla o no logra responder (sin haber ejecutado acciones).",
+            "siempre" => "Toda consulta de trabajo va a la IA externa. La charla, Active Directory y el resumen de correos siguen locales.",
+            _ => "Nada sale del servidor.",
+        };
+        Nota();
+        string estado = c.B("activa") ? $"Activa con {c.S("proveedor_nombre")} ({c.S("modelo")}) · {c.I("usadas_hoy")} de {c.I("limite_diario")} consultas hoy" : "Apagada";
+        sp.Children.Add(Ui.Bloque(null, null, Fila("Estado", null, Valor(estado))));
+        sp.Children.Add(Ui.Bloque("Proveedor", null,
+            Fila("Proveedor", null, Lista([("gemini", "Gemini (Google)"), ("openai", "ChatGPT (OpenAI)"), ("compatible", "Otra compatible con OpenAI")], prov, v => { prov = (string)v; Ver(); }, 230)),
+            Fila("Clave de API", c.B("con_clave") ? "Guardada. Déjala vacía para conservarla." : "Gemini: AIza… (aistudio.google.com) · OpenAI: sk-… (platform.openai.com)", clave),
+            Fila("Modelo", "Vacío = el recomendado del proveedor", modelo),
+            fBase));
+        sp.Children.Add(Ui.Bloque("Cuándo se usa", null,
+            Fila("Modo", null, Ui.Opciones([("apagado", "Apagada"), ("manual", "Solo /ia"), ("respaldo", "Respaldo"), ("siempre", "Siempre")], modo, v => { modo = v; Nota(); })),
+            Fila("", null, notaModo),
+            Fila("Ocultar correos, RUT y teléfonos", "Se cambian por marcadores antes de salir y se restauran al volver.", Interruptor(anon, v => anon = v)),
+            Fila("Tope diario de consultas", null, tope)));
+        var acc = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        if (c.B("con_clave"))
+        {
+            acc.Children.Add(Ui.Boton("Quitar…", () => _ = Hacer(async () => { if (!Dialogo.Confirmar(this, "IVO volverá a usar solo el modelo local.", "¿Quitar la IA externa y su clave?", "Quitar")) return; await app.Api.Delete("/v1/admin/ia-externa"); await Recargar(); }, "Quitada")));
+            acc.Children.Add(Ui.Boton("Probar conexión", () => _ = Hacer(async () => { var r = await app.Api.Post("/v1/admin/ia-externa/probar"); Ok($"{r.S("proveedor")} respondió ({r.S("modelo")}, {r.S("segundos")} s)"); })));
+        }
+        acc.Children.Add(Ui.Boton("Guardar", () => _ = Hacer(async () =>
+        {
+            if (modo != "apagado" && !anon && !Dialogo.Confirmar(this, "Los correos, RUT y teléfonos saldrán tal cual al proveedor.", "¿Guardar sin ocultar datos?", "Guardar")) return;
+            await app.Api.Put("/v1/admin/ia-externa", new
+            {
+                proveedor = prov, modo, clave = clave.Password.Length > 0 ? clave.Password : null, modelo = modelo.Text.Trim(),
+                base_url = baseUrl.Text.Trim(), anonimizar = anon, limite_diario = int.TryParse(tope.Text, out var n) ? n : 200,
+            });
+            await Recargar();
+        }, "Configuración guardada"), true));
+        sp.Children.Add(acc);
         return sp;
     }
 
