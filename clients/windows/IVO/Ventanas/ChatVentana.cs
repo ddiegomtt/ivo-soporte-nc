@@ -18,7 +18,7 @@ using Ivo.Nucleo;
 
 namespace Ivo.Ventanas;
 
-/// <summary>Chat: herramienta rápida al estilo de «Mago» (hoja clara sobre una franja dorada, mosaicos índigo, burbuja celeste
+/// <summary>Chat: herramienta rápida al estilo de «Mago» (hoja clara, mosaicos índigo, burbuja celeste
 /// para el usuario, respuestas de IVO en texto plano con negritas y opciones como chips con flecha). Solo conversar; lo demás vive en el Panel.
 /// Minimizar o cerrar = volver al orbe.</summary>
 public sealed class ChatVentana : Window
@@ -29,8 +29,8 @@ public sealed class ChatVentana : Window
     readonly TextBlock estado = Ui.Texto("conectando…", 10.5, null, "ChatNota", false);
     readonly StackPanel log = new() { Margin = new Thickness(18, 2, 18, 10) };
     readonly ScrollViewer desliz = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
-    readonly TextBox entrada = new() { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MaxHeight = 120, VerticalContentAlignment = VerticalAlignment.Center, FontSize = 15, Padding = new Thickness(2, 9, 2, 9) };
-    readonly TextBlock pista = Ui.Texto("¿Qué hago por ti?", 15, null, "ChatNota", false);
+    readonly TextBox entrada = new() { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MaxHeight = 120, VerticalContentAlignment = VerticalAlignment.Center, FontSize = 14, Padding = new Thickness(2, 5, 2, 5) };
+    readonly TextBlock pista = Ui.Texto("¿Qué hago por ti?", 14, null, "ChatNota", false);
     readonly Border chipAdjunto = new() { CornerRadius = new CornerRadius(14), Padding = new Thickness(12, 5, 6, 5), Margin = new Thickness(16, 0, 16, 6), HorizontalAlignment = HorizontalAlignment.Left, Visibility = Visibility.Collapsed };
     readonly TextBlock adjuntoTxt = Ui.Texto("", 12, null, null, false);
     readonly Button enviar;
@@ -72,7 +72,7 @@ public sealed class ChatVentana : Window
             var alto = Math.Round(ActualHeight - 2 * Margen);
             if (Math.Abs(alto - app.Cfg.AltoChat) > 4) { app.Cfg.AltoChat = alto; app.Cfg.Guardar(); }
         };
-        enviar = new Button { Content = "\uE74A", Width = 44, Height = 44, FontSize = 16, Style = (Style)Application.Current.Resources["BotonCirculo"], ToolTip = "Enviar (Enter)", IsEnabled = false };
+        enviar = new Button { Content = "\uE74A", Width = 30, Height = 30, FontSize = 13, Style = (Style)Application.Current.Resources["BotonCirculo"], ToolTip = "Enviar (Enter)", IsEnabled = false };
         enviar.SetResourceReference(Control.BackgroundProperty, "ChatBoton");
         enviar.Click += async (_, _) => await Enviar();
         var raiz = new DockPanel();
@@ -80,13 +80,10 @@ public sealed class ChatVentana : Window
         var pie = Pie(); DockPanel.SetDock(pie, Dock.Bottom); raiz.Children.Add(pie);
         desliz.Content = log;
         raiz.Children.Add(desliz);
-        // hoja clara (u oscura) apoyada sobre una franja dorada, como la hoja del chat de Mago
-        marco.Background = Franja();
+        // hoja clara (u oscura) de borde a borde, sin franja arriba
+        marco.SetResourceReference(Border.BackgroundProperty, "ChatHoja");
         marco.BorderBrush = Ui.Brillo(1.3);
-        var hoja = new Border { CornerRadius = new CornerRadius(22, 22, 25, 25), Margin = new Thickness(0, 14, 0, 0), Child = raiz };
-        hoja.SetResourceReference(Border.BackgroundProperty, "ChatHoja");
-        marco.Child = hoja;
-        marco.MouseLeftButtonDown += (_, e) => { if (e.GetPosition(marco).Y < 16) try { DragMove(); } catch { } };
+        marco.Child = raiz;
         marco.Clip = null;
         var sombra = Ui.SombraSuave(26, Margen - 2, .3);
         var raizV = new Grid { Margin = new Thickness(Margen) };
@@ -105,17 +102,6 @@ public sealed class ChatVentana : Window
         Drop += (_, e) => { if (e.Data.GetData(DataFormats.FileDrop) is string[] f && f.Length > 0) Adjuntar(f[0]); };
     }
 
-    /// <summary>Franja dorada de arriba: amarillo vivo a la izquierda que se apaga hacia la derecha.</summary>
-    static Brush Franja()
-    {
-        var b = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 0) };
-        b.GradientStops.Add(new GradientStop(Color.FromRgb(0xFF, 0xE6, 0x00), 0));
-        b.GradientStops.Add(new GradientStop(Color.FromRgb(0xE4, 0xD0, 0x22), .6));
-        b.GradientStops.Add(new GradientStop(Color.FromRgb(0xBC, 0xAE, 0x58), 1));
-        b.Freeze();
-        return b;
-    }
-
     static Button Mosaico(string glifo, string ayuda, Action alClic)
     {
         var b = new Button { Content = glifo, ToolTip = ayuda, Style = (Style)Application.Current.Resources["BotonMosaico"] };
@@ -124,14 +110,11 @@ public sealed class ChatVentana : Window
         return b;
     }
 
-    /// <summary>Cabecera: tirador, [atrás]   orbe   [nueva] [panel] [ajustes], todo en mosaicos redondeados.</summary>
+    /// <summary>Cabecera: [atrás]   orbe   [nueva] [panel] [ajustes], todo en mosaicos redondeados.</summary>
     UIElement Cabecera()
     {
         var sp = new StackPanel();
-        var tirador = new Border { Width = 38, Height = 5, CornerRadius = new CornerRadius(2.5), Margin = new Thickness(0, 7, 0, 0), HorizontalAlignment = HorizontalAlignment.Center, Opacity = .35, IsHitTestVisible = false };
-        tirador.SetResourceReference(Border.BackgroundProperty, "Tenue");
-        sp.Children.Add(tirador);
-        var d = new Grid { Margin = new Thickness(16, 8, 16, 6) };
+        var d = new Grid { Margin = new Thickness(16, 14, 16, 6) };
         d.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         d.ColumnDefinitions.Add(new ColumnDefinition());
         d.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -220,13 +203,13 @@ public sealed class ChatVentana : Window
         chipAdjunto.SetResourceReference(Border.BackgroundProperty, "ChatMosaico");
         sp.Children.Add(chipAdjunto);
         // barra estilo Mago: ( +  ¿Qué hago por ti?        [cámara] (↑) )
-        var capsula = new Border { CornerRadius = new CornerRadius(28), BorderThickness = new Thickness(1), Padding = new Thickness(6, 5, 5, 5), MinHeight = 56 };
+        var capsula = new Border { CornerRadius = new CornerRadius(20), BorderThickness = new Thickness(1), Padding = new Thickness(3, 2, 3, 2), MinHeight = 38 };
         capsula.SetResourceReference(Border.BorderBrushProperty, "ChatChipBorde");
         capsula.SetResourceReference(Border.BackgroundProperty, "ChatChip");
         var cg = new Grid();
         cg.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); cg.ColumnDefinitions.Add(new ColumnDefinition());
         cg.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); cg.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var mas = new Button { Content = "\uE710", Style = (Style)Application.Current.Resources["BotonIcono"], ToolTip = "Adjuntar foto, Excel, CSV, PDF o Word", Width = 40, Height = 44, FontSize = 17, VerticalAlignment = VerticalAlignment.Bottom };
+        var mas = new Button { Content = "\uE710", Style = (Style)Application.Current.Resources["BotonIcono"], ToolTip = "Adjuntar foto, Excel, CSV, PDF o Word", Width = 30, Height = 32, FontSize = 14, VerticalAlignment = VerticalAlignment.Bottom };
         mas.SetResourceReference(Control.ForegroundProperty, "Tinta");
         mas.Click += (_, _) => ElegirArchivo();
         cg.Children.Add(mas);
@@ -234,15 +217,15 @@ public sealed class ChatVentana : Window
         pista.IsHitTestVisible = false; pista.VerticalAlignment = VerticalAlignment.Center; pista.Margin = new Thickness(5, 0, 0, 0);
         Grid.SetColumn(entrada, 1); Grid.SetColumn(pista, 1);
         cg.Children.Add(entrada); cg.Children.Add(pista);
-        var camara = new Button { Content = "\uE722", Style = (Style)Application.Current.Resources["BotonIcono"], ToolTip = "Pegar una captura o adjuntar una foto", Width = 40, Height = 44, FontSize = 18, VerticalAlignment = VerticalAlignment.Bottom };
+        var camara = new Button { Content = "\uE722", Style = (Style)Application.Current.Resources["BotonIcono"], ToolTip = "Pegar una captura o adjuntar una foto", Width = 30, Height = 32, FontSize = 15, VerticalAlignment = VerticalAlignment.Bottom };
         camara.SetResourceReference(Control.ForegroundProperty, "Tinta");
         camara.Click += (_, _) => { if (Clipboard.ContainsImage()) PegarImagen(); else ElegirArchivo(true); };
         Grid.SetColumn(camara, 2); cg.Children.Add(camara);
-        enviar.VerticalAlignment = VerticalAlignment.Bottom; enviar.Margin = new Thickness(4, 0, 0, 0);
+        enviar.VerticalAlignment = VerticalAlignment.Bottom; enviar.Margin = new Thickness(2, 0, 0, 1);
         Grid.SetColumn(enviar, 3); cg.Children.Add(enviar);
         capsula.Child = cg;
         var g = new Grid { Margin = new Thickness(12, 2, 12, 14) };
-        g.Children.Add(Ui.SombraSuave(28, 8, .14)); g.Children.Add(capsula);
+        g.Children.Add(Ui.SombraSuave(20, 6, .12)); g.Children.Add(capsula);
         sp.Children.Add(g);
         entrada.TextChanged += (_, _) =>
         {
