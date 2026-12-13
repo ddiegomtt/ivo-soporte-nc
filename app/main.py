@@ -27,7 +27,7 @@ from app.mail_templates import render as render_plantilla
 from app.security import is_approver, require_admin, require_principal, require_scope, require_user, setup_logging
 
 setup_logging()
-app = FastAPI(title="IVO · Soporte TI", version="0.17.0", docs_url="/docs")
+app = FastAPI(title="IVO · Soporte TI", version="0.18.0", docs_url="/docs")
 con = db.connect()
 User = Annotated[str, Depends(require_user)]
 Creador = Annotated[str, Depends(require_scope("crear"))]
@@ -549,7 +549,7 @@ def pwa():
 
 @app.get("/{nombre}.css")
 def css(nombre: str):
-    if nombre not in ("orbe-visor", "liquid-glass", "ivo-temas", "ios27"):
+    if nombre not in ("orbe-visor", "liquid-glass", "ivo-temas", "ios27", "chat-mago"):
         raise HTTPException(404)
     return FileResponse(WEB / f"{nombre}.css", media_type="text/css", headers={"Cache-Control": "no-cache"})
 

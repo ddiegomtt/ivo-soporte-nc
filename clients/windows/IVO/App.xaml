@@ -34,6 +34,15 @@
     <SolidColorBrush x:Key="Gris" Color="#8E8E93"/>
     <SolidColorBrush x:Key="Rosa" Color="#FF375F"/>
     <SolidColorBrush x:Key="Amarillo" Color="#FFD60A"/>
+    <!-- Chat estilo «Mago»: hoja clara sobre una franja dorada, mosaicos e íconos índigo, burbuja celeste -->
+    <SolidColorBrush x:Key="ChatHoja" Color="#1C1C1E"/>
+    <SolidColorBrush x:Key="ChatMosaico" Color="#262A3A"/>
+    <SolidColorBrush x:Key="ChatIcono" Color="#8C9BFF"/>
+    <SolidColorBrush x:Key="ChatBurbuja" Color="#262B3D"/>
+    <SolidColorBrush x:Key="ChatNota" Color="#9A9FB5"/>
+    <SolidColorBrush x:Key="ChatChip" Color="#1C1C1E"/>
+    <SolidColorBrush x:Key="ChatChipBorde" Color="#3A3D4A"/>
+    <SolidColorBrush x:Key="ChatBoton" Color="#5B6BFF"/>
     <FontFamily x:Key="Iconos">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
     <FontFamily x:Key="Letra">Segoe UI Variable Text, Segoe UI</FontFamily>
     <FontFamily x:Key="LetraTitulo">Segoe UI Variable Display, Segoe UI</FontFamily>
@@ -119,8 +128,8 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Border x:Name="b" CornerRadius="15" Background="{TemplateBinding Background}">
-              <Border x:Name="capa" CornerRadius="15" Background="Transparent">
+            <Border x:Name="b" CornerRadius="99" Background="{TemplateBinding Background}">
+              <Border x:Name="capa" CornerRadius="99" Background="Transparent">
                 <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
               </Border>
             </Border>
@@ -128,6 +137,32 @@
               <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="capa" Property="Background" Value="{DynamicResource Encima}"/></Trigger>
               <Trigger Property="IsPressed" Value="True"><Setter TargetName="capa" Property="Background" Value="{DynamicResource Presion}"/></Trigger>
               <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".35"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <!-- Mosaico redondeado de la cabecera del chat (atrás, nueva conversación, panel) -->
+    <Style x:Key="BotonMosaico" TargetType="Button">
+      <Setter Property="Foreground" Value="{DynamicResource ChatIcono}"/>
+      <Setter Property="Background" Value="{DynamicResource ChatMosaico}"/>
+      <Setter Property="FontFamily" Value="{StaticResource Iconos}"/>
+      <Setter Property="FontSize" Value="15"/>
+      <Setter Property="Width" Value="38"/>
+      <Setter Property="Height" Value="38"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="b" CornerRadius="12" Background="{TemplateBinding Background}">
+              <Border x:Name="capa" CornerRadius="12" Background="Transparent">
+                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+              </Border>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="capa" Property="Background" Value="{DynamicResource Encima}"/></Trigger>
+              <Trigger Property="IsPressed" Value="True"><Setter TargetName="capa" Property="Background" Value="{DynamicResource Presion}"/></Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
