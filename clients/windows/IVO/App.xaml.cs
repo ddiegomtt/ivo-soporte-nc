@@ -641,17 +641,28 @@ public partial class App : Application
     /// si hay una versión más nueva, se descarga, se verifica y se instala sola (IVO se cierra y vuelve a abrir).</summary>
     public async Task<string> ActualizarAhora()
     {
+        // Antes, si GitHub fallaba por falta de GITHUB_TOKEN (o el usuario no era admin), el error se tragaba y la app
+        // respondía «Ya tienes la última versión» aunque hubiera una compilación nueva. Ahora se dice qué pasó.
+        string? problema = null;
         if (EsAdmin)
         {
             try { await Api.Post("/v1/admin/actualizaciones/github"); }
-            catch (ApiError ex) when (ex.Estado == 409) { Registro("github: " + ex.Message); if (!ex.Message.Contains("GITHUB_TOKEN")) throw; }
+            catch (ApiError ex) when (ex.Estado == 409) { Registro("github: " + ex.Message); problema = ex.Message; }
         }
         var r = await Api.Get("/v1/app/windows");
         var v = r.S("version");
-        if (string.IsNullOrEmpty(v) || !Version.TryParse(v, out var nueva) || !Version.TryParse(Api.Version, out var actual) || nueva <= actual)
-            return "Ya tienes la última versión (" + Api.Version + ").";
-        await Actualizar(r!);
-        return "Instalando " + v + "…";
+        if (!Version.TryParse(Api.Version, out var actual)) actual = new Version(0, 0, 0);
+        if (!string.IsNullOrEmpty(v) && Version.TryParse(v, out var nueva) && nueva > actual)
+        {
+            await Actualizar(r!);
+            return "Instalando " + v + "…";
+        }
+        var servidor = string.IsNullOrEmpty(v) ? "el servidor no tiene instaladores publicados" : "el servidor tiene la " + v;
+        if (problema != null)
+            throw new Exception($"Tienes la {Api.Version} y {servidor}. GitHub: {problema}");
+        if (!EsAdmin)
+            return $"Tienes la {Api.Version} y {servidor}. Para traer una versión nueva desde GitHub, un administrador debe pulsar «Actualizar».";
+        return "Ya tienes la última versión (" + Api.Version + ").";
     }
 
     async Task ActualizarDesdeMenu()

@@ -19,6 +19,7 @@ from app.config import settings
 
 log = logging.getLogger("jarvis.actualizador")
 _SETUP = re.compile(r"(?:^|/)(IVO_(\d+)\.(\d+)\.(\d+)_x64-setup\.exe)$")
+_TAG = re.compile(r"^v\d+\.\d+")
 API = "https://api.github.com"
 MAX_ZIP = 400 * 1024 * 1024
 
@@ -36,6 +37,11 @@ def _version_local(d: Path) -> tuple[int, int, int]:
     return max(vs) if vs else (0, 0, 0)
 
 
+def _publicable(run: dict) -> bool:
+    rama = run.get("head_branch") or ""
+    return rama == "main" or bool(_TAG.match(rama))
+
+
 def traer(client: httpx.Client | None = None) -> dict:
     token, repo = os.getenv("GITHUB_TOKEN", ""), os.getenv("GITHUB_REPO", "")
     if not (token and repo):
@@ -45,19 +51,24 @@ def traer(client: httpx.Client | None = None) -> dict:
     own = client is None
     client = client or httpx.Client(timeout=120, follow_redirects=True)
     try:
+        # Sin filtro de rama: las ejecuciones lanzadas por un tag v* traen head_branch = nombre del tag, y con
+        # branch=main quedaban fuera. Se aceptan main y tags de versión; se salta la que tenga el artefacto vencido.
         r = client.get(f"{API}/repos/{repo}/actions/workflows/windows.yml/runs",
-                       params={"branch": "main", "status": "success", "per_page": 1}, headers=h)
+                       params={"status": "success", "per_page": 20}, headers=h)
         if r.status_code in (401, 403, 404):
             raise ActualizacionError(f"GitHub rechazó el token o no ve el repositorio ({r.status_code}).")
         r.raise_for_status()
-        runs = r.json().get("workflow_runs") or []
+        runs = [x for x in r.json().get("workflow_runs") or [] if _publicable(x)]
         if not runs:
-            raise ActualizacionError("No hay compilaciones de Windows terminadas en GitHub.")
-        run = runs[0]
-        arts = client.get(f"{API}/repos/{repo}/actions/runs/{run['id']}/artifacts", headers=h).raise_for_status().json()
-        art = next((a for a in arts.get("artifacts", []) if a["name"] == "IVO-Windows" and not a.get("expired")), None)
+            raise ActualizacionError("No hay compilaciones de Windows terminadas en GitHub (main o tag v*).")
+        run = art = None
+        for run in runs[:5]:
+            arts = client.get(f"{API}/repos/{repo}/actions/runs/{run['id']}/artifacts", headers=h).raise_for_status().json()
+            art = next((a for a in arts.get("artifacts", []) if a["name"] == "IVO-Windows" and not a.get("expired")), None)
+            if art:
+                break
         if not art:
-            raise ActualizacionError("La última compilación no tiene el instalador (artefacto vencido o ausente).")
+            raise ActualizacionError("Las últimas compilaciones no tienen el instalador (artefacto vencido o ausente).")
         if art.get("size_in_bytes", 0) > MAX_ZIP:
             raise ActualizacionError("El artefacto es demasiado grande.")
         z = client.get(art["archive_download_url"], headers=h)
