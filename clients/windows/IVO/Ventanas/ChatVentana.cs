@@ -27,7 +27,7 @@ public sealed class ChatVentana : Window
     readonly Api api;
     readonly Orbe mini = new() { Width = 30, Height = 30, Tranquilo = true };
     readonly TextBlock estado = Ui.Texto("conectando…", 10.5, null, "ChatNota", false);
-    readonly StackPanel log = new() { Margin = new Thickness(18, 2, 18, 10) };
+    readonly StackPanel log = new() { Margin = new Thickness(16, 2, 16, 10) };
     readonly ScrollViewer desliz = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
     readonly TextBox entrada = new() { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MaxHeight = 120, VerticalContentAlignment = VerticalAlignment.Center, FontSize = 14, Padding = new Thickness(2, 5, 2, 5) };
     readonly TextBlock pista = Ui.Texto("¿Qué hago por ti?", 14, null, "ChatNota", false);
@@ -42,7 +42,10 @@ public sealed class ChatVentana : Window
     List<(string cmd, string uso, string desc)> comandos = new();
     string? archivoId, adjunto;
     int esperando;
-    StackPanel? bienvenida;
+    // medidas tomadas de la captura de Mago (iPhone, 393 pt): texto 20, interlínea 24,5, 26 bajo la cabecera, margen 16
+    readonly TextBlock saludo = new() { TextWrapping = TextWrapping.Wrap, FontSize = 20, FontWeight = FontWeights.SemiBold, LineHeight = 24.5, Margin = new Thickness(0, 18, 8, 12) };
+    readonly ContextMenu opciones = new();
+    MenuItem? itemPanel;
     DateTime ultimoUso = DateTime.Now;
     readonly DispatcherTimer inactivo = new() { Interval = TimeSpan.FromSeconds(1) };
     public int SegundosMinimizar { get; set; } = 15;
@@ -90,8 +93,7 @@ public sealed class ChatVentana : Window
         raizV.Children.Add(sombra); raizV.Children.Add(marco);
         raizV.RenderTransformOrigin = new Point(1, 1);
         Content = raizV;
-        AvisoIA();
-        Bienvenida();
+        Saludo();
         StateChanged += (_, _) => { if (WindowState == WindowState.Minimized) { WindowState = WindowState.Normal; app.VolverAlOrbe(); } };
         Closing += (_, e) => { if (!app.Saliendo) { e.Cancel = true; app.VolverAlOrbe(); } };
         PreviewKeyDown += (_, e) => { Tocar(); if (e.Key == Key.Escape && !sugerencias.IsOpen) app.VolverAlOrbe(); };
@@ -110,35 +112,43 @@ public sealed class ChatVentana : Window
         return b;
     }
 
-    /// <summary>Cabecera: [atrás]   orbe   [nueva] [panel] [ajustes], todo en mosaicos redondeados.</summary>
+    /// <summary>Cabecera como en Mago: [atrás]   IVO   [menú]. El menú despliega Nueva conversación, Panel y Configuración.</summary>
     UIElement Cabecera()
     {
-        var sp = new StackPanel();
-        var d = new Grid { Margin = new Thickness(16, 14, 16, 6) };
-        d.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var d = new Grid { Margin = new Thickness(16, 18, 16, 8) };   // mosaicos de 40, margen 16, como Mago
+        d.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(40) });
         d.ColumnDefinitions.Add(new ColumnDefinition());
-        d.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        d.Children.Add(Mosaico("\uE72B", "Volver al orbe (Ctrl+Alt+K)", () => app.VolverAlOrbe()));
+        d.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(40) });
+        var atras = Mosaico("\uE72B", "Volver al orbe (Ctrl+Alt+K)", () => app.VolverAlOrbe()); atras.Width = 40; atras.Height = 40;
+        d.Children.Add(atras);
         var centro = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        mini.HorizontalAlignment = HorizontalAlignment.Center;
-        centro.Children.Add(mini);
-        estado.HorizontalAlignment = HorizontalAlignment.Center; estado.Margin = new Thickness(0, 2, 0, 0);
+        var titulo = new TextBlock { Text = "IVO", FontSize = 17, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center };
+        titulo.SetResourceReference(TextBlock.ForegroundProperty, "ChatIcono");
+        centro.Children.Add(titulo);
+        estado.HorizontalAlignment = HorizontalAlignment.Center; estado.Margin = new Thickness(0, 1, 0, 0);
         centro.Children.Add(estado);
         Grid.SetColumn(centro, 1); d.Children.Add(centro);
-        var der = new StackPanel { Orientation = Orientation.Horizontal };
-        var nueva = Mosaico("\uE70F", "Nueva conversación", NuevaConversacion);
-        der.Children.Add(nueva);
-        var panel = Mosaico("\uE8FD", "Abrir el Panel: pendientes, agenda, equipos y aprobaciones", () => app.AbrirPanel());
+        MenuItem Item(string t, string g, Action a)
+        {
+            var m = new MenuItem { Header = t, Icon = Ui.Glifo(g, 14, "ChatIcono") };
+            m.Click += (_, _) => a();
+            return m;
+        }
+        opciones.Items.Add(Item("Nueva conversación", "\uE70F", NuevaConversacion));
+        itemPanel = Item("Panel", "\uE8FD", () => app.AbrirPanel());
+        opciones.Items.Add(itemPanel);
+        opciones.Items.Add(Item("Configuración", "\uE713", () => app.AbrirConfig()));
+        opciones.Placement = PlacementMode.Custom;   // alineado al borde derecho del botón, justo debajo
+        opciones.CustomPopupPlacementCallback = (popup, target, _) => new[] { new CustomPopupPlacement(new Point(target.Width - popup.Width, target.Height + 6), PopupPrimaryAxis.Horizontal) };
+        Button? menu = null;
+        menu = Mosaico("\uE700", "Opciones: nueva conversación, Panel y configuración", () => { opciones.PlacementTarget = menu; opciones.IsOpen = true; });
+        menu.Width = 40; menu.Height = 40;
         marcaInsignia.SetResourceReference(Border.BackgroundProperty, "Mal");
         marcaInsignia.Child = insignia;
         marcaInsignia.Margin = new Thickness(0, -5, -5, 0);
-        var g = new Grid { Margin = new Thickness(8, 0, 0, 0) }; g.Children.Add(panel); g.Children.Add(marcaInsignia);
-        der.Children.Add(g);
-        var ajustes = Mosaico("\uE713", "Configuración", () => app.AbrirConfig()); ajustes.Margin = new Thickness(8, 0, 0, 0);
-        der.Children.Add(ajustes);
-        Grid.SetColumn(der, 2); d.Children.Add(der);
-        sp.Children.Add(d);
-        var b = new Border { Child = sp, Background = Brushes.Transparent };
+        var g = new Grid(); g.Children.Add(menu); g.Children.Add(marcaInsignia);
+        Grid.SetColumn(g, 2); d.Children.Add(g);
+        var b = new Border { Child = d, Background = Brushes.Transparent };
         b.MouseLeftButtonDown += (_, e) =>
         {   // la cabecera sirve para arrastrar el chat (no hay barra de título)
             if (e.OriginalSource is DependencyObject o && Arriba<Button>(o) != null) return;
@@ -147,20 +157,32 @@ public sealed class ChatVentana : Window
         return b;
     }
 
-    /// <summary>Nota gris al inicio de la conversación, como «Mago usa inteligencia artificial para responderte».</summary>
-    void AvisoIA()
+    string NombreTrato()
     {
-        var t = Ui.Texto("IVO usa inteligencia artificial local para responderte.", 12.5, null, "ChatNota");
-        t.Margin = new Thickness(2, 6, 0, 10);
-        log.Children.Add(t);
+        var p = app.Prefs; var n = p.S("nombre_cuenta").Trim();
+        return p.S("trato", "nombre") switch
+        {
+            "apodo" when p.S("apodo").Trim().Length > 0 => p.S("apodo").Trim(),
+            "completo" => n,
+            _ => n.Split(' ')[0],
+        };
+    }
+
+    /// <summary>Saludo al inicio de la conversación, como en Mago: «¡Hola, Diego! Soy IVO. ¿En qué puedo ayudarte?».</summary>
+    public void Saludo()
+    {
+        var n = NombreTrato();
+        saludo.Text = $"¡Hola{(n.Length > 0 ? ", " + n : "")}! Soy IVO. ¿En qué puedo ayudarte?";
+        saludo.SetResourceReference(TextBlock.ForegroundProperty, "Tinta");
+        if (!log.Children.Contains(saludo)) log.Children.Insert(0, saludo);
     }
 
     void NuevaConversacion()
     {
         if (esperando > 0) return;
         historial.Clear(); archivoId = null;
-        log.Children.Clear(); bienvenida = null;
-        AvisoIA(); Bienvenida(); Adjuntar(null);
+        log.Children.Clear();
+        Saludo(); Adjuntar(null);
     }
 
     /// <summary>Opción como en Mago: píldora con borde y un círculo con flecha encima de su extremo derecho.</summary>
@@ -249,30 +271,6 @@ public sealed class ChatVentana : Window
         return sp;
     }
 
-    /// <summary>Pantalla vacía: el orbe, un saludo y tres atajos (como las sugerencias de Siri).</summary>
-    void Bienvenida()
-    {
-        bienvenida = new StackPanel { Margin = new Thickness(0, 36, 0, 0), HorizontalAlignment = HorizontalAlignment.Center };
-        bienvenida.Children.Add(new Orbe { Width = 72, Height = 72, HorizontalAlignment = HorizontalAlignment.Center, Tranquilo = true });
-        var t = Ui.Texto("¿En qué te ayudo?", 19, FontWeights.SemiBold); t.TextAlignment = TextAlignment.Center; t.Margin = new Thickness(0, 14, 0, 4);
-        bienvenida.Children.Add(t);
-        var n = Ui.Nota("Escribe, arrastra un archivo o usa / para comandos."); n.TextAlignment = TextAlignment.Center;
-        bienvenida.Children.Add(n);
-        var ops = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 18, 0, 0) };
-        foreach (var (txt, msg) in new[] { ("¿Qué tengo pendiente hoy?", "¿Qué tengo pendiente hoy?"), ("Buscar un equipo", "/buscar "), ("Recordarme algo", "/recordar ") })
-        {
-            var b = Chip(txt, "\uE76C", () =>
-            {
-                if (msg.StartsWith('/')) { entrada.Text = msg; entrada.CaretIndex = msg.Length; entrada.Focus(); }
-                else _ = Enviar(msg);
-            });
-            b.Margin = new Thickness(0, 3, 0, 3); b.HorizontalAlignment = HorizontalAlignment.Center;
-            ops.Children.Add(b);
-        }
-        bienvenida.Children.Add(ops);
-        log.Children.Add(bienvenida);
-    }
-
     static T? Arriba<T>(DependencyObject? o) where T : DependencyObject
     {
         while (o != null && o is not T) o = o is Visual or System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(o) : LogicalTreeHelper.GetParent(o);
@@ -297,6 +295,7 @@ public sealed class ChatVentana : Window
     {
         estado.Text = si ? "En línea" : "Reconectando…";
         estado.SetResourceReference(TextBlock.ForegroundProperty, si ? "ChatNota" : "Mal");
+        estado.Visibility = si ? Visibility.Collapsed : Visibility.Visible;   // como en Mago, el título queda solo; el estado aparece si se cae
     }
 
     public string EstadoOrbe { set => mini.Estado = value; }
@@ -306,6 +305,7 @@ public sealed class ChatVentana : Window
     {
         marcaInsignia.Visibility = n > 0 ? Visibility.Visible : Visibility.Collapsed;
         insignia.Text = n > 99 ? "99+" : n.ToString();
+        if (itemPanel != null) itemPanel.InputGestureText = n > 0 ? insignia.Text : "";
     }
 
     void Tocar() => ultimoUso = DateTime.Now;
@@ -313,7 +313,7 @@ public sealed class ChatVentana : Window
     void RevisarInactividad()
     {
         if (SegundosMinimizar <= 0 || !IsVisible) return;
-        bool ocupado = esperando > 0 || entrada.Text.Trim().Length > 0 || adjunto != null || IsMouseOver || OwnedWindows.Count > 0 || sugerencias.IsOpen;
+        bool ocupado = esperando > 0 || entrada.Text.Trim().Length > 0 || adjunto != null || IsMouseOver || OwnedWindows.Count > 0 || sugerencias.IsOpen || opciones.IsOpen;
         if (ocupado) { if (IsMouseOver) Tocar(); return; }
         if ((DateTime.Now - ultimoUso).TotalSeconds > SegundosMinimizar) app.VolverAlOrbe();
     }
@@ -383,7 +383,6 @@ public sealed class ChatVentana : Window
 
     void Agregar(FrameworkElement e)
     {
-        if (bienvenida != null) { log.Children.Remove(bienvenida); bienvenida = null; }
         log.Children.Add(e); Ui.Entrar(e, 8); desliz.ScrollToEnd();
     }
 

@@ -239,6 +239,7 @@ public partial class App : Application
     public void AplicarPrefs()
     {
         AplicarTema(Prefs.S("modo", "oscuro"));
+        chat?.Saludo();   // «¡Hola, …!» con el trato elegido
         var tema = Prefs.S("tema", "grafito"); var cara = Prefs.S("cara", "pildora");
         if (tema != Orbe.TemaGlobal || cara != Orbe.CaraGlobal || logo == null) { Orbe.Aplicar(tema, cara); PonerLogo(); }
         Sonidos.Activos = P("sonidos", true);
