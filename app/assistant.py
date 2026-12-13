@@ -11,7 +11,7 @@ import time
 
 import httpx
 
-from app import approvals, buzon, casos, drafts, estilo, files, prefs
+from app import approvals, buzon, casos, drafts, estilo, files, ia_externa, prefs
 from app import sistema as maquina
 from app.config import settings
 from app.mail_templates import PLANTILLAS
@@ -496,8 +496,65 @@ def chat(ctx: Ctx, mensaje: str, historial: list[dict] | None = None, client: ht
         return {"respuesta": ad.texto(acciones[0]["resultado"]), "acciones": acciones}
     if acciones and acciones[0]["herramienta"] == "resumen_correos":
         return _resumir_correos(ctx, sistema, hist, mensaje, previo, acciones, client, own)
-    messages = [{"role": "system", "content": sistema}, *hist,
-                {"role": "user", "content": previo + _preambulo(ctx, mensaje)}]
+    entrada = previo + _preambulo(ctx, mensaje)
+    if ia_externa.debe_usar(ctx.con, "siempre"):
+        ext = _externa(ctx, sistema, hist, entrada, acciones)
+        if "error" not in ext:
+            if own:
+                client.close()
+            return ext
+        aviso = ext["error"]
+    else:
+        aviso = ""
+    n0 = len(acciones)
+    out, fallo = _local(ctx, sistema, hist, entrada, acciones, client, own)
+    # Respaldo solo si el modelo local no alcanzó a ejecutar herramientas: así nada se crea dos veces
+    if fallo and not aviso and len(out["acciones"]) == n0 and ia_externa.debe_usar(ctx.con, "respaldo"):
+        ext = _externa(ctx, sistema, hist, entrada, out["acciones"])
+        if "error" not in ext:
+            return ext
+        aviso = ext["error"]
+    if aviso:
+        out["respuesta"] += f"\n\n(La IA externa no estuvo disponible: {aviso}.)"
+    return out
+
+
+def _externa(ctx: Ctx, sistema: str, hist: list, entrada: str, acciones: list) -> dict:
+    """Consulta a la IA externa configurada por el admin. Las herramientas corren aquí (misma compuerta)."""
+    fernet = getattr(ctx, "fernet", None)
+    if fernet is None:
+        return {"error": "sin llave para leer la configuración"}
+    try:
+        out = ia_externa.conversar(ctx.con, fernet, ctx.user, sistema, hist, entrada, TOOLS,
+                                   lambda n, a: run_tool(ctx, n, a))
+    except ia_externa.IaError as e:
+        log.warning("ia externa: %s", e)
+        return {"error": str(e)}
+    out["acciones"] = acciones + out["acciones"]
+    return out
+
+
+def chat_externa(ctx: Ctx, pregunta: str, historial: list[dict] | None = None) -> dict:
+    """«/ia <pregunta>»: el usuario pide explícitamente la IA externa."""
+    if not ia_externa.debe_usar(ctx.con, "manual"):
+        return {"respuesta": "La IA externa está apagada. Un administrador la activa en Configuración › IA externa.",
+                "acciones": []}
+    if not pregunta:
+        return {"respuesta": "Escribe la pregunta después de /ia, por ejemplo: /ia cómo reparo el perfil de Outlook",
+                "acciones": []}
+    hist = [{"role": m["role"], "content": str(m.get("content", ""))[:4000]}
+            for m in (historial or [])[-10:] if m.get("role") in {"user", "assistant"}]
+    sistema = SYSTEM + f"\nTrata al usuario como «{prefs.trato(ctx.con, ctx.user)}» (tutéalo)."
+    out = _externa(ctx, sistema, hist, _preambulo(ctx, pregunta), [])
+    if "error" in out:
+        return {"respuesta": f"No pude consultar la IA externa: {out['error']}.", "acciones": []}
+    return out
+
+
+def _local(ctx: Ctx, sistema: str, hist: list, entrada: str, acciones: list, client: httpx.Client,
+           own: bool) -> tuple[dict, bool]:
+    """Bucle con el modelo local. Devuelve (respuesta, falló) — falló = Ollama caído, sin texto o sin cerrar."""
+    messages = [{"role": "system", "content": sistema}, *hist, {"role": "user", "content": entrada}]
     try:
         for _ in range(MAX_ITER):
             t0 = time.monotonic()
@@ -510,17 +567,19 @@ def chat(ctx: Ctx, mensaje: str, historial: list[dict] | None = None, client: ht
             messages.append(msg)
             calls = msg.get("tool_calls") or []
             if not calls:
-                return {"respuesta": msg.get("content", "").strip(), "acciones": acciones}
+                texto = msg.get("content", "").strip()
+                return {"respuesta": texto or "No logré armar una respuesta. ¿Me lo dices de otra forma?",
+                        "acciones": acciones}, not texto
             for c in calls:
                 name, args = c["function"]["name"], c["function"].get("arguments", {})
                 res = run_tool(ctx, name, args)
                 acciones.append({"herramienta": name, "resultado": res})
                 messages.append({"role": "tool", "tool_name": name, "content": para_modelo(name, res)})
         return {"respuesta": "No pude cerrar la respuesta en pocos pasos. Revisa las acciones realizadas.",
-                "acciones": acciones}
+                "acciones": acciones}, True
     except httpx.HTTPError as e:
         log.warning("ollama error: %s", e)
-        return {"respuesta": "El modelo local no respondió (Ollama). Intenta de nuevo.", "acciones": acciones}
+        return {"respuesta": "El modelo local no respondió (Ollama). Intenta de nuevo.", "acciones": acciones}, True
     finally:
         if own:
             client.close()
