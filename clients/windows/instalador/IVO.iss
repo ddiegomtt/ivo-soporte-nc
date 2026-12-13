@@ -1,7 +1,7 @@
 ; Instalador de IVO para Windows (Inno Setup 6). "Llegar e instalar": programa nativo autocontenido (.NET incluido),
 ; agente de Outlook sin Python, nombre del servidor y certificado de la CA interna (configurar.ps1).
 ; Instalación por usuario (sin permisos de administrador, salvo el paso del certificado si falta).
-; Compilar: iscc /DAppVer=0.13.0 IVO.iss   (lo hace .github/workflows/windows.yml)
+; Compilar: iscc /DAppVer=<contenido de VERSION> IVO.iss   (lo hace .github/workflows/windows.yml)
 
 #ifndef AppVer
   #define AppVer "0.0.0"
@@ -49,7 +49,7 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 
 [Run]
 Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\recursos\configurar.ps1"""; StatusMsg: "Configurando la conexión con el servidor de IVO…"; Flags: runhidden waituntilterminated
-Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command ""Start-ScheduledTask -TaskPath \IVO\ -TaskName Outlook -ErrorAction SilentlyContinue"""; Flags: runhidden
+Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command ""Start-ScheduledTask -TaskPath \IVO\ -TaskName Outlook -ErrorAction SilentlyContinue; Start-ScheduledTask -TaskPath \IVO\ -TaskName AD -ErrorAction SilentlyContinue"""; Flags: runhidden
 ; también tras una actualización silenciosa: IVO vuelve solo
 Filename: "{app}\IVO.exe"; Description: "Abrir IVO"; Flags: nowait postinstall
 

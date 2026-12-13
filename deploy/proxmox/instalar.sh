@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Dentro de la VM (Ubuntu 24.04): instala Docker, IVO y lo deja siempre encendido.
-# Uso: sudo REPO=git@github.com:<usuario>/ivo-soporte.git bash instalar.sh
-#   o copia el proyecto a /opt/ivo y ejecuta: sudo bash /opt/ivo/deploy/proxmox/instalar.sh
+# Uso: copia y extrae ivo-servidor-X.Y.Z.tar.gz (de la última GitHub Release) en /opt/ivo y ejecuta:
+#   sudo bash /opt/ivo/deploy/proxmox/instalar.sh
+# Luego agrega GITHUB_TOKEN y GITHUB_REPO a /opt/ivo/.env: desde ahí se actualiza solo (ver docs/INSTALACION.md).
 set -euo pipefail
 DIR=/opt/ivo; MODELO=${MODELO:-qwen3.5:4b}
 # Red AIEP: el firewall bloquea HTTP plano y el DNS del gateway no resuelve -> HTTPS, IPv4 y DNS internos
@@ -56,6 +57,8 @@ OnUnitActiveSec=1min
 WantedBy=timers.target
 X
 systemctl daemon-reload && systemctl enable --now ivo-salud.timer
+# Actualización automática desde GitHub Releases (botón «Actualizar» de la app + revisión nocturna)
+bash "$DIR/deploy/proxmox/actualizar.sh" --solo-servicio || true
 echo ">> Listo. Prueba: curl -k https://localhost/health"
 # Certificado raíz de Caddy (para instalar en el PC con instalar-ivo.ps1 -CertificadoCA)
 sleep 5; docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt "$DIR/data/root.crt" 2>/dev/null \

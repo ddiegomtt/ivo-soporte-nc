@@ -16,9 +16,10 @@ import asyncio
 
 from app import approvals, assistant, casos, comandos, db, drafts, executors, files, notify, prefs
 from app import recordatorios as rec
-from app import actualizador, buzon, correo_smtp, mensajes, ms_login, security, usuarios
+from app import actualizador, ad, buzon, correo_smtp, mensajes, ms_login, security, usuarios
 from app.fechas import TZ
 from app.config import settings
+from app.version import VERSION
 from app.matching import build_propuesta
 from app.ocr.pipeline import extract
 from app.schemas import Accion, Canal, Extraccion, IdLeido, SolicitudOut
@@ -27,7 +28,7 @@ from app.mail_templates import render as render_plantilla
 from app.security import is_approver, require_admin, require_principal, require_scope, require_user, setup_logging
 
 setup_logging()
-app = FastAPI(title="IVO · Soporte TI", version="0.19.0", docs_url="/docs")
+app = FastAPI(title="IVO · Soporte TI", version=VERSION, docs_url="/docs")
 con = db.connect()
 User = Annotated[str, Depends(require_user)]
 Creador = Annotated[str, Depends(require_scope("crear"))]
@@ -594,12 +595,15 @@ async def app_windows(user: User):
 
 @app.post("/v1/admin/actualizaciones/github")
 async def traer_de_github(user: Admin):
-    """Botón «Actualizar»: trae el último instalador compilado en GitHub Actions (solo descarga)."""
+    """Botón «Actualizar»: trae de la última GitHub Release el instalador de Windows y, si el servidor quedó atrás,
+    pide a la VM que se actualice sola (data/actualizar.pedido → servicio ivo-actualizar). Solo descarga."""
     try:
         r = await run_in_threadpool(actualizador.traer)
     except actualizador.ActualizacionError as e:
         raise HTTPException(409, str(e)) from e
-    db.audit(con, user, "admin:actualizacion", None, f"GitHub {r['version']} ({r.get('commit', '')})")
+    srv = r.get("servidor") or {}
+    db.audit(con, user, "admin:actualizacion", None, f"GitHub {r['version']} ({r.get('commit', '')})"
+             + (f"; servidor {srv.get('actual')} -> {srv.get('disponible')}" if srv.get("programada") else ""))
     return r
 
 
@@ -995,6 +999,30 @@ def busqueda_resultado(bid: str, r: BusquedaRes, user: Lector):
     if not buzon.responder(con, user, bid, r.resultados, r.error):
         raise HTTPException(404, "búsqueda no existe")
     return {"ok": True}
+
+
+# --- Active Directory a pedido del chat (lo consulta el agente AD del PC del usuario, con RSAT) ---
+@app.get("/agent/ad")
+def ad_pendientes(user: Lector):
+    return ad.pendientes(con, user)
+
+
+class ADRes(BaseModel):
+    datos: dict = {}
+    error: str = ""
+
+
+@app.post("/agent/ad/{cid}")
+def ad_resultado(cid: str, r: ADRes, user: Lector):
+    if not ad.responder(con, user, cid, r.datos, r.error):
+        raise HTTPException(404, "consulta no existe")
+    return {"ok": True}
+
+
+@app.get("/v1/ad")
+def ad_consulta(user: Chat, tipo: str = "usuario", q: str = ""):
+    """Consulta de solo lectura a AD (usuario, buscar, grupos, miembros, equipo, bloqueados) vía el PC del usuario."""
+    return ad.consultar(con, user, tipo, q)
 
 
 @app.get("/v1/correos/resumen")

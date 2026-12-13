@@ -13,7 +13,8 @@
     <Product>IVO</Product>
     <Company>Soporte TI NC</Company>
     <Description>IVO, asistente de Soporte TI</Description>
-    <Version>0.19.0</Version>
+    <!-- Versión única: archivo VERSION de la raíz del repo (no escribirla aquí) -->
+    <Version>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)../../../VERSION').Trim())</Version>
     <ApplicationIcon>Recursos\ivo.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>

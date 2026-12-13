@@ -28,13 +28,17 @@ _CHARLA = __import__("re").compile(
     r"jaja\w*|xd|chao|ad[ií]os|nos vemos|qui[eé]n eres|qu[eé] eres|qu[eé] (sabes|puedes) hacer|cu[eé]ntame un chiste|"
     r"un chiste|te quiero|eres (genial|bac[aá]n|lo m[aá]ximo)|buena|bac[aá]n|genial|perfecto|listo|todo bien)\b")
 _TRABAJO = __import__("re").compile(r"(?i)\b(com\s*-?\d+|serie|equipo|notebook|ticket|caso|correo|asign|devol|prest|"
-                                    r"cambio|inventario|pendiente|recu[eé]rd|agend|aranda|excel|usuario|clave)\w*")
+                                    r"cambio|inventario|pendiente|recu[eé]rd|agend|aranda|excel|usuario|clave|bloque|desbloque|directorio)\w*")
 _PIDE_CORREOS = __import__("re").compile(
     r"(?i)\b(correos?|mails?|outlook|bandeja|enviados)\b")
 _VERBO_CORREO = __import__("re").compile(
     r"(?i)\b(revis|busc|encontr|encuentr|le[eé]|lee|mira|mu[eé]str|resum|qu[eé]\s+(lleg|hay|me)|lleg|hay|dime|cu[aá]nt)\w*")
 _PIDE_APPS = __import__("re").compile(r"(?i)\b(apps?|aplicaciones|programas|office|m365|microsoft\s*365|teams|word|excel|outlook)\b"
                                       r".*\b(instalad|tengo|versi[oó]n|hay|tiene)\w*|\b(instalad|versi[oó]n)\w*.*\b(office|m365|365|teams)\b")
+_PIDE_AD = __import__("re").compile(
+    r"(?i)\b(AD|active\s*directory|directorio\s+activo|bloquead[ao]s?|deshabilitad[ao]|desbloque\w*|"
+    r"(contrase[nñ]a|clave)\s+(vencid|venc|expir)\w*|[uú]ltimo\s+(inicio|logon|login))\b")
+_ID_AD = __import__("re").compile(r"(?i)\b([\w.\-]+@[\w.\-]+\.\w+|[a-z]+\.[a-z]+\d*)\b")
 _PIDE_IMPORTAR = __import__("re").compile(
     r"(?i)\b(actualiz|carg|import|sub|reemplaz|sincroniz|agreg)\w*\b.*\b(base|inventario|equipos|bd|datos)\b")
 
@@ -48,7 +52,9 @@ devoluciones, préstamos, bajas); buscar equipos en el inventario; leer etiqueta
 preparar solicitudes que quedan pendientes de aprobación; redactar borradores de correo; agendar y recordar;
 importar el Excel de equipos a la base (con aprobación); dar estadísticas del inventario; buscar y leer en el
 correo de Outlook del usuario (Bandeja y Enviados, por tema, persona, COM o fecha: asignaciones, devoluciones,
-cambios, lo que llegó ayer); ver las apps de Microsoft 365 instaladas en su PC; y los comandos /
+cambios, lo que llegó ayer); ver las apps de Microsoft 365 instaladas en su PC; consultar Active Directory (solo
+lectura: si una cuenta está bloqueada o deshabilitada, vencimiento de contraseña, último inicio, grupos, equipos);
+y los comandos /
 (con /ayuda los ves). Responde en español de Chile, breve; sin listas largas salvo que las pidan."""
 
 SYSTEM = PERSONA + """
@@ -72,6 +78,9 @@ Reglas:
   para «revisa los correos de ayer», «busca la asignación de la COM 1234», «qué me mandó Juan sobre el cambio».
   Nunca digas que no tienes acceso al correo: si la herramienta falla, explica el error que devolvió.
   Al resumir correos di fecha, remitente y asunto; no copies cuerpos completos.
+- Active Directory (aiep.corp): usa consultar_ad para «¿está bloqueada la cuenta de X?», «grupos de X», «último
+  inicio de X», «miembros del grupo Y», «el PC NB-123 en AD», «cuentas bloqueadas». Solo lees: no desbloqueas,
+  no cambias contraseñas ni grupos; si piden eso, di cómo hacerlo y sugiere el ticket de respaldo.
 - Apps de Microsoft 365 / Office del PC (versiones, canal, Teams, OneDrive): usa apps_m365.
 - El usuario también puede usar comandos rápidos (/ayuda los lista).
 Plantillas de correo disponibles: {", ".join(PLANTILLAS)}."""
@@ -138,6 +147,15 @@ TOOLS = [
         "parameters": {"type": "object", "properties": {
             "texto": {"type": "string"}, "cuando": {"type": "string"},
             "carpeta": {"type": "string", "enum": ["todos", "entrada", "enviados"]}}}}},
+    {"type": "function", "function": {
+        "name": "consultar_ad",
+        "description": "Consulta Active Directory (solo lectura) desde el PC del usuario. tipo: usuario (ficha: "
+                       "bloqueo, habilitada, contraseña, último inicio, grupos), buscar (por nombre parcial, correo o "
+                       "RUT), grupos (de un usuario), miembros (de un grupo), equipo (computador), bloqueados (sin q). "
+                       "q: usuario (juan.perez), correo, nombre, grupo o nombre del PC.",
+        "parameters": {"type": "object", "properties": {
+            "tipo": {"type": "string", "enum": ["usuario", "buscar", "grupos", "miembros", "equipo", "bloqueados"]},
+            "q": {"type": "string"}}, "required": ["tipo"]}}},
     {"type": "function", "function": {
         "name": "apps_m365", "description": "Apps de Microsoft 365/Office instaladas en el PC del usuario "
                                            "(versión, canal, arquitectura, Teams, OneDrive, Outlook nuevo).",
@@ -288,6 +306,11 @@ def _correos(ctx: Ctx, texto: str = "", cuando: str = "", carpeta: str = "todos"
     return buzon.buscar(ctx.con, ctx.user, texto, cuando, carpeta)
 
 
+def _ad(ctx: Ctx, tipo: str = "usuario", q: str = "") -> dict:
+    from app import ad
+    return ad.consultar(ctx.con, ctx.user, tipo, q)
+
+
 def _apps(ctx: Ctx, equipo: str = "") -> dict:
     return buzon.apps_equipo(ctx.con, ctx.user, equipo)
 
@@ -307,7 +330,8 @@ def texto_importacion(r: dict) -> str:
 
 HANDLERS = {"importar_inventario": _importar, "estadisticas_inventario": _estadisticas, "recordar": _recordar, "agendar": _agendar, "listar_casos": _listar_casos, "gestionar_caso": _gestionar, "ticket_respaldo": _ticket,
             "buscar_equipo": _buscar, "crear_solicitud": _crear, "generar_borrador": _borrador,
-            "analizar_archivo": _analizar, "buscar_correos": _correos, "apps_m365": _apps}
+            "analizar_archivo": _analizar, "buscar_correos": _correos, "apps_m365": _apps,
+            "consultar_ad": _ad}
 
 
 def run_tool(ctx: Ctx, name: str, args) -> dict:
@@ -386,6 +410,16 @@ def _consulta_directa(ctx: Ctx, mensaje: str, acciones: list) -> str:
                           "consulta": {"cuando": cuando, "texto": texto, "carpeta": carpeta}}})
         acciones[-1]["_completo"] = res
         return "[Correos de su Outlook ya clasificados por tipo]\n" + buzon.texto_resumen(res) + "\n"
+    if _PIDE_AD.search(m) and not ctx.archivo_id:
+        from app import ad
+        ident = _ID_AD.search(m)
+        if ident or __import__("re").search(r"(?i)\b(cuentas|usuarios)\s+bloquead", m):
+            tipo = "usuario" if ident else "bloqueados"
+            if ident and __import__("re").search(r"(?i)\bgrupos?\b", m):
+                tipo = "grupos"
+            res = ad.consultar(ctx.con, ctx.user, tipo, ident.group(1) if ident else "")
+            acciones.append({"herramienta": "consultar_ad", "resultado": res})
+            return "[Resultado de consultar_ad (Active Directory)]\n" + ad.texto(res) + "\n"
     if _PIDE_APPS.search(m):
         res = _apps(ctx)
         acciones.append({"herramienta": "apps_m365", "resultado": res})
@@ -455,6 +489,11 @@ def chat(ctx: Ctx, mensaje: str, historial: list[dict] | None = None, client: ht
     previo = _consulta_directa(ctx, mensaje, acciones)
     own = client is None
     client = client or httpx.Client(timeout=300)
+    if acciones and acciones[0]["herramienta"] == "consultar_ad":   # respuesta fija: rápida y sin inventar
+        from app import ad
+        if own:
+            client.close()
+        return {"respuesta": ad.texto(acciones[0]["resultado"]), "acciones": acciones}
     if acciones and acciones[0]["herramienta"] == "resumen_correos":
         return _resumir_correos(ctx, sistema, hist, mensaje, previo, acciones, client, own)
     messages = [{"role": "system", "content": sistema}, *hist,

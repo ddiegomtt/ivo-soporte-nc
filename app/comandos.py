@@ -33,10 +33,15 @@ COMANDOS = [
      "/aprobar 9e1f2a 3c4d5e6f 123456"),
     ("importar", "/importar [hoja]", "Adjunta un Excel o CSV: compara con la base de equipos y deja la "
      "actualización lista para aprobar", "/importar NOTEBOOK NC"),
+    ("ad", "/ad <usuario|correo|nombre> · /ad grupos <usuario> · /ad grupo <nombre> · /ad equipo <PC> · /ad bloqueados",
+     "Consulta Active Directory (solo lectura, desde tu PC con RSAT): estado de la cuenta, bloqueo, contraseña, "
+     "último inicio, grupos y equipos", "/ad juan.perez"),
     ("inventario", "/inventario", "Resumen de la base de equipos (total, asignados, por estado y sede)", "/inventario"),
 ]
 ALIAS = {"devolución": "devolucion", "préstamo": "prestamo", "help": "ayuda", "?": "ayuda", "pendiente": "pendientes",
          "recordatorio": "recordar", "agenda": "agendar", "buscar_equipo": "buscar"}
+_AD_SUB = {"buscar": "buscar", "grupos": "grupos", "grupo": "miembros", "miembros": "miembros", "equipo": "equipo",
+           "pc": "equipo", "bloqueados": "bloqueados", "bloqueadas": "bloqueados", "usuario": "usuario"}
 
 
 def catalogo() -> list[dict]:
@@ -289,7 +294,19 @@ def _aprobar(ctx, arg):
     return f"Solicitud {sid[:8]} aprobada ✓ ({res.get('estado', '')})", [{"herramienta": "aprobar", "resultado": res}]
 
 
-HANDLERS = {"ayuda": _ayuda, "asignar": _cmd_solicitud("asignacion", True), "cambio": _cmd_solicitud("cambio", True),
+def _ad(ctx, arg):
+    if not arg:
+        return "Uso: /ad <usuario, correo o nombre> · /ad grupos <usuario> · /ad grupo <grupo> · /ad equipo <PC> · /ad bloqueados"
+    sub, _, resto = arg.partition(" ")
+    tipo = _AD_SUB.get(sub.lower())
+    q = resto.strip() if tipo else arg
+    tipo = tipo or ("buscar" if " " in arg.strip() else "usuario")
+    res = run_tool(ctx, "consultar_ad", {"tipo": tipo, "q": q})
+    from app import ad
+    return ad.texto(res), [{"herramienta": "consultar_ad", "resultado": res}]
+
+
+HANDLERS = {"ayuda": _ayuda, "ad": _ad, "asignar": _cmd_solicitud("asignacion", True), "cambio": _cmd_solicitud("cambio", True),
             "devolucion": _cmd_solicitud("devolucion", False), "prestamo": _prestamo, "buscar": _buscar,
             "pendientes": _pendientes, "ticket": _ticket, "cerrar": _cerrar, "recordar": _recordar,
             "agendar": _agendar, "recordatorios": _lista_rec, "cancelar": _cancelar, "aprobar": _aprobar,

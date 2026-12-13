@@ -66,6 +66,7 @@ function Tarea($nombre, $script, $trigger) {
 }
 $alIniciar = New-ScheduledTaskTrigger -AtLogOn -User $yo
 Tarea "Outlook" "outlook_agent.py" $alIniciar
+if (Get-Module -ListAvailable ActiveDirectory) { Tarea "AD" "ad_agent.py" $alIniciar }   # consultas AD (RSAT)
 if ($env:GRAPH_CLIENT_ID -or [Environment]::GetEnvironmentVariable("GRAPH_CLIENT_ID","User")) { Tarea "Teams" "teams_agent.py" $alIniciar }
 if ($ClaveAgente) {
   $cadaMinuto = New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 1)

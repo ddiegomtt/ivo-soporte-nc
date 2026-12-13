@@ -591,12 +591,15 @@ public partial class App : Application
             await File.WriteAllTextAsync(Path.Combine(dir, "agentes.json"), cfg.ToJsonString());
             var ruta = exe.Replace("'", "''");
             var ps = "$ErrorActionPreference='Stop'; $exe='" + ruta + "'; Get-Process ivo-agentes -ErrorAction SilentlyContinue | Stop-Process -Force; " +
-                     "$a=New-ScheduledTaskAction -Execute $exe -Argument 'outlook' -WorkingDirectory (Split-Path $exe); " +
                      "$t=New-ScheduledTaskTrigger -AtLogOn -User \"$env:USERDOMAIN\\$env:USERNAME\"; " +
                      "$s=New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -RestartCount 9999 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero); " +
                      "$p=New-ScheduledTaskPrincipal -UserId \"$env:USERDOMAIN\\$env:USERNAME\" -LogonType Interactive -RunLevel Limited; " +
-                     "Register-ScheduledTask -TaskPath '\\IVO\\' -TaskName 'Outlook' -Action $a -Trigger $t -Settings $s -Principal $p -Force | Out-Null; " +
-                     "Start-ScheduledTask -TaskPath '\\IVO\\' -TaskName 'Outlook'";
+                     // Outlook siempre; AD solo si el PC tiene RSAT (módulo ActiveDirectory) y está en un dominio
+                     "$tareas=@('Outlook'); if ((Get-Module -ListAvailable ActiveDirectory) -and (Get-CimInstance Win32_ComputerSystem).PartOfDomain) { $tareas+='AD' } " +
+                     "else { Unregister-ScheduledTask -TaskPath '\\IVO\\' -TaskName 'AD' -Confirm:$false -ErrorAction SilentlyContinue }; " +
+                     "foreach ($n in $tareas) { $a=New-ScheduledTaskAction -Execute $exe -Argument $n.ToLower() -WorkingDirectory (Split-Path $exe); " +
+                     "Register-ScheduledTask -TaskPath '\\IVO\\' -TaskName $n -Action $a -Trigger $t -Settings $s -Principal $p -Force | Out-Null; " +
+                     "Start-ScheduledTask -TaskPath '\\IVO\\' -TaskName $n }";
             var codigo = await Task.Run(() =>
             {
                 var psi = new ProcessStartInfo("powershell.exe", "-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand " +
@@ -605,7 +608,7 @@ public partial class App : Application
                 p.WaitForExit(60000);
                 return p.HasExited ? p.ExitCode : -1;
             });
-            Registro("agente Outlook registrado: " + codigo);
+            Registro("agentes (Outlook, AD si hay RSAT) registrados: " + codigo);
             if (codigo == 0) { Cfg.AgentesHuella = huella; Cfg.Guardar(); }
         }
         catch (Exception ex) { Registro("agentes: " + ex.Message); }
@@ -645,15 +648,38 @@ public partial class App : Application
     /// si hay una versión más nueva, se descarga, se verifica y se instala sola (IVO se cierra y vuelve a abrir).</summary>
     public async Task<string> ActualizarAhora()
     {
+        // Antes, si el servidor no tenía GITHUB_TOKEN o no tenía instaladores, decía «ya tienes la última versión»
+        // aunque no fuera cierto. Ahora se informa qué pasó en cada caso.
+        string? avisoGithub = null, avisoServidor = null;
         if (EsAdmin)
         {
-            try { await Api.Post("/v1/admin/actualizaciones/github"); }
-            catch (ApiError ex) when (ex.Estado == 409) { Registro("github: " + ex.Message); if (!ex.Message.Contains("GITHUB_TOKEN")) throw; }
+            try
+            {
+                // Desde 0.19 el servidor también se actualiza solo desde la Release de GitHub (servicio ivo-actualizar de la VM)
+                var g = await Api.Post("/v1/admin/actualizaciones/github");
+                var srv = g?["servidor"];
+                if (srv is not null && srv.S("programada") == "true")
+                    avisoServidor = "El servidor se está actualizando a " + srv.S("disponible") + ": IVO queda sin conexión unos minutos.";
+                else if (srv is not null && !string.IsNullOrEmpty(srv.S("aviso")))
+                    avisoServidor = srv.S("aviso");
+            }
+            catch (ApiError ex) when (ex.Estado == 409)
+            {
+                Registro("github: " + ex.Message);
+                if (!ex.Message.Contains("GITHUB_TOKEN")) throw;
+                avisoGithub = "El servidor no puede buscar versiones nuevas en GitHub: falta GITHUB_TOKEN y GITHUB_REPO en su .env.";
+            }
         }
         var r = await Api.Get("/v1/app/windows");
         var v = r.S("version");
-        if (string.IsNullOrEmpty(v) || !Version.TryParse(v, out var nueva) || !Version.TryParse(Api.Version, out var actual) || nueva <= actual)
-            return "Ya tienes la última versión (" + Api.Version + ").";
+        if (string.IsNullOrEmpty(v))
+            return avisoGithub ?? "El servidor todavía no tiene un instalador publicado. Pídele a un administrador que use «Actualizar» o deje el instalador en el servidor.";
+        if (!Version.TryParse(v, out var nueva) || !Version.TryParse(Api.Version, out var actual))
+            return "No pude comparar versiones (tienes " + Api.Version + ", el servidor ofrece " + v + ").";
+        if (nueva <= actual)
+            return "Ya tienes la última versión que tiene el servidor (" + Api.Version + ")." + (avisoGithub is null ? "" : " " + avisoGithub)
+                   + (avisoServidor is null ? "" : " " + avisoServidor);
+        if (avisoServidor is not null) Registro("servidor: " + avisoServidor);
         await Actualizar(r!);
         return "Instalando " + v + "…";
     }
