@@ -8,7 +8,8 @@ import sqlite3
 
 TEMAS = [("noche", "Noche"), ("oceano", "Océano"), ("boreal", "Boreal"), ("atardecer", "Atardecer"),
          ("grafito", "Grafito"), ("claro", "Claro")]
-CARAS = [("pildora", "Píldora"), ("anime", "Anime"), ("puntos", "Puntos"), ("robot", "Robot")]
+CARAS = [("pildora", "Píldora"), ("anime", "Anime"), ("puntos", "Puntos"), ("robot", "Robot"),
+         ("luz", "Luz líquida"), ("ondas", "Ondas"), ("aura", "Aura")]   # las 3 últimas: sin ojos (solo cliente Windows por ahora)
 MODOS = ("oscuro", "claro", "sistema")
 TRATOS = ("completo", "nombre", "apodo")     # «Diego Morales» | «Diego» | apodo
 POSICIONES = ("abajo-derecha", "abajo-izquierda", "arriba-derecha", "arriba-izquierda")

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -40,7 +41,7 @@ public sealed class Orbe : Viewbox
     public static void Aplicar(string tema, string cara)
     {
         TemaGlobal = Temas.ContainsKey(tema) ? tema : "grafito";
-        CaraGlobal = cara is "pildora" or "anime" or "puntos" or "robot" ? cara : "pildora";
+        CaraGlobal = Array.Exists(Caras, c => c.Id == cara) ? cara : "pildora";
         foreach (var o in Vivos()) { o.Vestir(); o.Pintar(); }
     }
 
@@ -88,7 +89,10 @@ public sealed class Orbe : Viewbox
     string CaraUsada => caraPropia ?? CaraGlobal;
     bool EsClaro => TemaUsado == "claro";
 
-    public static readonly (string Id, string Nombre)[] Caras = [("pildora", "Píldora"), ("anime", "Anime"), ("puntos", "Puntos"), ("robot", "Robot")];
+    public static readonly (string Id, string Nombre)[] Caras = [("pildora", "Píldora"), ("anime", "Anime"), ("puntos", "Puntos"), ("robot", "Robot"),
+        ("luz", "Luz líquida"), ("ondas", "Ondas"), ("aura", "Aura")];
+    /// <summary>Caras sin ojos (estilo Siri): la luz de adentro cambia de forma según el estado.</summary>
+    bool SinOjos => CaraUsada is "luz" or "ondas" or "aura";
 
     static Color C(string h) => (Color)ColorConverter.ConvertFromString(h);
     static Color A(Color c, byte a) => Color.FromArgb(a, c.R, c.G, c.B);
@@ -111,6 +115,7 @@ public sealed class Orbe : Viewbox
 
     void Calmar()
     {
+        if (SinOjos) PintarSinOjos();
         respira.BeginAnimation(ScaleTransform.ScaleXProperty, null); respira.BeginAnimation(ScaleTransform.ScaleYProperty, null);
         giroLuz.BeginAnimation(RotateTransform.AngleProperty, null);
     }
@@ -130,6 +135,8 @@ public sealed class Orbe : Viewbox
     readonly Ellipse irisI = new(), irisD = new(), brilloI = new(), brilloD = new();
     readonly Path felizI, felizD;
     readonly Canvas puntos = new();
+    /// <summary>Capa de las caras sin ojos, recortada a la bola (mismas coordenadas que el lienzo de 100).</summary>
+    readonly Canvas sinOjos = new() { Width = 100, Height = 100, IsHitTestVisible = false, Clip = new EllipseGeometry(new Point(50, 50), 41.5, 41.5) };
     readonly Border insignia = new();
     readonly TextBlock insigniaTexto = new() { Foreground = Brushes.White, FontWeight = FontWeights.SemiBold, FontSize = 11, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
     readonly TextBlock[] zz = new TextBlock[3];
@@ -203,7 +210,7 @@ public sealed class Orbe : Viewbox
             lienzo.Children.Add(zz[i]);
         }
         var cuerpo = new Canvas { RenderTransform = new TransformGroup { Children = { respira, aplasta, inclina, salto } } };
-        foreach (var e in new UIElement[] { halo, sombraBola, contorno, bola, interior, grosor, borde, visor, ojos, puntos, reflejo, insignia }) cuerpo.Children.Add(e);
+        foreach (var e in new UIElement[] { halo, sombraBola, contorno, bola, interior, sinOjos, grosor, borde, visor, ojos, puntos, reflejo, insignia }) cuerpo.Children.Add(e);
         lienzo.Children.Insert(0, cuerpo);
         Vestir();
         Respirar();
@@ -233,14 +240,19 @@ public sealed class Orbe : Viewbox
     {
         var t = Temas[TemaUsado];
         bool claro = EsClaro;
-        bola.Fill = new RadialGradientBrush(new GradientStopCollection { new(t.K1, 0), new(t.K2, .62), new(t.K3, 1) }) { GradientOrigin = new Point(.36, .3), Center = new Point(.45, .4), RadiusX = .66, RadiusY = .66 };
+        bool aura = CaraUsada == "aura";
+        // Aura es mate: bola de un solo tono, sin reflejo, canto ni filo de vidrio
+        bola.Fill = aura ? new SolidColorBrush(t.K2) : new RadialGradientBrush(new GradientStopCollection { new(t.K1, 0), new(t.K2, .62), new(t.K3, 1) }) { GradientOrigin = new Point(.36, .3), Center = new Point(.45, .4), RadiusX = .66, RadiusY = .66 };
+        interior.Visibility = SinOjos ? Visibility.Collapsed : Visibility.Visible;
+        sinOjos.Visibility = SinOjos ? Visibility.Visible : Visibility.Collapsed;
+        reflejo.Visibility = aura ? Visibility.Collapsed : Visibility.Visible;
         // contorno oscuro de 1 px: separa la bola de un escritorio claro (equivale al borde de «Aumentar contraste»)
         contorno.Stroke = new SolidColorBrush(Color.FromArgb(claro ? (byte)46 : (byte)30, 0, 0, 0));
         luzA.Fill = Luz(t.A, claro ? (byte)60 : (byte)150);
         luzB.Fill = Luz(t.B, claro ? (byte)50 : (byte)130);
         reflejo.Fill = new LinearGradientBrush(Color.FromArgb(claro ? (byte)150 : (byte)80, 255, 255, 255), Color.FromArgb(0, 255, 255, 255), 90);
         var cara = CaraUsada;
-        visor.Visibility = cara == "anime" ? Visibility.Collapsed : Visibility.Visible;
+        visor.Visibility = cara == "anime" || SinOjos ? Visibility.Collapsed : Visibility.Visible;
         visor.CornerRadius = new CornerRadius(cara == "robot" ? 7 : 15);
         visor.Background = new SolidColorBrush(claro ? Color.FromArgb(40, 30, 31, 34) : Color.FromArgb(225, 7, 8, 11));
         visor.BorderBrush = new SolidColorBrush(Color.FromArgb(30, 255, 255, 255)); visor.BorderThickness = new Thickness(.6);
@@ -332,7 +344,8 @@ public sealed class Orbe : Viewbox
         grosor.Stroke = new LinearGradientBrush(new GradientStopCollection { new(Color.FromArgb(claro ? (byte)25 : (byte)40, 255, 255, 255), 0),
             new(Color.FromArgb(claro ? (byte)18 : (byte)50, 0, 0, 0), .55), new(A(t.B, claro ? (byte)40 : (byte)70), 1) }, 90);
         caustica.Fill = new RadialGradientBrush(A(t.A, claro ? (byte)45 : (byte)95), A(t.A, 0));
-        grosor.Visibility = caustica.Visibility = Contraste ? Visibility.Collapsed : Visibility.Visible;
+        grosor.Visibility = caustica.Visibility = Contraste || CaraUsada == "aura" ? Visibility.Collapsed : Visibility.Visible;
+        borde.Visibility = CaraUsada == "aura" && !Contraste ? Visibility.Collapsed : Visibility.Visible;   // en Aura el color va en el anillo
         Color? acento = estado switch
         {
             "attention" => Naranja(claro),
@@ -365,8 +378,10 @@ public sealed class Orbe : Viewbox
 
         // forma de la cara según el estado
         bool pensando = estado == "thinking", error = estado == "error", anime = CaraUsada == "anime";
-        puntos.Visibility = pensando ? Visibility.Visible : Visibility.Collapsed;
-        ojos.Visibility = pensando ? Visibility.Collapsed : Visibility.Visible;
+        bool sinOjosCara = SinOjos;
+        puntos.Visibility = pensando && !sinOjosCara ? Visibility.Visible : Visibility.Collapsed;
+        ojos.Visibility = pensando || sinOjosCara ? Visibility.Collapsed : Visibility.Visible;
+        if (sinOjosCara) PintarSinOjos(); else sinOjos.Children.Clear();
         if (error) Forma(12, 4.5, 2.25, 36, 52, 48.75, -16);   // ojos inclinados hacia adentro, en todas las caras
         else switch (CaraUsada)
         {
@@ -383,9 +398,9 @@ public sealed class Orbe : Viewbox
         if (estado == "attention") { if (Reducido) { formaOjos.ScaleX = 1.08; formaOjos.ScaleY = 1.22; } else { var ax = new DoubleAnimation(1.08, Ms(450)) { EasingFunction = R }; formaOjos.BeginAnimation(ScaleTransform.ScaleXProperty, ax); formaOjos.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(1.22, Ms(450)) { EasingFunction = R }); } }
         else Escalar(formaOjos, 1, 450);
 
-        if (pensando) AnimarPuntos(); else foreach (Ellipse p in puntos.Children) p.BeginAnimation(OpacityProperty, null);
+        if (pensando && !sinOjosCara) AnimarPuntos(); else foreach (Ellipse p in puntos.Children) p.BeginAnimation(OpacityProperty, null);
         // la luz interior solo gira mientras piensa
-        if (pensando && !Quieto)
+        if (pensando && !Quieto && !sinOjosCara)
             giroLuz.BeginAnimation(RotateTransform.AngleProperty, Lenta(new DoubleAnimation(giroLuz.Angle, giroLuz.Angle + 360, TimeSpan.FromSeconds(6)) { RepeatBehavior = RepeatBehavior.Forever }));
         else giroLuz.BeginAnimation(RotateTransform.AngleProperty, null);
     }
@@ -403,6 +418,205 @@ public sealed class Orbe : Viewbox
             a.KeyFrames.Add(new EasingDoubleKeyFrame(.35, KeyTime.FromPercent(.7), new SineEase()));
             a.KeyFrames.Add(new EasingDoubleKeyFrame(.35, KeyTime.FromPercent(1)));
             p.BeginAnimation(OpacityProperty, a);
+        }
+    }
+
+    // ---------------- caras sin ojos (Luz líquida, Ondas, Aura) ----------------
+    static readonly Color S1 = C("#5B8CFF"), S2 = C("#FF5FA2"), S3 = C("#3DDCFF"), Gris = C("#7C8496");
+
+    /// <summary>Dibuja la cara sin ojos según el estado. Cada estado cambia la FORMA de la luz, no solo el color.
+    /// Con movimiento reducido o en las vistas previas queda quieta (la forma del estado se ve igual).</summary>
+    void PintarSinOjos()
+    {
+        sinOjos.Children.Clear();
+        bool claro = EsClaro;
+        string e = dormido ? "sleep" : estado;
+        Color nar = Naranja(claro), ver = Verde(claro), roj = Rojo(claro);
+        switch (CaraUsada)
+        {
+            case "luz": Luz(e, nar, ver, roj); break;
+            case "ondas": Ondas(e, nar, ver, roj); break;
+            case "aura": Aura(e, nar, ver, roj); break;
+        }
+    }
+
+    static Ellipse Mancha(double cx, double cy, double r, Color c, double sy = 1)
+    {
+        var b = new RadialGradientBrush(new GradientStopCollection { new(A(c, 235), 0), new(A(c, 120), .5), new(A(c, 0), 1) });
+        b.Freeze();
+        var m = new Ellipse { Width = 2 * r, Height = 2 * r * sy, Fill = b };
+        Canvas.SetLeft(m, cx - r); Canvas.SetTop(m, cy - r * sy);
+        return m;
+    }
+
+    /// <summary>Capa de 100×100 que gira sobre el centro (vuelta completa en «s» segundos; negativo = al revés).</summary>
+    Canvas Giro(double s, params UIElement[] hijos)
+    {
+        var rot = new RotateTransform(0, 50, 50);
+        var g = new Canvas { Width = 100, Height = 100, RenderTransform = rot };
+        foreach (var h in hijos) g.Children.Add(h);
+        if (!Quieto && s != 0)
+            rot.BeginAnimation(RotateTransform.AngleProperty, Lenta(new DoubleAnimation(0, s > 0 ? 360 : -360, TimeSpan.FromSeconds(Math.Abs(s))) { RepeatBehavior = RepeatBehavior.Forever }));
+        return g;
+    }
+
+    /// <summary>Luz líquida: tres manchas que giran. Pensando = se encogen y giran rápido; aviso = suben; listo = se funden
+    /// en un núcleo con un pulso; error = se separan a los lados; dormido = se hunden y se apagan.</summary>
+    void Luz(string e, Color nar, Color ver, Color roj)
+    {
+        var (c0, c1, c2) = e switch
+        {
+            "attention" => (nar, C("#FFC266"), nar),
+            "ok" => (ver, C("#7CF0A0"), ver),
+            "error" => (roj, C("#FF8A80"), roj),
+            "sleep" => (Gris, S1, Gris),
+            _ => (S1, S2, S3),
+        };
+        if (e == "error") { sinOjos.Children.Add(Mancha(32, 52, 17, c0, .6)); sinOjos.Children.Add(Mancha(68, 52, 17, c1, .6)); return; }
+        if (e == "ok")
+        {
+            sinOjos.Children.Add(Mancha(50, 50, 24, c0)); sinOjos.Children.Add(Mancha(50, 50, 15, c1));
+            var esc = new ScaleTransform(1, 1, 22, 22);
+            var aro = new Ellipse { Width = 44, Height = 44, Stroke = new SolidColorBrush(ver), StrokeThickness = 2, RenderTransform = esc, Opacity = 0 };
+            Canvas.SetLeft(aro, 28); Canvas.SetTop(aro, 28);
+            sinOjos.Children.Add(aro);
+            if (!Reducido)
+            {   // un solo pulso al terminar (gesto, no bucle)
+                var d = Ms(1400);
+                aro.BeginAnimation(OpacityProperty, new DoubleAnimation(.9, 0, d));
+                var a = new DoubleAnimation(.9, 1.7, d) { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut } };
+                esc.BeginAnimation(ScaleTransform.ScaleXProperty, a); esc.BeginAnimation(ScaleTransform.ScaleYProperty, a);
+            }
+            return;
+        }
+        double vuelta = e switch { "thinking" => 2.2, "attention" => 6, "sleep" => 30, _ => 14 };
+        var capa = new Canvas { Width = 100, Height = 100 };
+        capa.Children.Add(Giro(vuelta, Mancha(40, 46, 28, c0), Mancha(61, 55, 26, c1)));
+        capa.Children.Add(Giro(-vuelta * 1.4, Mancha(50, 63, 22, c2)));
+        var (k, dy) = e switch { "thinking" => (.72, 0.0), "attention" => (.85, -9.0), "sleep" => (.8, 15.0), _ => (1.0, 0.0) };
+        capa.RenderTransform = new TransformGroup { Children = { new ScaleTransform(k, k, 50, 50), new TranslateTransform(0, dy) } };
+        if (e == "sleep") capa.Opacity = .45;
+        sinOjos.Children.Add(capa);
+    }
+
+    static Path Trazo(IList<Point> pts, Color c, double grosorTrazo, double opacidad = 1)
+    {
+        var g = new StreamGeometry();
+        using (var ctx = g.Open()) { ctx.BeginFigure(pts[0], false, false); ctx.PolyLineTo(pts.Skip(1).ToList(), true, true); }
+        g.Freeze();
+        return new Path { Data = g, Stroke = new SolidColorBrush(A(c, (byte)(255 * opacidad))), StrokeThickness = grosorTrazo,
+            StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, StrokeLineJoin = PenLineJoin.Round };
+    }
+
+    /// <summary>Ondas: tres líneas de voz. Calmas en reposo, altas y rápidas al pensar; aviso = un pico; listo = un visto
+    /// que se dibuja; error = línea quebrada; dormido = línea plana.</summary>
+    void Ondas(string e, Color nar, Color ver, Color roj)
+    {
+        if (e is "idle" or "thinking")
+        {
+            bool p = e == "thinking";
+            var ondas = new (double L, Color c, double amp, double s)[] { (40, S1, p ? 9 : 2.6, p ? 1.1 : 6), (30, S2, p ? 6.5 : 2, p ? 1.5 : 8), (50, S3, p ? 4.5 : 1.4, p ? 1.9 : 10) };
+            foreach (var (L, c, amp, seg) in ondas)
+            {
+                var pts = new List<Point>();
+                for (double x = -60; x <= 160; x += 2) pts.Add(new Point(x, 51 - amp * Math.Sin(2 * Math.PI * x / L)));
+                var tr = new TranslateTransform();
+                var o = Trazo(pts, c, 2.2, .9); o.RenderTransform = tr;
+                if (!Quieto) tr.BeginAnimation(TranslateTransform.XProperty, Lenta(new DoubleAnimation(0, -L, TimeSpan.FromSeconds(seg)) { RepeatBehavior = RepeatBehavior.Forever }));
+                sinOjos.Children.Add(o);
+            }
+            return;
+        }
+        switch (e)
+        {
+            case "attention":
+                foreach (var (h, c) in new[] { (15.0, nar), (10.0, C("#FFC266")), (6.0, nar) })
+                {
+                    var pts = new List<Point>();
+                    for (double x = 8; x <= 92; x += 2) pts.Add(new Point(x, 51 - h * Math.Exp(-Math.Pow((x - 50) / 7, 2))));
+                    sinOjos.Children.Add(Trazo(pts, c, 2.2, .9));
+                }
+                break;
+            case "ok":
+                var visto = Trazo([new(35, 51), new(46, 62), new(66, 40)], ver, 4);
+                if (!Reducido)
+                {   // el visto se dibuja una vez (largo ≈ 45 px = 11,3 grosores)
+                    visto.StrokeDashArray = new DoubleCollection { 11.4, 11.4 };
+                    visto.BeginAnimation(Shape.StrokeDashOffsetProperty, new DoubleAnimation(11.4, 0, Ms(600)) { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut } });
+                }
+                sinOjos.Children.Add(visto);
+                break;
+            case "error":
+                sinOjos.Children.Add(Trazo([new(12, 51), new(24, 51), new(30, 43), new(38, 59), new(46, 43), new(54, 59), new(62, 43), new(70, 59), new(76, 51), new(88, 51)], roj, 2.4));
+                break;
+            default:   // dormido
+                sinOjos.Children.Add(Trazo([new(12, 57), new(88, 57)], Gris, 2, .6));
+                break;
+        }
+    }
+
+    static Path Arco(double desde, double barrido, Color c, double grosorTrazo, double opacidad = 1)
+    {
+        const double R = 35;
+        Point En(double g) => new(50 + R * Math.Cos(g * Math.PI / 180), 50 + R * Math.Sin(g * Math.PI / 180));
+        var fig = new PathFigure { StartPoint = En(desde), IsClosed = false };
+        fig.Segments.Add(new ArcSegment(En(desde + barrido), new Size(R, R), 0, barrido > 180, SweepDirection.Clockwise, true));
+        var g = new PathGeometry(new[] { fig }); g.Freeze();
+        return new Path { Data = g, Stroke = new SolidColorBrush(A(c, (byte)(255 * opacidad))), StrokeThickness = grosorTrazo,
+            StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round };
+    }
+
+    static Ellipse Anillo(Color c, double grosorTrazo)
+    {
+        var a = new Ellipse { Width = 70 + grosorTrazo, Height = 70 + grosorTrazo, Stroke = new SolidColorBrush(c), StrokeThickness = grosorTrazo };
+        Canvas.SetLeft(a, 15 - grosorTrazo / 2); Canvas.SetTop(a, 15 - grosorTrazo / 2);
+        return a;
+    }
+
+    static Ellipse Nucleo(Color c, double opacidad)
+    {
+        var n = new Ellipse { Width = 6, Height = 6, Fill = new SolidColorBrush(c), Opacity = opacidad };
+        Canvas.SetLeft(n, 47); Canvas.SetTop(n, 47);
+        return n;
+    }
+
+    /// <summary>Aura (mate, sin vidrio): anillo de luz y punto al centro. Reposo = gira lento; pensando = dos arcos que se
+    /// persiguen; aviso = anillo naranja que late; listo = el anillo se cierra; error = anillo cortado; dormido = un arco abajo.</summary>
+    void Aura(string e, Color nar, Color ver, Color roj)
+    {
+        switch (e)
+        {
+            case "thinking":
+                sinOjos.Children.Add(Giro(1.1, Arco(0, 60, S3, 3), Arco(180, 60, S1, 3)));
+                break;
+            case "attention":
+                var anillo = Anillo(nar, 4);
+                if (!Quieto) anillo.BeginAnimation(OpacityProperty, Lenta(new DoubleAnimation(1, .45, Ms(800)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut } }));
+                sinOjos.Children.Add(anillo); sinOjos.Children.Add(Nucleo(nar, .9));
+                break;
+            case "ok":
+                var cierra = Anillo(ver, 3.5);
+                cierra.RenderTransform = new RotateTransform(-90, 36.75, 36.75);   // se cierra desde arriba
+                if (!Reducido)
+                {   // perímetro ≈ 232 px = 66 grosores
+                    cierra.StrokeDashArray = new DoubleCollection { 66, 66 };
+                    cierra.BeginAnimation(Shape.StrokeDashOffsetProperty, new DoubleAnimation(66, 0, Ms(800)) { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut } });
+                }
+                sinOjos.Children.Add(cierra); sinOjos.Children.Add(Nucleo(ver, .9));
+                break;
+            case "error":
+                var cortado = Anillo(roj, 3);
+                cortado.StrokeDashArray = new DoubleCollection { 3.3, 2.8 };
+                cortado.StrokeDashCap = PenLineCap.Round;
+                sinOjos.Children.Add(cortado); sinOjos.Children.Add(Nucleo(roj, .9));
+                break;
+            case "sleep":
+                sinOjos.Children.Add(Arco(60, 60, Gris, 3, .55));
+                break;
+            default:
+                sinOjos.Children.Add(Giro(10, Arco(0, 120, S1, 3, .8), Arco(120, 120, S2, 3, .8), Arco(240, 120, S3, 3, .8)));
+                sinOjos.Children.Add(Nucleo(Temas[TemaUsado].Ojo, .55));
+                break;
         }
     }
 
@@ -493,6 +707,7 @@ public sealed class Orbe : Viewbox
             else zz[0].Opacity = .9;
             luzA.BeginAnimation(OpacityProperty, new DoubleAnimation(.3, TimeSpan.FromSeconds(1.5)));
             luzB.BeginAnimation(OpacityProperty, new DoubleAnimation(.25, TimeSpan.FromSeconds(1.5)));
+            if (SinOjos) PintarSinOjos();
             Cambio?.Invoke();
         };
         t.Start();
@@ -508,6 +723,7 @@ public sealed class Orbe : Viewbox
         luzA.BeginAnimation(OpacityProperty, new DoubleAnimation(.9, Ms(500)));
         luzB.BeginAnimation(OpacityProperty, new DoubleAnimation(.8, Ms(500)));
         Respirar();
+        if (SinOjos) PintarSinOjos();
         if (conGesto) Saltar();
         Cambio?.Invoke();
     }
