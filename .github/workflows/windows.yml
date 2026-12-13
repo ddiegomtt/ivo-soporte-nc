@@ -6,7 +6,7 @@
 #   3. arma el paquete del servidor (ivo-servidor-X.Y.Z.tar.gz),
 #   4. crea el tag vX.Y.Z y la Release con los tres archivos.
 # El servidor (botón «Actualizar» y timer nocturno de la VM) y la app de Windows toman la versión de esa Release.
-# Si VERSION no cambió (la Release ya existe) no se compila nada. «Run workflow» a mano recompila sin publicar.
+# Si VERSION no cambió (la Release ya existe) no se compila nada. «Run workflow» a mano compila; solo publica desde main.
 # El archivo se sigue llamando windows.yml y sigue subiendo el artefacto IVO-Windows para servidores ≤ 0.18.
 name: Instalador Windows
 on:
@@ -97,7 +97,7 @@ jobs:
 
   release:
     needs: [version, instalador]
-    if: needs.version.outputs.publicar == 'true'
+    if: needs.version.outputs.publicar == 'true' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write
