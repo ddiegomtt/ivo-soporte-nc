@@ -73,11 +73,11 @@ PLANTILLAS: dict[str, Plantilla] = {
                "<tr><td>{{ colaborador }}</td><td>{{ cargo }}</td></tr></table>",
         para=["Michael.Arce@aiep.cl"], cc=AUT_CC, requeridos=("colaborador",)),
     "autorizacion_lote": Plantilla(
-        asunto="Autorización entrega de equipos {{ filas|length }} colaboradores",
+        asunto="Autorización entrega de equipo {{ nombres }}",
         cuerpo=_NOTA + "<p>Favor su autorización para entrega de equipo a:</p>"
                "<table border='1' cellpadding='4' style='border-collapse:collapse'>"
                "{% for f in filas %}<tr><td>{{ f.nombre }}</td><td>{{ f.cargo }}</td></tr>{% endfor %}</table>",
-        para=["Michael.Arce@aiep.cl"], cc=AUT_CC, requeridos=("filas",)),
+        para=["Michael.Arce@aiep.cl"], cc=AUT_CC, requeridos=("filas", "nombres")),
     # Proc. 3: solicitud de datos para GD (formato usado en correos reales; el RUT lo escribe el colaborador)
     "datos_gd": Plantilla(
         asunto="Datos para guía de despacho equipo {{ equipo.af }}",

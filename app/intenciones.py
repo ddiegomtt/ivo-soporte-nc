@@ -281,19 +281,33 @@ def _respaldo(ctx, mensaje: str, hist: list[dict]) -> dict:
                 [{"herramienta": "ticket_respaldo", "resultado": res}])
 
 
+def nombre_corto(nombre: str) -> str:
+    """«Nombre Apellido»: primer nombre y primer apellido (con 4+ palabras, el penúltimo)."""
+    w = nombre.split()
+    return " ".join(w[:1] + w[-2:-1]) if len(w) >= 4 else " ".join(w[:2])
+
+
 def _asignar_lote(ctx, filas: list[dict]) -> dict:
-    """Paso 1 de la asignación para varios: un caso y un borrador de autorización con la tabla nombre | cargo."""
+    """Paso 1 de la asignación para varios. Regla de Diego (14/12): un correo por colaborador; solo los de la misma
+    jefatura van juntos, con el asunto «Nombre Apellido/Nombre Apellido»."""
     from app import casos, drafts
     if not {"crear", "borradores"} <= ctx.scopes:
         return _out("Tu clave no tiene permiso para crear casos y borradores.", "asignacion_lote")
     nombres = ", ".join(f["nombre"] for f in filas)
     cid = casos.crear(ctx.con, tipo="asignacion", titulo=f"Asignación de equipo a {len(filas)} colaborador(es)",
                       detalle=nombres, origen="chat", usuario=ctx.user, avisar=False)
-    bid = drafts.create(ctx.con, ctx.user, "autorizacion_lote", {"filas": filas, "nota_revision": ""}, revision=True)
+    grupos: dict[str, list[dict]] = {}
+    for i, f in enumerate(filas):                  # sin jefatura: correo propio
+        grupos.setdefault(_n(f["jefatura"]).strip() or f"#{i}", []).append(f)
+    acciones = []
+    for g in grupos.values():
+        bid = drafts.create(ctx.con, ctx.user, "autorizacion_lote",
+                            {"filas": g, "nombres": "/".join(nombre_corto(f["nombre"]) for f in g), "nota_revision": ""},
+                            revision=True)
+        acciones.append({"herramienta": "asignacion_lote", "resultado": {"caso_id": cid, "borrador_id": bid}})
+    n = len(acciones)
     txt = (f"Listo, partí la asignación de **{len(filas)} colaborador(es)** (caso {cid[:6]}).\n"
-           "1/4 Abajo está el correo «Autorización entrega de equipos» a Michael Arce con la tabla nombre | cargo. "
-           "Revísalo y envíalo desde aquí.\n"
-           "Cuando responda «Autorizado», dime el COM de cada uno («/asignar COM123 a <nombre>») y sigo con la GD.\n"
-           "Si lo que necesitas son **cuentas** (correo o usuario) y no equipos, dímelo y lo cambio.")
-    return _out(txt, "asignacion_lote", [{"herramienta": "asignacion_lote", "resultado": {"caso_id": cid,
-                                                                                         "borrador_id": bid}}])
+           f"1/4 Abajo {'está el correo' if n == 1 else f'están los {n} correos'} de autorización a Michael Arce: "
+           "uno por colaborador, juntando solo a los de la misma jefatura. Revísalos y envíalos desde aquí.\n"
+           "Cuando responda «Autorizado», dime el COM de cada uno («/asignar COM123 a <nombre>») y sigo con la GD.")
+    return _out(txt, "asignacion_lote", acciones)
