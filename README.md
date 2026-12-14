@@ -252,13 +252,13 @@ python deploy\windows\teams_agent.py        # chat consigo mismo en Teams
 ## 5g. Asignación de punta a punta (v0.22)
 
 `/asignar <COM o serie> a <correo o nombre>` (o `/asigna`) abre un caso que avanza solo con cada respuesta que
-llega a la Bandeja (agente Outlook → `/agent/correos` → `app/flujos.py`). Ivo nunca envía: deja borradores y
-solicitudes con compuerta.
+llega a la Bandeja (agente Outlook → `/agent/correos` → `app/flujos.py`). Solo envía el formulario de GD (Diego,
+14/12); lo demás queda como borrador o solicitud con compuerta.
 
 | Paso | Ivo deja | Avanza cuando llega |
 |---|---|---|
 | 1 autorización | borrador «Autorización entrega de equipo <Nombre>» a Michael Arce, CC SoporteNC, ServiciosTI, R. Villalobos | respuesta de Michael con «Autorizado» en el mismo hilo |
-| 2 datos | borrador en el hilo al colaborador con el formulario de la GD (nombre, equipo, serie, AF ya puestos) | respuesta del colaborador con cargo, jefatura y sede |
+| 2 datos | envía en el hilo al colaborador el formulario de la GD (nombre, equipo, serie, AF ya puestos); si falta el AF o el modelo, o el hilo tiene externos, queda como borrador | respuesta del colaborador con cargo, jefatura y sede |
 | 3 ticket | solicitud por aprobar: ticket Aranda «Administración / Guía de despacho» (asignado a José Adames) + fila del inventario | «Requerimiento N° NNNNNN asignado» con la serie o el AF |
 | 4 AF | aviso | «requerimiento atendido» → caso hecho (si AF pregunta por otro equipo, avisa: proc. 6) |
 

@@ -118,17 +118,20 @@ def iniciar_asignacion(con: sqlite3.Connection, usuario: str, propuesta: Propues
             "avisos": avisos}
 
 
-def _borrador_datos_gd(con, caso, d: dict, asunto_hilo: str) -> str:
+def _borrador_datos_gd(con, caso, d: dict, asunto_hilo: str) -> tuple[str, bool]:
     c, e = d["colaborador"], d["equipo"]
-    nota = "Completar etiqueta AF antes de enviar." if not e.get("af") else ""
-    return drafts.create(con, d["usuario"], "datos_gd", {
+    falta = [n for n, v in (("etiqueta AF", e.get("af")), ("descripción del activo", e.get("modelo"))) if not v]
+    nota = f"Completar {' y '.join(falta)} antes de enviar." if falta else ""
+    # Diego, 14/12: completo y con correo, se envía solo; si falta algo queda como borrador para revisar
+    enviar = not nota and bool(c.get("correo"))
+    return drafts.create(con, d["usuario"], "datos_gd", enviar=enviar, datos={
         "para": [c["correo"]] if c.get("correo") else [], "cc": ["SoporteNC@aiep.cl"], "hilo_asunto": asunto_hilo,
         "nota_revision": nota,
         "equipo": {"af": e.get("af") or "[COMPLETAR ETIQUETA AF]", "serie": e.get("serie") or "",
                    "marca": e.get("marca") or "", "modelo": e.get("modelo") or ""},
         "datos": {"Nombre y Apellido": c["nombre"], "Correo Electrónico": c.get("correo") or "",
                   "Cargo del Responsable": c.get("cargo") or "", "Sede": c.get("sede") or ""},
-        "accesorios": "AC ADAPTER CARGADOR"})
+        "accesorios": "AC ADAPTER CARGADOR"}), enviar
 
 
 def _solicitud_gd(con, caso, d: dict) -> approvals.SolicitudOut:
@@ -173,11 +176,12 @@ def avanzar_por_correo(con: sqlite3.Connection, asunto: str, remitente: str, cue
                 notify.publicar(con, "Respuesta a la autorización", f"Revisa el hilo: {asunto[:120]}", caso["id"],
                                 usuario=d["usuario"], tipo="respuesta")
                 return caso["id"]
-            bid = _borrador_datos_gd(con, caso, d, asunto)
+            bid, enviado = _borrador_datos_gd(con, caso, d, asunto)
             _guardar(con, caso["id"], "datos", d)
-            notify.publicar(con, "Asignación autorizada", f"{d['colaborador']['nombre']}: dejé en Outlook el borrador "
-                            "con el formulario de datos para la GD. Revísalo y envíalo.", caso["id"], usuario=d["usuario"],
-                            push_titulo="Asignación autorizada", tipo="flujo")
+            notify.publicar(con, "Asignación autorizada", f"{d['colaborador']['nombre']}: " + (
+                "envío el formulario de datos para la GD en el hilo." if enviado else
+                "dejé en Outlook el borrador con el formulario de datos para la GD (falta un dato). Revísalo y envíalo."),
+                caso["id"], usuario=d["usuario"], push_titulo="Asignación autorizada", tipo="flujo")
             casos.evento(con, caso["id"], None, "borrador", f"datos_gd:{bid}")
             return caso["id"]
         if paso == "datos" and mismo_hilo and rem != d["usuario"].lower() and rem not in AUTORIZAN:

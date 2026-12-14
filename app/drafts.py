@@ -11,9 +11,10 @@ from app.mail_templates import TemplateError, render
 
 __all__ = ["create", "record_error", "pending_for", "ack", "TemplateError", "ENVIABLES", "agente_activo"]
 
-# Única excepción a «IVO nunca envía» (decisión de Diego, 12/12): el correo de acceso a IVO. Destinatario fijo
-# (el usuario invitado), sin CC y con texto fijo de la plantilla; el agente Outlook valida lo mismo antes de enviar.
-ENVIABLES = frozenset({"invitacion_ivo"})
+# Excepciones a «IVO nunca envía» (decisiones de Diego): el correo de acceso a IVO (12/12: destinatario fijo, sin CC,
+# texto fijo) y el formulario de GD tras el «Autorizado» (14/12: en el hilo, interno, sin datos por completar).
+# El agente Outlook valida lo mismo antes de enviar.
+ENVIABLES = frozenset({"invitacion_ivo", "datos_gd"})
 _ULTIMO_POLL: dict[str, float] = {}
 
 
@@ -27,7 +28,10 @@ def create(con: sqlite3.Connection, usuario: str, plantilla: str, datos: dict, s
            enviar: bool = False) -> str:
     out = render(plantilla, datos)          # lanza TemplateError si faltan datos o hay RUT/clave
     if enviar:
-        if plantilla not in ENVIABLES or len(out["para"]) != 1 or out["cc"]:
+        if plantilla == "datos_gd":             # Diego, 14/12: el formulario de GD tras el «Autorizado»
+            if len(out["para"]) != 1 or not out["hilo_asunto"]:
+                raise TemplateError("El formulario de GD se envía solo a un colaborador y en el hilo de la autorización")
+        elif plantilla not in ENVIABLES or len(out["para"]) != 1 or out["cc"]:
             raise TemplateError("Solo el correo de acceso a IVO, a un único destinatario, se envía automáticamente")
         out["enviar"] = True
     bid = uuid.uuid4().hex[:12]
@@ -63,6 +67,20 @@ def ack(con: sqlite3.Connection, usuario: str, bid: str, ok: bool, detalle: str 
     if not r:
         return False
     p = json.loads(r["payload_json"] or "{}")
+    if p.get("enviar") and r["plantilla"] == "datos_gd":
+        if ok:
+            con.execute("UPDATE borradores SET estado='created', detalle=?, actualizado_en=datetime('now') WHERE id=?",
+                        (detalle[:500], bid))
+        else:                                   # no se pudo enviar (falta un dato, agente antiguo…): queda como borrador
+            p.pop("enviar")
+            con.execute("UPDATE borradores SET payload_json=?, detalle=? WHERE id=?",
+                        (json.dumps(p, ensure_ascii=False), detalle[:500], bid))
+        db.audit(con, usuario, "formulario_gd_enviado" if ok else "formulario_gd_a_borrador", None, bid)
+        from app import notify
+        notify.publicar(con, "Formulario de GD enviado" if ok else "Formulario de GD quedó como borrador",
+                        ", ".join(p.get("para", [])) if ok else f"No lo envié: {detalle[:120]}. Revísalo en Outlook.",
+                        usuario=usuario, push_titulo="Aviso de IVO", tipo="flujo")
+        return True
     if p.get("enviar"):
         # Correo de acceso: se marca enviado y se borra el enlace de la base (es de un solo uso)
         con.execute("UPDATE borradores SET estado=?, detalle=?, payload_json=?, actualizado_en=datetime('now') "
