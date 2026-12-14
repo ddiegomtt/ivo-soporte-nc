@@ -22,9 +22,10 @@ def configurar() -> None:
         datos = json.loads(f.read_text("utf-8"))
     except (OSError, ValueError):
         datos = {}
+    # lo que deja la app manda: una variable JARVIS_URL vieja del usuario (jarvis.lan) dejaba al agente sin servidor
     for k, v in datos.items():
-        if k.startswith(("JARVIS_", "GRAPH_")) and isinstance(v, str):
-            os.environ.setdefault(k, v)
+        if k.startswith(("JARVIS_", "GRAPH_")) and isinstance(v, str) and v:
+            os.environ[k] = v
     if "JARVIS_KEY" in os.environ:
         os.environ.setdefault("JARVIS_API_KEY", os.environ["JARVIS_KEY"])   # nombre que usa el agente de Teams
     ca = Path(os.getenv("PROGRAMDATA", r"C:\ProgramData")) / "IVO" / "root.crt"

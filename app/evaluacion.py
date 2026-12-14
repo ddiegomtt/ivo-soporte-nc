@@ -13,6 +13,10 @@ PREVIO_INV = [{"role": "user", "content": "cuántos equipos hay"},
 PREVIO_KERRY = [{"role": "assistant", "content": "Hay una baja pendiente para tu cuenta (Kerry Carrillo). Te lo asigno a "
                                                  "mí para que la resuelva. ¿Qué opinas?"},
                 {"role": "user", "content": "Que? Es para generar un ticket de respaldo"}]
+LISTA_PEGADA = ("Daniela Andrea Muñoz Vera | Community Manager | Stefanie Del Pilar Gomez Pino\n"
+                "Guiselle Alejandra Olivares Rosales | Analista de Procesos Técnicos | Marie Louise Bore Pineda\n"
+                "Valeria Isabel Saez Gomez | Temporal Gestión Evaluación | Jaime Caballero Ormeño\n\n"
+                "Inicia el proceso de asignación de esas cuentas")
 PREGUNTAS: list[tuple[str, list, str, tuple]] = [
     # inventario
     ("y que inventarios tienes?", [], "inventario_resumen", ()),
@@ -43,6 +47,10 @@ PREGUNTAS: list[tuple[str, list, str, tuple]] = [
     ("genera el ticket de respaldo del caso de Kerry Carrillo", [], "ticket_respaldo", ()),
     ("Yo no soy Kerry xd es la persona a quien le resolví el ticket", PREVIO_KERRY, "ticket_respaldo", ()),
     ("respalda el caso en aranda", [], "ticket_respaldo", ()),
+    # Captura de Diego (14/12): pegó nombre | cargo | jefatura y pidió iniciar la asignación; Ivo respondió «baja por daño»
+    (LISTA_PEGADA, [], "asignacion_lote", ()),
+    ("Inicia el proceso de devolución del equipo de Paula Díaz", [], "", ("crear_solicitud",)),
+    ("cuál es el proceso de baja por daño", [], "procedimiento", ()),
     # al modelo, con pocas herramientas
     ("asigna la COM133582010003 a raul.lagos@aiep.cl", [], "", ("crear_solicitud", "buscar_equipo")),
     ("presta el notebook COM777 a jean.soto@aiep.cl hasta el viernes", [], "", ("crear_solicitud",)),

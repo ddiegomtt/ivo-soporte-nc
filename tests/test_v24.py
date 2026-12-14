@@ -111,3 +111,14 @@ def test_externa_habla_como_ivo_y_conoce_la_guia(con, monkeypatch):  # noqa: F81
     assistant._externa(_ctx(con), "S", [], "x", [])
     assert "nunca digas" in visto["sistema"] and "consultar_procedimiento" in visto["tools"]
     assert "Guía de procedimientos" in visto["guia"]["texto"]
+
+
+def test_lista_pegada_inicia_asignacion_y_no_baja(con):  # noqa: F811
+    from app import assistant, intenciones
+    from app.evaluacion import LISTA_PEGADA
+    assert intenciones.clasificar(con, LISTA_PEGADA)[0] == "asignacion_lote"
+    ctx = assistant.Ctx(con, YO, frozenset({"chat", "crear", "borradores"}), "windows")
+    r = intenciones.resolver(ctx, LISTA_PEGADA)
+    assert "3 colaborador" in r["respuesta"] and "baja" not in r["respuesta"].lower()
+    b = con.execute("SELECT payload_json FROM borradores").fetchone()["payload_json"]
+    assert "Guiselle Alejandra Olivares Rosales" in b and "Community Manager" in b

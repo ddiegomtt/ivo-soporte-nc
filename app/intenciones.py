@@ -122,6 +122,16 @@ def _out(texto: str, intencion: str, acciones: list | None = None) -> dict:
     return {"respuesta": texto, "acciones": acciones or [], "intencion": intencion}
 
 
+def filas_pegadas(texto: str) -> list[dict]:
+    """Filas «nombre | cargo | jefatura» pegadas en el chat (sin encabezado)."""
+    out = []
+    for linea in (texto or "").splitlines():
+        p = [x.strip() for x in linea.split("|")]
+        if len(p) >= 2 and p[0] and not re.match(r"(?i)nombre", p[0]):
+            out.append({"nombre": p[0][:80], "cargo": p[1][:80], "jefatura": (p[2] if len(p) > 2 else "")[:80]})
+    return out
+
+
 def clasificar(con, mensaje: str, hist: list[dict] | None = None) -> tuple[str, dict]:
     """(intención, datos) o ("", {}) si la pregunta va al modelo. Sin efectos: sirve para la evaluación."""
     m = _n(mensaje).strip()
@@ -135,6 +145,8 @@ def clasificar(con, mensaje: str, hist: list[dict] | None = None) -> tuple[str, 
     if NO_SOY.search(m) and any(RESPALDO.search(_n(str(h.get("content", "")))) for h in (hist or [])[-4:]
                                 if h.get("role") == "user"):
         return "ticket_respaldo", {}
+    if len(filas := filas_pegadas(mensaje)) and re.search(r"\basign", m):
+        return "asignacion_lote", {"filas": filas}
     if (clave := conocimiento.buscar(mensaje)) and not COM.search(m):
         return "procedimiento", {"clave": clave}
     if PENDIENTES.search(m) and not INV.search(m) and not ACCION.search(m):
@@ -168,6 +180,8 @@ def resolver(ctx, mensaje: str, hist: list[dict] | None = None) -> dict | None:
         return _out(conocimiento.texto(d["clave"]), intencion)
     if intencion == "ticket_respaldo":
         return _respaldo(ctx, mensaje, hist or [])
+    if intencion == "asignacion_lote":
+        return _asignar_lote(ctx, d["filas"])
     if intencion == "pendientes":
         from app import comandos
         return _out(comandos._pendientes(ctx, ""), intencion)
@@ -262,3 +276,21 @@ def _respaldo(ctx, mensaje: str, hist: list[dict]) -> dict:
                 f"Caso {c['id'][:6]} · {casos.ETIQUETA[c['tipo']]} · {c['titulo'][:60]} · {af}.\n"
                 f"Para subirlo a Aranda: /aprobar {res['id'][:8]} {res['hash8']}", "ticket_respaldo",
                 [{"herramienta": "ticket_respaldo", "resultado": res}])
+
+
+def _asignar_lote(ctx, filas: list[dict]) -> dict:
+    """Paso 1 de la asignación para varios: un caso y un borrador de autorización con la tabla nombre | cargo."""
+    from app import casos, drafts
+    if not {"crear", "borradores"} <= ctx.scopes:
+        return _out("Tu clave no tiene permiso para crear casos y borradores.", "asignacion_lote")
+    nombres = ", ".join(f["nombre"] for f in filas)
+    cid = casos.crear(ctx.con, tipo="asignacion", titulo=f"Asignación de equipo a {len(filas)} colaborador(es)",
+                      detalle=nombres, origen="chat", usuario=ctx.user, avisar=False)
+    bid = drafts.create(ctx.con, ctx.user, "autorizacion_lote", {"filas": filas, "nota_revision": ""})
+    txt = (f"Listo, partí la asignación de **{len(filas)} colaborador(es)** (caso {cid[:6]}).\n"
+           "1/4 Dejé en tu Outlook el borrador «Autorización entrega de equipos» a Michael Arce con la tabla nombre | "
+           "cargo. Revísalo y envíalo.\n"
+           "Cuando responda «Autorizado», dime el COM de cada uno («/asignar COM123 a <nombre>») y sigo con la GD.\n"
+           "Si lo que necesitas son **cuentas** (correo o usuario) y no equipos, dímelo y lo cambio.")
+    return _out(txt, "asignacion_lote", [{"herramienta": "asignacion_lote", "resultado": {"caso_id": cid,
+                                                                                         "borrador_id": bid}}])
