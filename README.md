@@ -261,9 +261,14 @@ Get-Content "$env:LOCALAPPDATA\IVO\agente-outlook.log" -Tail 25
 Start-ScheduledTask -TaskPath '\IVO\' -TaskName 'Outlook'
 ```
 
-La primera línea de cada registro (`agente-outlook.log`, `agente-ad.log`) dice a qué URL y por dónde (proxy o directo)
-se conecta el agente y si llega. Los agentes no leen el proxy/PAC de Windows: la app les entrega el mismo que usa
-el chat (`JARVIS_PROXY` en `%APPDATA%\IVO\agentes.json`) y relanza las tareas `\IVO\Outlook` y `\IVO\AD` al abrirse.
+Al abrirse, la app relanza las tareas `\IVO\Outlook` y `\IVO\AD` (si el agente moría, no volvía hasta el próximo
+inicio de sesión). Las primeras líneas de cada registro (`agente-outlook.log`, `agente-ad.log`) dicen URL, IP resuelta,
+TCP y HTTPS con tiempos. Para probar solo la conexión, con el mismo exe:
+
+```powershell
+& "$env:LOCALAPPDATA\Programs\IVO\agentes\ivo-agentes.exe" diagnostico
+Get-Content "$env:LOCALAPPDATA\IVO\agente-diagnostico.log" -Tail 8
+```
 
 ## 6. Supuestos y pendientes
 

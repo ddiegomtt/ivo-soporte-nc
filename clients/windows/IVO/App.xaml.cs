@@ -584,11 +584,7 @@ public partial class App : Application
             var exe = Path.Combine(AppContext.BaseDirectory, "agentes", "ivo-agentes.exe");
             if (!File.Exists(exe)) return;   // desarrollo: sin agentes
             var clave = Cfg.Clave;
-            // Los agentes (Python) no leen el proxy/PAC de Windows y el chat sí: se les pasa el mismo camino que usa la app.
-            var destino = new Uri(Api.Base);
-            var px = System.Net.Http.HttpClient.DefaultProxy.GetProxy(destino);
-            var proxy = px == null || px == destino ? "" : px.ToString();
-            var huella = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Api.Base + "|" + clave + "|" + exe + "|" + Api.Version + "|" + proxy)));
+            var huella = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Api.Base + "|" + clave + "|" + exe + "|" + Api.Version)));
             if (huella == Cfg.AgentesHuella)
             {
                 // ya registrados: si un agente murió, la tarea no lo relanza hasta el próximo inicio de sesión.
@@ -599,7 +595,7 @@ public partial class App : Application
             }
             var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "IVO");
             Directory.CreateDirectory(dir);
-            var cfg = new JsonObject { ["JARVIS_URL"] = Api.Base, ["JARVIS_KEY"] = clave, ["JARVIS_PROXY"] = proxy };
+            var cfg = new JsonObject { ["JARVIS_URL"] = Api.Base, ["JARVIS_KEY"] = clave };
             await File.WriteAllTextAsync(Path.Combine(dir, "agentes.json"), cfg.ToJsonString());
             var ruta = exe.Replace("'", "''");
             var ps = "$ErrorActionPreference='Stop'; $exe='" + ruta + "'; Get-Process ivo-agentes -ErrorAction SilentlyContinue | Stop-Process -Force; " +
