@@ -16,7 +16,7 @@ import asyncio
 
 from app import approvals, assistant, casos, comandos, db, drafts, executors, files, notify, prefs
 from app import recordatorios as rec
-from app import actualizador, ad, buzon, correo_smtp, mensajes, ms_login, security, usuarios
+from app import actualizador, ad, buzon, correo_smtp, ia_externa, mensajes, ms_login, security, usuarios
 from app.fechas import TZ
 from app.config import settings
 from app.version import VERSION
@@ -393,6 +393,53 @@ def admin_correo_guardar(c: SmtpIn, admin: Admin, clave: Clave = "", otp: Otp = 
                                   c.nombre, c.tipo)
     except correo_smtp.SmtpError as e:
         raise HTTPException(422, str(e)) from e
+
+
+class IaExternaIn(BaseModel):
+    proveedor: Literal["openai", "gemini", "compatible"]
+    modo: Literal["apagado", "manual", "respaldo", "siempre"] = "manual"
+    clave: str | None = None        # vacío = conservar la guardada
+    modelo: str = ""
+    base_url: str = ""
+    anonimizar: bool = True
+    limite_diario: int = 200
+
+
+@app.get("/v1/admin/ia-externa")
+def admin_ia(admin: Admin):
+    return ia_externa.publica(con)
+
+
+@app.put("/v1/admin/ia-externa")
+def admin_ia_guardar(c: IaExternaIn, admin: Admin, clave: Clave = "", otp: Otp = ""):
+    _2fa(admin, clave, otp)
+    try:
+        return ia_externa.guardar(con, USUARIOS._f, admin, c.proveedor, c.modo, c.clave, c.modelo, c.base_url,
+                                  c.anonimizar, c.limite_diario)
+    except ia_externa.IaError as e:
+        raise HTTPException(422, str(e)) from e
+
+
+@app.post("/v1/admin/ia-externa/probar")
+def admin_ia_probar(admin: Admin):
+    try:
+        return ia_externa.probar(con, USUARIOS._f)
+    except ia_externa.IaError as e:
+        raise HTTPException(502, str(e)) from e
+
+
+@app.delete("/v1/admin/ia-externa")
+def admin_ia_borrar(admin: Admin, clave: Clave = "", otp: Otp = ""):
+    _2fa(admin, clave, otp)
+    ia_externa.borrar(con, admin)
+    return {"ok": True}
+
+
+@app.get("/v1/ia-externa")
+def estado_ia(user: Chat):
+    """Para el chat: si /ia está disponible y con qué proveedor (sin claves ni límites)."""
+    c = ia_externa.publica(con)
+    return {"activa": c["activa"], "modo": c["modo"], "proveedor": c["proveedor_nombre"]}
 
 
 class CanalesIn(BaseModel):
@@ -785,6 +832,7 @@ async def chat(p: Principal, mensaje: str = Form(...), historial: str = Form("[]
                 raise HTTPException(415, str(e)) from e
     ctx = assistant.Ctx(con, user, scopes, canal, imagen=imagen, archivo_id=archivo_id or None)
     ctx.clave, ctx.otp = clave, otp                     # /aprobar exige 2FA si el usuario lo activó
+    ctx.fernet, ctx.historial = USUARIOS._f, hist       # IA externa: leer su clave cifrada; /ia usa el historial
     ctx.archivo_nombre = Path(archivo.filename).name if archivo is not None and archivo.filename else ""
     if comandos.es_comando(mensaje):                   # /asignar, /recordar…: sin modelo, al instante
         out = await run_in_threadpool(comandos.ejecutar, ctx, mensaje)

@@ -28,6 +28,7 @@ body:not(.tray) #app>header #minimizar{visibility:hidden}
 #tab-chat{padding:0 4px}
 /* medidas de la captura de Mago (393 pt de ancho): saludo 20/24,5 semibold, margen lateral 16, mosaicos 40 con radio 12 */
 .saludo{font-size:20px;font-weight:600;line-height:24.5px;color:var(--txt);padding:18px 2px 12px}
+.motor-ia{font-size:11.5px;color:var(--m-nota);margin:-2px 0 8px 2px}
 #log .msg.u{background:var(--m-burbuja);color:var(--txt);border-radius:22px 22px 6px 22px;padding:11px 16px 12px;max-width:82%;margin-top:8px}
 .hora{align-self:flex-end;font-size:11px;color:var(--m-nota);margin:3px 4px 6px;font-variant-numeric:tabular-nums}
 #log .msg.a{background:none;border:0;border-radius:0;padding:6px 2px;max-width:100%;line-height:1.45}

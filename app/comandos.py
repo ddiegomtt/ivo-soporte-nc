@@ -36,9 +36,11 @@ COMANDOS = [
     ("ad", "/ad <usuario|correo|nombre> · /ad grupos <usuario> · /ad grupo <nombre> · /ad equipo <PC> · /ad bloqueados",
      "Consulta Active Directory (solo lectura, desde tu PC con RSAT): estado de la cuenta, bloqueo, contraseña, "
      "último inicio, grupos y equipos", "/ad juan.perez"),
+    ("ia", "/ia <pregunta>", "Pregunta a la IA externa (ChatGPT, Gemini…) si el administrador la activó; usa las "
+     "mismas herramientas y aprobaciones de Ivo", "/ia cómo reparo un perfil de Outlook dañado"),
     ("inventario", "/inventario", "Resumen de la base de equipos (total, asignados, por estado y sede)", "/inventario"),
 ]
-ALIAS = {"devolución": "devolucion", "préstamo": "prestamo", "help": "ayuda", "?": "ayuda", "pendiente": "pendientes",
+ALIAS = {"externa": "ia", "gpt": "ia", "chatgpt": "ia", "gemini": "ia", "devolución": "devolucion", "préstamo": "prestamo", "help": "ayuda", "?": "ayuda", "pendiente": "pendientes",
          "recordatorio": "recordar", "agenda": "agendar", "buscar_equipo": "buscar"}
 _AD_SUB = {"buscar": "buscar", "grupos": "grupos", "grupo": "miembros", "miembros": "miembros", "equipo": "equipo",
            "pc": "equipo", "bloqueados": "bloqueados", "bloqueadas": "bloqueados", "usuario": "usuario"}
@@ -334,6 +336,9 @@ def ejecutar(ctx: Ctx, mensaje: str) -> dict:
         return _r("Tu clave no tiene permiso de chat.")
     cab, _, arg = mensaje.strip()[1:].partition(" ")
     cmd = ALIAS.get(cab.lower(), cab.lower())
+    if cmd == "ia":                                 # IA externa: la responde el proveedor que configuró el admin
+        from app.assistant import chat_externa
+        return {**chat_externa(ctx, arg.strip(), getattr(ctx, "historial", None)), "comando": "ia"}
     fn = HANDLERS.get(cmd)
     if not fn:
         return _r(f"No conozco /{cab}. Escribe /ayuda para ver los comandos.", cmd="desconocido")

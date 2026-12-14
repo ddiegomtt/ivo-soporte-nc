@@ -230,6 +230,24 @@ python deploy\windows\teams_agent.py        # chat consigo mismo en Teams
   herramienta `consultar_ad`. Endpoints: `GET /v1/ad?tipo=&q=`, agente `GET /agent/ad`, `POST /agent/ad/{id}`.
 - Opcional en el PC: `AD_SERVER` (DC concreto), `AD_TIMEOUT_SECONDS` (25).
 
+## 5f. IA externa complementaria (v0.20, opcional)
+- Apagada por defecto. Un admin la activa en **Configuración › IA externa** con su propia clave de API:
+  **Gemini** (clave `AIza…` de aistudio.google.com), **ChatGPT/OpenAI** (`sk-…` de platform.openai.com) u
+  **otra compatible con OpenAI** (Azure OpenAI, etc., con URL base https). Gemini se usa por su endpoint compatible
+  con OpenAI, así que un solo cliente (`app/ia_externa.py`) sirve para los tres.
+- Modos: **Apagada** · **Solo /ia** (`/ia <pregunta>`, alias `/gpt`, `/gemini`) · **Respaldo** (además, cuando Ollama
+  falla, no responde o no cierra la respuesta *sin haber ejecutado herramientas*, para no crear nada dos veces) ·
+  **Siempre** (toda consulta de trabajo; la charla, AD y el resumen de correos siguen locales). Si la externa falla,
+  responde el modelo local y lo dice.
+- Privacidad: correos, RUT y teléfonos salen como marcadores (`[CORREO_1]`…) y se restauran al volver, también en los
+  argumentos de herramientas (desactivable, con confirmación). Las herramientas corren en el servidor y la compuerta
+  humana es la misma. Fotos: sale solo el texto que leyó el OCR local. Clave cifrada (Fernet), nunca vuelve al navegador.
+  Bitácora `ia_externa:consulta` con proveedor, modelo y tokens, sin contenido. Tope diario de consultas (200 por defecto).
+- Microsoft 365 Copilot no se incluye: su API exige una app registrada en Entra ID y licencia Copilot (pasa por
+  Plataforma / Blueprint AIEP).
+- Endpoints: `GET/PUT/DELETE /v1/admin/ia-externa`, `POST /v1/admin/ia-externa/probar`, `GET /v1/ia-externa`.
+  La VM necesita salida HTTPS (443) a `generativelanguage.googleapis.com` o `api.openai.com`.
+
 ## 6. Supuestos y pendientes
 
 | # | Supuesto / pendiente | Impacto |

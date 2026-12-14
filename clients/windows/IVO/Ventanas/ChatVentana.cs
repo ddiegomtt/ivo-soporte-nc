@@ -453,6 +453,7 @@ public sealed class ChatVentana : Window
             log.Children.Remove(esc);
             if (!j.B("comando")) foreach (var a in j.A("acciones")) { var r = Resumen(a); if (r.Length > 0) LineaAccion(r); }
             Mensaje(j.S("respuesta", "(sin respuesta)"), false);
+            if (j.S("motor").Length > 0) Agregar(Ui.Texto($"Respondió {j.S("motor")} (IA externa)", 11, null, "ChatNota"));
             Sonidos.Tocar("recibe");
             if (!IsVisible) app.GloboRespuesta(j.S("respuesta", "(sin respuesta)"));   // chat minimizado: globo junto al orbe
             foreach (var a in j.A("acciones"))
