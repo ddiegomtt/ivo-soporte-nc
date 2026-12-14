@@ -23,7 +23,9 @@
     <SolidColorBrush x:Key="GloboFondo" Color="#EB2C2C2F"/>
     <SolidColorBrush x:Key="GloboBorde" Color="#26FFFFFF"/>
     <SolidColorBrush x:Key="Apagado" Color="#3A3A3E"/>
-    <SolidColorBrush x:Key="Acento" Color="#0A84FF"/>
+    <SolidColorBrush x:Key="Acento" Color="#409CFF"/>
+    <SolidColorBrush x:Key="SobreAcento" Color="#0A0A0C"/>
+    <SolidColorBrush x:Key="Insignia" Color="#D70015"/>
     <SolidColorBrush x:Key="AcentoSuave" Color="#330A84FF"/>
     <SolidColorBrush x:Key="Bien" Color="#30D158"/>
     <SolidColorBrush x:Key="Ojo" Color="#FF9F0A"/>
@@ -42,6 +44,7 @@
     <SolidColorBrush x:Key="ChatNota" Color="#9A9FB5"/>
     <SolidColorBrush x:Key="ChatChip" Color="#1C1C1E"/>
     <SolidColorBrush x:Key="ChatChipBorde" Color="#3A3D4A"/>
+    <SolidColorBrush x:Key="ChatCampoBorde" Color="#6E7385"/>
     <SolidColorBrush x:Key="ChatBoton" Color="#5B6BFF"/>
     <FontFamily x:Key="Iconos">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
     <FontFamily x:Key="Letra">Segoe UI Variable Text, Segoe UI</FontFamily>
@@ -102,7 +105,7 @@
     </Style>
     <Style x:Key="BotonPrimario" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
       <Setter Property="Background" Value="{DynamicResource Acento}"/>
-      <Setter Property="Foreground" Value="White"/>
+      <Setter Property="Foreground" Value="{DynamicResource SobreAcento}"/>
       <Setter Property="FontWeight" Value="SemiBold"/>
     </Style>
     <Style x:Key="BotonIcono" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
@@ -313,7 +316,7 @@
               <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource Encima}"/></Trigger>
               <Trigger Property="IsSelected" Value="True">
                 <Setter TargetName="b" Property="Background" Value="{DynamicResource Acento}"/>
-                <Setter Property="Foreground" Value="White"/>
+                <Setter Property="Foreground" Value="{DynamicResource SobreAcento}"/>
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>

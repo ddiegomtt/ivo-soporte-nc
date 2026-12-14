@@ -14,7 +14,7 @@
 [data-modo=oscuro]{--bg:#1a1b1d;--glass:#222326;--card:#28292c;--card2:#303135;--line:#36373b;--txt:#e7e7e4;--sub:#9c9da1;
  --ink:#e7e7e4;--on-ink:#1a1b1d;--u:#3b3c41;--sel:#46474c;--ok:#5fc48f;--warn:#e0b25c;--bad:#e5735f;--globo:rgba(34,35,38,.9);--gtxt:#ededeb;color-scheme:dark}
 [data-modo=claro]{--bg:#ebebea;--glass:#f6f6f5;--card:#ffffff;--card2:#f1f1f0;--line:#d5d5d3;--txt:#1e1f22;--sub:#5e5f63;
- --ink:#26272a;--on-ink:#ffffff;--u:#2f3034;--sel:#c9c9c7;--ok:#2f8a5c;--warn:#9a6a12;--bad:#b4442f;--globo:rgba(250,250,249,.92);--gtxt:#1e1f22;color-scheme:light}
+ --ink:#26272a;--on-ink:#ffffff;--u:#2f3034;--sel:#c9c9c7;--ok:#2a7d53;--warn:#9a6a12;--bad:#b4442f;--globo:rgba(250,250,249,.92);--gtxt:#1e1f22;color-scheme:light}
 *{box-sizing:border-box}
 body{margin:0;font:15px/1.45 "Segoe UI Variable Text","Segoe UI Variable","Segoe UI",-apple-system,"SF Pro Text",system-ui,sans-serif;color:var(--txt);
  background:var(--bg);min-height:100vh;-webkit-font-smoothing:antialiased}
@@ -196,11 +196,16 @@ body.mac::before,body.mac::after{display:none}
 <div id="alerta"><div id="orbeAviso" class="vo st-idle" data-size="72" title="Clic: abrir chat · Arrastra para mover · Clic derecho: menú"></div><div id="pila" role="region" aria-label="Avisos de IVO" aria-live="polite"></div></div>
 
 <div id="app">
-<header data-tauri-drag-region><div class="vo st-idle" data-size="44"></div><div><h1 id="nombre">IVO</h1><small><span id="dot"></span><span id="estado">sin conexión</span></small></div>
- <span class="sp" data-tauri-drag-region></span><button class="btn sm" id="push" hidden>Activar avisos</button>
- <button class="btn sm" id="nueva" title="Nueva conversación" aria-label="Nueva conversación"><svg class="i" viewBox="0 0 24 24"><path d="M12 4H6.5A2.5 2.5 0 0 0 4 6.5v11A2.5 2.5 0 0 0 6.5 20h11a2.5 2.5 0 0 0 2.5-2.5V12"/><path d="M18.4 3.6a2 2 0 0 1 2.8 2.8L12.5 15 9 16l1-3.5z"/></svg></button>
- <button class="btn sm" id="gear" title="Configuración" aria-label="Configuración" style="padding:7px"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
- <button class="btn sm" id="minimizar" title="Minimizar (Ctrl+Alt+K)" aria-label="Minimizar" style="padding:7px"><svg class="i" viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button></header>
+<header data-tauri-drag-region>
+ <div class="hl"><button class="btn sm" id="minimizar" title="Volver al orbe (Ctrl+Alt+K)" aria-label="Volver al orbe"><svg class="i" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button></div>
+ <div class="vo st-idle" data-size="44" hidden></div>
+ <div class="ht" data-tauri-drag-region><h1 id="nombre">IVO</h1><small id="estadoBox"><span id="dot"></span><span id="estado">sin conexión</span></small></div>
+ <div class="hr"><button class="btn sm" id="menuBtn" title="Opciones" aria-label="Opciones" aria-haspopup="menu" aria-expanded="false"><svg class="i" viewBox="0 0 24 24"><path d="M5 7h14M7 12h10M9 17h6"/></svg></button>
+  <div id="menuHdr" role="menu" hidden>
+   <button role="menuitem" id="nueva"><svg class="i" viewBox="0 0 24 24"><path d="M12 4H6.5A2.5 2.5 0 0 0 4 6.5v11A2.5 2.5 0 0 0 6.5 20h11a2.5 2.5 0 0 0 2.5-2.5V12"/><path d="M18.4 3.6a2 2 0 0 1 2.8 2.8L12.5 15 9 16l1-3.5z"/></svg>Nueva conversación</button>
+   <button role="menuitem" id="gear"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Configuración</button>
+   <button role="menuitem" id="push" hidden><svg class="i" viewBox="0 0 24 24"><path d="M6 9a6 6 0 0 1 12 0c0 6.5 2.5 8 2.5 8h-17S6 15.5 6 9"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/></svg>Activar avisos</button>
+  </div></div></header>
 <nav><button data-tab="chat" class="on">Chat</button><button data-tab="casos">Por hacer<span class="badge" id="nCasos" hidden></span></button>
  <button data-tab="aprobar">Aprobar<span class="badge" id="nPend" hidden></span></button></nav>
 
@@ -481,7 +486,7 @@ function pintarVos(){ for(const v of document.querySelectorAll('.vo:not(.fijo)')
   v.className='vo '+st+clsVo(temaEf(),P.cara) } }
 const setState=s=>{ESTADO=s;pintarVos()};
 for(const v of document.querySelectorAll('.vo')){ if(v.classList.contains('st-listen')) v.dataset.st='st-listen'; if(v.classList.contains('st-ok')) v.dataset.st='st-ok'; montarVo(v) }
-function aplicar(){ document.documentElement.dataset.modo=modoEf();
+function aplicar(){ document.documentElement.dataset.modo=modoEf(); try{ saludo() }catch(_){}
   document.querySelector('meta[name=theme-color]').content=modoEf()==='claro'?'#ebebea':'#1a1b1d';
   tamVo($('orbeAviso'),P.orbe_tam);
   document.documentElement.style.setProperty('--gw',(GW[P.globo_tam]||360)+'px'); document.documentElement.style.setProperty('--gf',(GF[P.globo_tam]||15)+'px');
@@ -532,7 +537,7 @@ function revelar(titulo,valor,nota){ $('rvT').textContent=titulo; $('rvV').textC
 $('rvCopiar').onclick=()=>navigator.clipboard?.writeText($('rvV').textContent).then(()=>$('rvCopiar').textContent='Copiada');
 $('rvOk').onclick=()=>{ $('revelar').classList.remove('on'); $('rvV').textContent=''; $('rvCopiar').textContent='Copiar' };
 if(!localStorage.k&&!INV) pedirAcceso();
-fetch('/health').then(r=>r.json()).then(j=>{if(j.nombre){$('nombre').textContent=j.nombre;document.title=j.nombre}});
+fetch('/health').then(r=>r.json()).then(j=>{if(j.nombre){$('nombre').textContent=j.nombre;document.title=j.nombre;try{saludo()}catch(_){}}});
 
 // ---------- pestañas ----------
 function tab(n){for(const b of document.querySelectorAll('nav button')) b.classList.toggle('on',b.dataset.tab===n);
@@ -622,7 +627,7 @@ async function stream(){ if(!localStorage.k) return; streamCtl?.abort(); streamC
           if(data){ const n=JSON.parse(data); mostrarAlerta(n); cargarCasos(); } } }
     }catch(e){ if(e.name==='AbortError') return; }
     online(false); await new Promise(r=>setTimeout(r,espera)); espera=Math.min(espera*2,30000) } }
-function online(on){$('dot').style.background=on?'var(--ok)':'var(--bad)';$('estado').textContent=on?'en línea':'reconectando…'}
+function online(on){$('dot').style.background=on?'var(--ok)':'var(--bad)';$('estado').textContent=on?'en línea':'reconectando…';$('estadoBox').hidden=on}
 
 // ---------- chat ----------
 let hist=JSON.parse(sessionStorage.h||'[]'), fileId=sessionStorage.f||'', att=null;
@@ -632,7 +637,16 @@ function negritas(el,t){const p=String(t).split('**'); if(p.length%2===0){el.tex
 function bubbleMsg(t,c,conHora=true){const d=document.createElement('div');d.className='msg '+c; if(c==='a') negritas(d,t); else d.textContent=t; $('log').append(d);
   if(c==='u'&&conHora) $('log').append(Object.assign(document.createElement('div'),{className:'hora',textContent:new Date().toLocaleTimeString('es-CL',{hour:'2-digit',minute:'2-digit',hour12:false})}));
   $('log').scrollTop=1e9;return d}
-function avisoIA(){ $('log').prepend(Object.assign(document.createElement('div'),{className:'aviso-ia',textContent:'IVO usa inteligencia artificial local para responderte.'})) }
+// Saludo al inicio de la conversación, como en Mago: «¡Hola, Diego! Soy IVO. ¿En qué puedo ayudarte?»
+function saludoTxt(){ let n=''; try{ n=P.trato==='apodo'&&P.apodo?P.apodo:P.trato==='completo'?P.nombre_cuenta:(P.nombre_cuenta||'').split(' ')[0] }catch(_){}
+  return `¡Hola${n?', '+n:''}! Soy ${$('nombre').textContent||'IVO'}. ¿En qué puedo ayudarte?` }
+function saludo(){ const d=document.querySelector('#log .saludo'); if(d) d.textContent=saludoTxt() }
+function avisoIA(){ $('log').prepend(Object.assign(document.createElement('div'),{className:'saludo',textContent:saludoTxt()})) }
+// Menú de opciones de la cabecera (un solo botón a la derecha)
+function menuHdr(abrir){ $('menuHdr').hidden=!abrir; $('menuBtn').setAttribute('aria-expanded',String(abrir)) }
+$('menuBtn').onclick=e=>{ e.stopPropagation(); menuHdr($('menuHdr').hidden) };
+document.addEventListener('click',e=>{ if(!e.target.closest('#menuHdr')) menuHdr(false); else if(e.target.closest('button')) setTimeout(()=>menuHdr(false)) });
+document.addEventListener('keydown',e=>{ if(e.key==='Escape') menuHdr(false) });
 // Opción como chip con flecha (Mago): píldora con borde y círculo encima del extremo derecho
 function opcion(t,fn,flecha='M9 6l6 6-6 6'){ const b=document.createElement('button'); b.type='button'; b.className='op'; b.title=t;
   b.innerHTML=`<span class="tx"></span><span class="fl"><svg class="i" viewBox="0 0 24 24"><path d="${flecha}"/></svg></span>`; b.firstChild.textContent=t; b.onclick=fn; return b }
@@ -663,6 +677,7 @@ async function send(){const t=$('msg').value.trim(); if(!t&&!att) return; const 
     setAtt(null); $('file').value=''; $('cam').value=''; setState('ok'); setTimeout(()=>setState('idle'),3000); cargarPend(); cargarCasos(); cargarProx();
   }catch(e){ESPERANDO=Math.max(0,ESPERANDO-1);wait.remove();setState('error');bubbleMsg('Sin conexión con el servidor.','a')}}
 $('send').onclick=send;
+$('bar').addEventListener('click',e=>{ if(e.target===$('bar')) $('msg').focus() });   // toda la cápsula enfoca el campo (objetivo táctil ≥ 44)
 // Importación de inventario: tarjeta con Aplicar / Descartar (pide 2FA si corresponde)
 function tarjetaImport(r){ bubbleMsg(`**Actualizar base de equipos**: ${r.nuevos} nuevos, ${r.cambios} cambios y ${r.sin_cambios} iguales. No se escribe nada hasta que apruebes.`,'a');
   const f=document.createElement('div'); f.className='ops';
