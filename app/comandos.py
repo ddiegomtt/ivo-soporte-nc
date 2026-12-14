@@ -12,7 +12,9 @@ from app.fechas import TZ, ahora, interpretar, legible
 # (comando, uso, descripción, ejemplo) — también lo usa la app para autocompletar y el primer uso
 COMANDOS = [
     ("ayuda", "/ayuda", "Lista de comandos", "/ayuda"),
-    ("asignar", "/asignar <COM o serie> a <correo o nombre>", "Asignación de equipo (puedes adjuntar foto de la etiqueta)",
+    ("asignar", "/asignar <COM o serie> a <correo o nombre>",
+     "Asignación de punta a punta: borrador de autorización, formulario de GD al autorizarse, ticket e inventario "
+     "al llegar los datos y cierre cuando AF atiende (puedes adjuntar foto de la etiqueta)",
      "/asignar COM12345 a ana.perez@aiep.cl"),
     ("devolucion", "/devolucion <COM o serie>", "Devolución de equipo a bodega", "/devolucion COM12345"),
     ("cambio", "/cambio <COM o serie> a <correo o nombre>", "Cambio de equipo", "/cambio COM12345 a ana.perez@aiep.cl"),
@@ -40,7 +42,7 @@ COMANDOS = [
      "mismas herramientas y aprobaciones de Ivo", "/ia cómo reparo un perfil de Outlook dañado"),
     ("inventario", "/inventario", "Resumen de la base de equipos (total, asignados, por estado y sede)", "/inventario"),
 ]
-ALIAS = {"externa": "ia", "gpt": "ia", "chatgpt": "ia", "gemini": "ia", "devolución": "devolucion", "préstamo": "prestamo", "help": "ayuda", "?": "ayuda", "pendiente": "pendientes",
+ALIAS = {"asigna": "asignar", "asignacion": "asignar", "asignación": "asignar", "externa": "ia", "gpt": "ia", "chatgpt": "ia", "gemini": "ia", "devolución": "devolucion", "préstamo": "prestamo", "help": "ayuda", "?": "ayuda", "pendiente": "pendientes",
          "recordatorio": "recordar", "agenda": "agendar", "buscar_equipo": "buscar"}
 _AD_SUB = {"buscar": "buscar", "grupos": "grupos", "grupo": "miembros", "miembros": "miembros", "equipo": "equipo",
            "pc": "equipo", "bloqueados": "bloqueados", "bloqueadas": "bloqueados", "usuario": "usuario"}
@@ -96,6 +98,36 @@ def _cmd_solicitud(accion, con_destino):
     return f
 
 
+def _asignar(ctx, arg):
+    """Inicia el procedimiento de asignación (app/flujos.py); cada respuesta por correo lo avanza solo."""
+    if not {"crear", "borradores"} <= ctx.scopes:
+        return "Tu clave no tiene permiso para crear solicitudes y borradores."
+    m = _DEST.match(arg)
+    if not m:
+        return "Uso: /asignar <COM o serie> a <correo o nombre>"
+    from app import flujos
+    from app.matching import build_propuesta
+    from app.ocr.pipeline import extract
+    from app.schemas import Extraccion, IdLeido
+    texto, dest = m.group(1), m.group(2).strip()
+    r = extract(data=ctx.imagen, text=texto)
+    ext = Extraccion(ids=[IdLeido(**i) for i in r.ids], nombres=r.names, texto_usuario=texto, warnings=r.warnings)
+    try:
+        res = flujos.iniciar_asignacion(ctx.con, ctx.user, build_propuesta(ctx.con, ext, "asignacion", dest), dest)
+    except (flujos.FlujoError, casos.CasoError) as e:
+        return str(e)
+    except flujos.drafts.TemplateError as e:
+        return f"No pude armar el borrador: {e}"
+    txt = (f"Caso {res['caso_id'][:6]} · asignación de {res['equipo']} a {res['colaborador']}.\n"
+           "1/4 Dejé en tu Outlook el borrador «Autorización entrega de equipo». Revísalo y envíalo.")
+    if res["faltan"]:
+        txt += f"\nFalta: {', '.join(res['faltan'])} (va marcado en el borrador)."
+    txt += "".join(f"\nOjo: {a}" for a in res["avisos"])
+    txt += ("\nCuando respondan «Autorizado» preparo el formulario de datos para la GD; con los datos, el ticket "
+            "y la asignación en el inventario (por aprobar); y cierro el caso cuando AF atienda el requerimiento.")
+    return txt, [{"herramienta": "flujo_asignacion", "resultado": res}]
+
+
 def _prestamo(ctx, arg):
     hasta = None
     if m := re.search(r"\s+hasta\s+(.+)$", arg, re.I):
@@ -135,7 +167,8 @@ def _pendientes(ctx, arg):
                           (ctx.user,)).fetchone()[0]
     out = []
     out.append(f"Tus casos abiertos: {len(mios)}" + ("" if mios else " ✓"))
-    out += [f"• {c['id'][:6]} · {casos.ETIQUETA[c['tipo']]} · {c['titulo'][:60]} ({c['estado']})" for c in mios]
+    out += [f"• {c['id'][:6]} · {casos.ETIQUETA[c['tipo']]} · {c['titulo'][:60]} "
+            f"({_paso(c)})" for c in mios]
     if libres:
         out.append(f"Sin asignar: {len(libres)}")
         out += [f"• {c['id'][:6]} · {casos.ETIQUETA[c['tipo']]} · {c['titulo'][:60]}" for c in libres[:5]]
@@ -145,6 +178,11 @@ def _pendientes(ctx, arg):
         out.append("Próximos recordatorios:")
         out += [f"• {p['legible']} · {p['texto'][:70]}" for p in prox]
     return "\n".join(out)
+
+
+def _paso(c: dict) -> str:
+    from app.flujos import PASOS
+    return PASOS.get(c.get("paso") or "", c["estado"])
 
 
 def _caso_id(ctx, pref: str) -> str:
@@ -308,7 +346,7 @@ def _ad(ctx, arg):
     return ad.texto(res), [{"herramienta": "consultar_ad", "resultado": res}]
 
 
-HANDLERS = {"ayuda": _ayuda, "ad": _ad, "asignar": _cmd_solicitud("asignacion", True), "cambio": _cmd_solicitud("cambio", True),
+HANDLERS = {"ayuda": _ayuda, "ad": _ad, "asignar": _asignar, "cambio": _cmd_solicitud("cambio", True),
             "devolucion": _cmd_solicitud("devolucion", False), "prestamo": _prestamo, "buscar": _buscar,
             "pendientes": _pendientes, "ticket": _ticket, "cerrar": _cerrar, "recordar": _recordar,
             "agendar": _agendar, "recordatorios": _lista_rec, "cancelar": _cancelar, "aprobar": _aprobar,
