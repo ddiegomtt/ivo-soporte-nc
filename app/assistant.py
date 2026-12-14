@@ -101,8 +101,17 @@ TOOLS = [
     {"type": "function", "function": {
         "name": "consultar_procedimiento", "description": "Procedimiento oficial de la Guía de Soporte NC: cuándo, "
                                                           "asunto, para/CC, qué lleva y cuándo se cierra.",
-        "parameters": {"type": "object", "properties": {"tema": {"type": "string", "enum": list(conocimiento.PROCEDIMIENTOS)}},
+        "parameters": {"type": "object", "properties": {"tema": {"type": "string", "description":
+            "Clave de la Guía (" + ", ".join(conocimiento.PROCEDIMIENTOS) + "), título de uno aprendido o «lista»"}},
                        "required": ["tema"]}}},
+    {"type": "function", "function": {
+        "name": "proponer_procedimiento", "description": "Si la tarea no calza con ningún procedimiento, propone uno "
+                                                         "estandarizado. Queda pendiente hasta que un humano lo apruebe.",
+        "parameters": {"type": "object", "properties": {
+            "titulo": {"type": "string"}, "cuando": {"type": "string", "description": "Cuándo aplica"},
+            "pasos": {"type": "array", "items": {"type": "string"}, "description": "Pasos concretos: a quién, asunto, "
+                                                                                     "qué datos, cuándo se cierra"}},
+            "required": ["titulo", "cuando", "pasos"]}}},
     {"type": "function", "function": {
         "name": "buscar_equipo", "description": "Busca en el inventario por COM, serie, nombre, correo o modelo.",
         "parameters": {"type": "object", "properties": {"q": {"type": "string"}}, "required": ["q"]}}},
@@ -362,8 +371,10 @@ HANDLERS = {"listar_equipos": _listar_equipos, "importar_inventario": _importar,
             "buscar_equipo": _buscar, "crear_solicitud": _crear, "generar_borrador": _borrador,
             "analizar_archivo": _analizar, "buscar_correos": _correos, "apps_m365": _apps,
             "consultar_ad": _ad,
-            "consultar_procedimiento": lambda ctx, tema="": {"texto": conocimiento.texto(tema)}
-            if tema in conocimiento.PROCEDIMIENTOS else {"error": "tema desconocido"}}
+            "consultar_procedimiento": lambda ctx, tema="": conocimiento.consultar(ctx.con, tema),
+            "proponer_procedimiento": lambda ctx, titulo="", cuando="", pasos=(): {
+                "id": conocimiento.proponer(ctx.con, ctx.user, titulo, cuando, list(pasos)),
+                "estado": "propuesto: el usuario lo aprueba con /procedimientos aprobar <id>"}}
 
 
 # Qué herramientas ofrecer según la pregunta: un modelo de 2-4B elige mucho mejor entre 2-4 que entre 15, y el
@@ -638,7 +649,9 @@ def chat(ctx: Ctx, mensaje: str, historial: list[dict] | None = None, client: ht
 
 
 COMO_IVO = (f"\nEres {NAME} y solo {NAME}: nunca digas ni insinúes que eres Gemini, ChatGPT u otra IA, ni nombres al "
-            "proveedor. Para procedimientos usa consultar_procedimiento; para datos, las demás herramientas.")
+            "proveedor. Antes de actuar, traduce la instrucción a un procedimiento de Ivo con consultar_procedimiento («lista» "
+            "muestra todos) y síguelo con las herramientas. Si no hay uno que calce, resuelve igual y propón el estándar "
+            "con proponer_procedimiento; dile al usuario que quedó por aprobar.")
 
 
 def _externa(ctx: Ctx, sistema: str, hist: list, entrada: str, acciones: list) -> dict:

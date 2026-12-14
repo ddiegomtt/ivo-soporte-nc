@@ -169,6 +169,11 @@ CREATE TABLE IF NOT EXISTS codigos (hash TEXT PRIMARY KEY, upn TEXT NOT NULL, et
 CREATE TABLE IF NOT EXISTS respaldo_2fa (hash TEXT PRIMARY KEY, upn TEXT NOT NULL, usado TEXT);
 -- Invitaciones (crear contraseña) y restablecimientos: URL de un solo uso con vencimiento
 -- Ajustes del servidor editables desde el panel (secretos cifrados con la llave del pepper)
+-- Procedimientos que propone la IA externa al toparse con algo fuera de la Guía; valen solo cuando un humano los aprueba
+CREATE TABLE IF NOT EXISTS procedimientos (id TEXT PRIMARY KEY, titulo TEXT NOT NULL, cuando TEXT, pasos TEXT NOT NULL,
+    estado TEXT NOT NULL DEFAULT 'propuesto' CHECK (estado IN ('propuesto','aprobado','descartado')),
+    propuesto_por TEXT, aprobado_por TEXT, creado_en TEXT DEFAULT (datetime('now')));
+
 CREATE TABLE IF NOT EXISTS ajustes (clave TEXT PRIMARY KEY, valor TEXT NOT NULL, actualizado_en TEXT DEFAULT (datetime('now')));
 
 CREATE TABLE IF NOT EXISTS invitaciones (hash TEXT PRIMARY KEY, upn TEXT NOT NULL, tipo TEXT NOT NULL, vence TEXT NOT NULL,

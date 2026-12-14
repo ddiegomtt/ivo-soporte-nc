@@ -127,3 +127,19 @@ def test_lista_pegada_inicia_asignacion_y_no_baja(con):  # noqa: F811
     assert "3 colaborador" in r["respuesta"] and "baja" not in r["respuesta"].lower()
     b = con.execute("SELECT payload_json FROM borradores").fetchone()["payload_json"]
     assert "Guiselle Alejandra Olivares Rosales" in b and "Community Manager" in b
+
+
+def test_ivo_aprende_procedimientos_con_aprobacion(con):  # noqa: F811
+    from app import assistant, comandos
+    from tests.test_v20 import _ctx
+    ctx = _ctx(con)
+    r = assistant.run_tool(ctx, "proponer_procedimiento", {"titulo": "Reseteo de token MFA", "cuando": "Pierde el celular",
+                                                           "pasos": ["Ticket Aranda", "Avisar a Seguridad"]})
+    pid = r["id"]
+    assert assistant.run_tool(ctx, "consultar_procedimiento", {"tema": "token MFA"}).get("no_existe")  # aún no vale
+    assert "Por aprobar" in comandos.ejecutar(ctx, "/procedimientos")["respuesta"]
+    assert "aprobado" in comandos.ejecutar(ctx, f"/procedimientos aprobar {pid}")["respuesta"]
+    t = assistant.run_tool(ctx, "consultar_procedimiento", {"tema": "token MFA"})["texto"]
+    assert "Avisar a Seguridad" in t
+    assert "Reseteo de token MFA" in assistant.run_tool(ctx, "consultar_procedimiento", {"tema": "lista"})["aprendidos"]
+    assert "Guía" in assistant.run_tool(ctx, "consultar_procedimiento", {"tema": "devolucion"})["texto"]
