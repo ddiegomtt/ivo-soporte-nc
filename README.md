@@ -305,6 +305,44 @@ había leído algo. Cambios:
   `python -m app.evaluacion --url https://ivo.lan --clave <X-API-Key>` da la tasa de respuestas útiles y los tiempos,
   para comparar modelos (4b ↔ 2b) o prompts.
 
+## 5j. Asignación de punta a punta (v0.22)
+
+`/asignar <COM o serie> a <correo o nombre>` (o `/asigna`) abre un caso que avanza solo con cada respuesta que
+llega a la Bandeja (agente Outlook → `/agent/correos` → `app/flujos.py`). Solo envía el formulario de GD (Diego,
+14/12); lo demás queda como borrador o solicitud con compuerta.
+
+| Paso | Ivo deja | Avanza cuando llega |
+|---|---|---|
+| 1 autorización | borrador «Autorización entrega de equipo <Nombre>» a Michael Arce, CC SoporteNC, ServiciosTI, R. Villalobos | respuesta de Michael con «Autorizado» en el mismo hilo |
+| 2 datos | envía en el hilo al colaborador el formulario de la GD (nombre, equipo, serie, AF ya puestos); si falta el AF o el modelo, o el hilo tiene externos, queda como borrador | respuesta del colaborador con cargo, jefatura y sede |
+| 3 ticket | solicitud por aprobar: ticket Aranda «Administración / Guía de despacho» (asignado a José Adames) + fila del inventario | «Requerimiento N° NNNNNN asignado» con la serie o el AF |
+| 4 AF | aviso | «requerimiento atendido» → caso hecho (si AF pregunta por otro equipo, avisa: proc. 6) |
+
+Lo que falta (cargo, AF…) va marcado `[COMPLETAR …]` y en una nota amarilla que se borra antes de enviar. El RUT
+no se guarda nunca: el colaborador lo escribe y se copia al ticket desde su correo. Quien autoriza se cambia con
+`IVO_AUTORIZAN` (por defecto michael.arce@aiep.cl). `/pendientes` muestra en qué paso va cada caso.
+
+## 5k. Tickets a Aranda desde el PC (v0.23)
+Tras `/aprobar`, el ticket (GD o respaldo) queda en `tickets_outbox`. El **agente Aranda** del PC del usuario
+(`ivo-agentes.exe aranda`, tarea programada `\IVO\Aranda`) lo pide en `GET /agent/tickets` (solo los suyos y sin RUT),
+abre mesadeayuda.aiep.cl con Edge sin ventana (GD en el portal de clientes USDKV8; respaldo, cambio y
+préstamo en el portal de especialista ASDKV8, grupo SOPORTE NIVEL CENTRAL, urgencia LOW) con Playwright y perfil propio en
+`%LOCALAPPDATA%\IVO\aranda\perfil`), llena el formulario y devuelve el número (`POST /agent/tickets/ack`): el caso
+queda con `ticket_ref` y pasa a «esperando AF».
+- Configuración: copiar `deploy/windows/aranda.ejemplo.json` a `%APPDATA%\IVO\aranda.json` (un formulario por portal,
+  selectores del levantamiento del 14/12/2026). Con el archivo presente, IVO registra la tarea al iniciar.
+- RUT (decisión de Diego, 14/12): Aranda lo exige en la GD. El servidor nunca lo tiene; el agente lo lee de la respuesta
+  del colaborador en el Outlook del PC (valida el dígito verificador), lo escribe en el campo y lo tapa en las capturas.
+- La devolución va por correo, no por Aranda: no está en el catálogo.
+- Categorías: solo las del catálogo del servidor (`data/aranda_categorias.json`, ejemplo en `deploy/aranda_categorias.ejemplo.json`):
+  por cada categoría de Ivo, la ruta en Aranda, grupo, datos obligatorios y campos fijos. Si un ticket no encaja, no se sube:
+  queda pendiente y Ivo avisa qué falta o pregunta qué categoría usar. `/ticket categorias` las lista.
+- `"modo": "prueba"` (por defecto) llena y saca captura sin enviar; `ivo-agentes.exe aranda --prueba` hace una pasada en seco.
+- Sesión: `ivo-agentes.exe aranda --login` abre Edge con ventana para iniciar sesión (SSO/MFA). IVO no guarda la clave.
+  Si Aranda pide sesión, el ticket queda pendiente y llega un aviso con la causa (uno por causa, no por reintento).
+- Si hizo clic en Enviar y no leyó el número, no reintenta (evita duplicados) y avisa para revisar Aranda.
+- Capturas de cada intento en `%LOCALAPPDATA%\IVO\aranda\capturas` (últimas 40, solo locales). Log en `agente-aranda.log`.
+
 ## 6. Supuestos y pendientes
 
 | # | Supuesto / pendiente | Impacto |

@@ -16,7 +16,7 @@ import asyncio
 
 from app import approvals, assistant, casos, comandos, db, drafts, executors, files, notify, prefs
 from app import recordatorios as rec
-from app import actualizador, ad, buzon, correo_smtp, ia_externa, mensajes, ms_login, security, usuarios
+from app import actualizador, ad, aranda, buzon, correo_smtp, ia_externa, mensajes, ms_login, security, usuarios
 from app.fechas import TZ
 from app.config import settings
 from app.version import VERSION
@@ -1179,6 +1179,31 @@ def push_expo(t: ExpoTokenIn, user: Chat):
         notify.registrar_expo(con, user, t.token, t.plataforma)
     except ValueError as e:
         raise HTTPException(422, str(e)) from e
+    return {"ok": True}
+
+
+# --- Agente Aranda (navegador en segundo plano en el PC del usuario) ---------
+@app.get("/agent/tickets")
+def tickets_pendientes(user: Redactor):
+    """Solo tickets ya aprobados (/aprobar) de las solicitudes de este usuario, sin RUT."""
+    return aranda.pendientes(con, user)
+
+
+class TicketAck(BaseModel):
+    solicitud_id: str
+    op_index: int
+    payload_hash: str
+    ok: bool
+    numero: str = ""
+    detalle: str = ""
+    reintentar: bool = True
+
+
+@app.post("/agent/tickets/ack")
+def tickets_ack(a: TicketAck, user: Redactor):
+    if not aranda.registrar(con, user, a.solicitud_id, a.op_index, a.payload_hash, a.ok, a.numero, a.detalle[:300],
+                            a.reintentar):
+        raise HTTPException(409, "hash no coincide")
     return {"ok": True}
 
 

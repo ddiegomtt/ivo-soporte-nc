@@ -1,8 +1,9 @@
 """Agente Outlook (PC Windows del usuario): crea BORRADORES en su propio Outlook.
 
-Única excepción al «nunca envía» (decisión de Diego, 12/12): el correo de acceso a IVO (plantilla
-invitacion_ivo) que pide un administrador. Se envía solo si viene marcado por el servidor, a UN destinatario,
-sin CC/CCO, sin hilo y con el enlace de invitación; cualquier otra cosa queda como borrador o se rechaza.
+Excepciones al «nunca envía» (decisiones de Diego): el correo de acceso a IVO (12/12: a UN destinatario, sin
+CC/CCO, sin hilo y con el enlace de invitación) y el formulario de datos de la GD tras el «Autorizado» (14/12:
+en el hilo, al colaborador, todo interno y sin datos por completar). Solo si vienen marcados por el servidor;
+cualquier otra cosa queda como borrador o se rechaza.
 
 - Usa el Outlook de escritorio ya iniciado con la cuenta M365 del PC (COM, sin Entra ni Graph).
 - Pide al servidor sus borradores pendientes (GET /agent/borradores, X-API-Key del usuario).
@@ -122,10 +123,38 @@ def enviar_invitacion(outlook, d: dict) -> str:
     return f"correo de acceso enviado a {para[0]}"
 
 
+_INTERNO = re.compile(r"@aiep\.cl$", re.I)
+
+
+def enviar_formulario_gd(outlook, d: dict) -> str:
+    """Segunda excepción (Diego, 14/12): el formulario de datos de la GD, tras el «Autorizado», se envía solo.
+    Responder a todos en el hilo de la autorización: el colaborador en Para, el resto del hilo en CC; todo interno."""
+    para = d.get("para") or []
+    if d.get("plantilla") != "datos_gd" or not d.get("enviar") or not d.get("hilo_asunto"):
+        raise ValueError("Solo el formulario de GD en el hilo de la autorización se envía automáticamente")
+    if len(para) != 1 or not _CORREO.match(para[0]) or not _INTERNO.search(para[0]):
+        raise ValueError("El formulario de GD va a un único colaborador con correo institucional")
+    if "[COMPLETAR" in d.get("cuerpo_html", "") or "REVISAR Y BORRAR" in d.get("cuerpo_html", ""):
+        raise ValueError("El formulario tiene datos por completar: queda como borrador")
+    original = _find_thread(outlook.GetNamespace("MAPI"), d["hilo_asunto"])
+    if original is None:
+        raise ValueError(f"No encontré en la Bandeja un correo con asunto '{d['hilo_asunto']}'")
+    mail = original.ReplyAll()
+    otros = [a.strip() for a in f"{mail.To};{mail.CC}".split(";") if a.strip() and para[0].lower() not in a.lower()]
+    mail.To, mail.CC = para[0], "; ".join(otros)
+    _add_missing(mail, "CC", d.get("cc", []))
+    if any(not _INTERNO.search(re.sub(r".*<|>.*", "", a).strip()) for a in mail.CC.split(";") if "@" in a):
+        raise ValueError("El hilo tiene destinatarios externos: queda como borrador")
+    mail.GetInspector
+    mail.HTMLBody = _insert_html(mail.HTMLBody, d["cuerpo_html"])
+    mail.Send()
+    return f"formulario de GD enviado a {para[0]}"
+
+
 def procesar(outlook, d: dict) -> str:
-    """Correo de acceso marcado por el servidor → se envía. Todo lo demás → borrador."""
+    """Correo de acceso y formulario de GD marcados por el servidor → se envían. Todo lo demás → borrador."""
     if d.get("enviar"):
-        return enviar_invitacion(outlook, d)
+        return (enviar_formulario_gd if d.get("plantilla") == "datos_gd" else enviar_invitacion)(outlook, d)
     return create_draft(outlook, d)
 
 

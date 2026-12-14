@@ -43,8 +43,8 @@ def test_ayuda_y_desconocido(con):  # noqa: F811
     assert {c["cmd"] for c in comandos.catalogo()} >= {"asignar", "devolucion", "recordar", "agendar", "ticket"}
 
 
-def test_asignar_crea_pendiente_y_aprobar_con_hash(con):  # noqa: F811
-    r = comandos.ejecutar(_ctx(con), "/asignar COM133582010003 a raul.lagos@aiep.cl")
+def test_cambio_crea_pendiente_y_aprobar_con_hash(con):  # noqa: F811
+    r = comandos.ejecutar(_ctx(con), "/cambio COM133582010003 a raul.lagos@aiep.cl")
     res = r["acciones"][0]["resultado"]
     assert res["estado"] == "pending_approval" and "/aprobar" in r["respuesta"]
     malo = comandos.ejecutar(_ctx(con), f"/aprobar {res['id'][:8]} 00000000")
@@ -56,7 +56,8 @@ def test_asignar_crea_pendiente_y_aprobar_con_hash(con):  # noqa: F811
 
 
 def test_asignar_sin_destino_y_devolucion(con):  # noqa: F811
-    assert "Falta el destino" in comandos.ejecutar(_ctx(con), "/asignar COM133582010003")["respuesta"]
+    assert "Uso: /asignar" in comandos.ejecutar(_ctx(con), "/asignar COM133582010003")["respuesta"]
+    assert "Falta el destino" in comandos.ejecutar(_ctx(con), "/cambio COM133582010003")["respuesta"]
     r = comandos.ejecutar(_ctx(con), "/devolución COM089181010074")
     assert r["comando"] == "devolucion" and r["acciones"][0]["resultado"]["estado"] in (
         "pending_approval", "needs_clarification")

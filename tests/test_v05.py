@@ -207,10 +207,10 @@ def test_outlook_agent_nuevo_y_respuesta():
 
 
 def test_outlook_agent_solo_envia_correo_de_acceso():
-    """Excepción única (12/12): solo enviar_invitacion llama a Send; create_draft nunca envía."""
+    """Excepciones (12/12 y 14/12): solo enviar_invitacion y enviar_formulario_gd llaman a Send; create_draft nunca."""
     import ast
     src = (ROOT / "deploy/windows/outlook_agent.py").read_text(encoding="utf-8")
     llamadas = [(f.name, n) for f in ast.walk(ast.parse(src)) if isinstance(f, ast.FunctionDef)
                 for n in ast.walk(f) if isinstance(n, ast.Call) and getattr(n.func, "attr", "") == "Send"]
-    assert [nombre for nombre, _ in llamadas] == ["enviar_invitacion"]
-    assert src.count(".Send(") == 1
+    assert [nombre for nombre, _ in llamadas] == ["enviar_invitacion", "enviar_formulario_gd"]   # Diego 12/12 y 14/12
+    assert src.count(".Send(") == 2

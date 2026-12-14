@@ -59,6 +59,10 @@ def ingerir_correo(con: sqlite3.Connection, *, message_id: str, asunto: str, rem
     visto = con.execute("SELECT caso_id FROM correos_vistos WHERE message_id=?", (message_id,)).fetchone()
     if visto:
         return {"accion": "duplicado", "caso_id": visto["caso_id"]}
+    from app import flujos                       # ¿responde a un procedimiento en curso (/asignar)?
+    if cid := flujos.avanzar_por_correo(con, asunto, remitente, cuerpo):
+        con.execute("INSERT INTO correos_vistos(message_id, caso_id) VALUES (?,?)", (message_id, cid))
+        return {"accion": "flujo", "caso_id": cid}
     cl = clasificar(asunto, cuerpo, client)
     caso_id, accion = None, "ignorado"
     # ¿Pertenece a un caso abierto? (mismo hilo de Outlook o mismo n° de ticket)
@@ -98,7 +102,7 @@ def obtener(con: sqlite3.Connection, cid: str) -> dict:
 
 def listar(con: sqlite3.Connection, estado: str = "abiertos", tipo: str = "", asignado: str = "",
            limite: int = 50) -> list[dict]:
-    q, args = "SELECT id, tipo, titulo, solicitante, estado, prioridad, asignado_a, ticket_ref, solicitud_id, " \
+    q, args = "SELECT id, tipo, titulo, solicitante, estado, prioridad, asignado_a, ticket_ref, solicitud_id, paso, " \
               "creado_en, actualizado_en FROM casos WHERE 1=1", []
     if estado == "abiertos":
         q += f" AND estado IN {ABIERTOS}"

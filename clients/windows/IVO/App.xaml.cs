@@ -586,12 +586,13 @@ public partial class App : Application
             var clave = Cfg.Clave;
             // si después se instala RSAT, cambia la huella y se registra la tarea de AD
             var rsat = Directory.Exists(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\Modules\ActiveDirectory"));
-            var huella = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Api.Base + "|" + clave + "|" + exe + "|" + Api.Version + "|" + rsat)));
+            var huella = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Api.Base + "|" + clave + "|" + exe + "|" + Api.Version + "|" + rsat + "|" +
+                File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "IVO", "aranda.json")))));
             if (huella == Cfg.AgentesHuella)
             {
                 // ya registrados: si un agente murió, la tarea no lo relanza hasta el próximo inicio de sesión.
                 // /Run sobre una tarea que ya corre no abre otra instancia; si la de AD no existe, falla sin efecto.
-                foreach (var t in new[] { "Outlook", "AD" })
+                foreach (var t in new[] { "Outlook", "AD", "Aranda" })
                     Process.Start(new ProcessStartInfo("schtasks.exe", "/Run /TN \\IVO\\" + t) { CreateNoWindow = true, UseShellExecute = false })?.Dispose();
                 return;
             }
@@ -607,6 +608,8 @@ public partial class App : Application
                      // Outlook siempre; AD solo si el PC tiene RSAT (módulo ActiveDirectory) y está en un dominio
                      "$tareas=@('Outlook'); if ((Get-Module -ListAvailable ActiveDirectory) -and (Get-CimInstance Win32_ComputerSystem).PartOfDomain) { $tareas+='AD' } " +
                      "else { Unregister-ScheduledTask -TaskPath '\\IVO\\' -TaskName 'AD' -Confirm:$false -ErrorAction SilentlyContinue }; " +
+                     // Aranda solo cuando el usuario dejó %APPDATA%\IVO\aranda.json (selectores del portal de clientes)
+                     "if (Test-Path \"$env:APPDATA\\IVO\\aranda.json\") { $tareas+='Aranda' }; " +
                      "foreach ($n in $tareas) { $a=New-ScheduledTaskAction -Execute $exe -Argument $n.ToLower() -WorkingDirectory (Split-Path $exe); " +
                      "Register-ScheduledTask -TaskPath '\\IVO\\' -TaskName $n -Action $a -Trigger $t -Settings $s -Principal $p -Force | Out-Null; " +
                      "Start-ScheduledTask -TaskPath '\\IVO\\' -TaskName $n }";
@@ -618,7 +621,7 @@ public partial class App : Application
                 p.WaitForExit(60000);
                 return p.HasExited ? p.ExitCode : -1;
             });
-            Registro("agentes (Outlook, AD si hay RSAT) registrados: " + codigo);
+            Registro("agentes (Outlook, AD si hay RSAT, Aranda si está configurado) registrados: " + codigo);
             if (codigo == 0) { Cfg.AgentesHuella = huella; Cfg.Guardar(); }
         }
         catch (Exception ex) { Registro("agentes: " + ex.Message); }

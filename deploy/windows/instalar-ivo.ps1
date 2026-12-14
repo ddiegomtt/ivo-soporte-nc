@@ -49,7 +49,7 @@ if ($CertificadoCA) { Import-Certificate -FilePath $CertificadoCA -CertStoreLoca
 [Environment]::SetEnvironmentVariable("JARVIS_URL", $Url, "User")
 [Environment]::SetEnvironmentVariable("JARVIS_KEY", $Clave, "User")
 if ($ClaveAgente) { [Environment]::SetEnvironmentVariable("JARVIS_AGENT_KEY", $ClaveAgente, "User") }
-& $Python.Replace("pythonw.exe","python.exe") -m pip install --quiet --user pywin32 httpx openpyxl msal
+& $Python.Replace("pythonw.exe","python.exe") -m pip install --quiet --user pywin32 httpx openpyxl msal playwright
 
 # 2) Tareas programadas
 $yo = "$env:USERDOMAIN\$env:USERNAME"
@@ -67,6 +67,7 @@ function Tarea($nombre, $script, $trigger) {
 $alIniciar = New-ScheduledTaskTrigger -AtLogOn -User $yo
 Tarea "Outlook" "outlook_agent.py" $alIniciar
 if (Get-Module -ListAvailable ActiveDirectory) { Tarea "AD" "ad_agent.py" $alIniciar }   # consultas AD (RSAT)
+if (Test-Path "$env:APPDATA\IVO\aranda.json") { Tarea "Aranda" "aranda_agent.py" $alIniciar }   # tickets al portal de Aranda
 if ($env:GRAPH_CLIENT_ID -or [Environment]::GetEnvironmentVariable("GRAPH_CLIENT_ID","User")) { Tarea "Teams" "teams_agent.py" $alIniciar }
 if ($ClaveAgente) {
   $cadaMinuto = New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 1)

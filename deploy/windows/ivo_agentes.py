@@ -1,6 +1,6 @@
 """Lanzador de los agentes de IVO para Windows, empaquetado como ivo-agentes.exe (PyInstaller, sin Python).
 
-Uso: ivo-agentes.exe outlook | teams | excel | ad | diagnostico
+Uso: ivo-agentes.exe outlook | teams | excel | ad | diagnostico | aranda [--login | --prueba]
 Lee la configuración que deja la app de IVO en %APPDATA%\\IVO\\agentes.json (dirección y clave de este PC)
 y usa el certificado de la CA interna copiado por el instalador en %ProgramData%\\IVO\\root.crt.
 Las variables de entorno, si existen, tienen prioridad (instalación manual con instalar-ivo.ps1)."""
@@ -11,7 +11,8 @@ import os
 import sys
 from pathlib import Path
 
-AGENTES = {"outlook": "outlook_agent", "teams": "teams_agent", "excel": "excel_agent", "ad": "ad_agent"}
+AGENTES = {"outlook": "outlook_agent", "teams": "teams_agent", "excel": "excel_agent", "ad": "ad_agent",
+           "aranda": "aranda_agent"}
 
 
 def configurar() -> None:

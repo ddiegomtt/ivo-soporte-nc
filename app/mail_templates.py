@@ -16,6 +16,10 @@ from app.security import contains_forbidden_pii
 
 AF_TO = ["claudia.marchant@aiep.cl", "Jose.Adames@aiep.cl"]
 AF_CC = ["Activo.Fijo@aiep.cl", "SoporteNC@aiep.cl"]
+AUT_CC = ["SoporteNC@aiep.cl", "ServiciosTI@aiep.cl", "Rodrigo.Villalobos.V@aiep.cl"]   # copia real de las autorizaciones
+# Aviso para quien revisa el borrador (como los borradores de dic 2026): se borra antes de enviar
+_NOTA = ("{% if nota_revision %}<div style='background:#FEF3C7;border-left:4px solid #D97706;padding:8px 12px'>"
+         "<b>[REVISAR Y BORRAR ESTA NOTA ANTES DE ENVIAR]</b> {{ nota_revision }}</div>{% endif %}")
 _env = Environment(undefined=StrictUndefined, autoescape=True, trim_blocks=True, lstrip_blocks=True)
 
 _TABLA_EQUIPOS = """
@@ -61,12 +65,20 @@ PLANTILLAS: dict[str, Plantilla] = {
                "<tr><th>Colaborador</th><th>Cargo</th><th>Equipo</th><th>Motivo</th></tr>"
                "<tr><td>{{ colaborador }}</td><td>{{ cargo }}</td><td>{{ equipo }}</td><td>{{ motivo }}</td></tr></table>",
         para=["Michael.Arce@aiep.cl"], cc=["SoporteNC@aiep.cl"], requeridos=("colaborador", "equipo", "motivo")),
-    # Proc. 3: solicitud de datos para GD (formato usado en correos reales)
+    # Proc. 2, como se usa en los correos (dic 2026): tabla nombre | cargo; responde Michael Arce «Autorizado.»
+    "autorizacion_entrega": Plantilla(
+        asunto="Autorización entrega de equipo {{ colaborador }}",
+        cuerpo=_NOTA + "<p>Favor su autorización para entrega de equipo a:</p>"
+               "<table border='1' cellpadding='4' style='border-collapse:collapse'>"
+               "<tr><td>{{ colaborador }}</td><td>{{ cargo }}</td></tr></table>",
+        para=["Michael.Arce@aiep.cl"], cc=AUT_CC, requeridos=("colaborador",)),
+    # Proc. 3: solicitud de datos para GD (formato usado en correos reales; el RUT lo escribe el colaborador)
     "datos_gd": Plantilla(
         asunto="Datos para guía de despacho equipo {{ equipo.af }}",
-        cuerpo="<p>Estimada/o, favor completar los siguientes datos:</p>"
+        cuerpo=_NOTA + "<p>Estimado/a, favor completar los siguientes datos para solicitar a Activo Fijo la emisión "
+               "de la guía de despacho del equipo asignado:</p>"
                "<table border='1' cellpadding='4' style='border-collapse:collapse'>"
-               "{% for k in ['Nombre y Apellido','Cargo del Responsable','Jefatura Directa','Sede','Correo Electrónico',"
+               "{% for k in ['Nombre y Apellido','Rut','Cargo del Responsable','Jefatura Directa','Sede','Correo Electrónico',"
                "'Tipo de contrato','Dirección Particular del Responsable','Comuna','Ciudad','Teléfono',"
                "'Centro de Costo (solo en caso de despacho)'] %}<tr><td>{{ k }}: {{ datos.get(k, '') }}</td></tr>{% endfor %}"
                "<tr><td>Descripción de Activos: {{ equipo.marca }} {{ equipo.modelo }}</td></tr>"
@@ -131,7 +143,7 @@ def render(nombre: str, datos: dict) -> dict:
         raise TemplateError(f"Faltan datos: {', '.join(faltan)}")
     ctx = {"fecha": date.today().strftime("%d-%m-%Y"), "motivo_corto": "", "accesorios": "AC ADAPTER",
            "datos": {}, "tipo": "asignacion", "cargo": "", "devuelto": False, "serie": "", "colaborador": "",
-           "fecha_devolucion": "", "consultado_a": "jefatura", **datos}
+           "fecha_devolucion": "", "consultado_a": "jefatura", "nota_revision": "", **datos}
     try:
         asunto = _env.from_string(p.asunto).render(**ctx) if p.asunto else ""
         cuerpo = _env.from_string(p.cuerpo).render(**ctx)
