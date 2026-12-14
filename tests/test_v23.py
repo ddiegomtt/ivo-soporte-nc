@@ -34,7 +34,8 @@ def test_ticket_aprobado_llega_sin_rut_y_vuelve_con_numero(con):  # noqa: F811
     cid, sid, h = _caso_con_ticket_aprobado(con)
     assert aranda.pendientes(con, "jean.soto@aiep.cl") == []        # cada PC sube solo los suyos
     [t] = aranda.pendientes(con, U)
-    assert t["aranda"]["ruta"] == ["Activos", "Guía de despacho"]
+    assert t["aranda"]["formulario"] == "clientes" and t["aranda"]["ruta"][-1] == "Guias de despacho"
+    assert t["datos"]["hilo_asunto"] == ASUNTO and t["datos"]["correo_colaborador"] == "raul.lagos@aiep.cl"
     assert t["datos"]["tipo"] == "requerimiento" and "Jefatura Directa: Francisca Ramirez" in t["datos"]["descripcion"]
     assert "rut" not in t["datos"]["descripcion"].lower()
 
@@ -44,9 +45,9 @@ def test_ticket_aprobado_llega_sin_rut_y_vuelve_con_numero(con):  # noqa: F811
         assert aranda.registrar(con, U, sid, t["op_index"], h, False, detalle="Aranda pide iniciar sesión")
     assert avisos() == 1 and len(aranda.pendientes(con, U)) == 1 and _caso(con, cid)["paso"] == "ticket"
 
-    aranda.registrar(con, U, sid, t["op_index"], h, True, "N° 151084")
+    aranda.registrar(con, U, sid, t["op_index"], h, True, "Caso RF-0001234-0-151084 creado")
     c = _caso(con, cid)
-    assert c["ticket_ref"] == "151084" and c["paso"] == "af" and aranda.pendientes(con, U) == []
+    assert c["ticket_ref"] == "RF-0001234-0-151084" and c["paso"] == "af" and aranda.pendientes(con, U) == []
 
 
 def test_enviado_sin_numero_no_se_reintenta(con):  # noqa: F811
@@ -63,17 +64,30 @@ def test_sin_rut():
     assert "15820480" not in aranda.sin_rut("dato 15820480-0 suelto")
 
 
-def test_agente_arma_campos_desde_la_config():
+def _agente():
     spec = importlib.util.spec_from_file_location("aranda_agent", Path("deploy/windows/aranda_agent.py"))
     ag = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(ag)
-    cfg = json.loads(Path("deploy/windows/aranda.ejemplo.json").read_text("utf-8"))
-    gd = {"ruta": ["Activos", "Guía de despacho"], "campos": {"descripcion": "GD: {descripcion}"}}
-    v = ag.valores(cfg, {"tipo": "requerimiento", "descripcion": "Nombre y Apellido: Raul Lagos"}, gd)
-    assert v == {"asunto": "Guía de despacho - Raul Lagos", "descripcion": "GD: Nombre y Apellido: Raul Lagos",
-                 "categoria": "Activos > Guía de despacho"}
-    v = ag.valores(cfg, {"tipo": "respaldo", "categoria": "Cuentas", "descripcion": "Desbloqueo"}, {"ruta": ["Cuentas"]})
-    assert v["asunto"] == "Cuentas" and v["categoria"] == "Cuentas"
+    return ag
+
+
+def test_agente_arma_la_gd_sin_rut_desde_la_config():
+    ag = _agente()
+    form = json.loads(Path("deploy/windows/aranda.ejemplo.json").read_text("utf-8"))["formularios"]["clientes"]
+    gd = json.loads(CATALOGO)["categorias"]["Administración / Guía de despacho"]
+    desc = ("Estimados\nNombre y Apellido: Raul Lagos\nCargo del Responsable: Asesor\nTipo de contrato: Indefinido\n"
+            "Descripción del Activo: HP EliteBook\nSerie: 5CG0\nNúmero de Etiqueta AF: COM1\nAccesorios: Cargador")
+    v = {k: x for k, (_, x) in ag.valores(form, {"tipo": "requerimiento", "descripcion": desc}, gd).items()}
+    assert v["asunto"].endswith("Asignación HP EliteBook - Raul Lagos") and v["nombre_completo"] == "Raul Lagos"
+    assert v["contrato"] == "Indefinido" and v["activo"] == "HP EliteBook - Serie 5CG0 - Cargador" and v["etiqueta_af"] == "COM1"
+    assert "rut" not in v and "adjunto_excel" not in v and "sede" not in v        # RUT aparte; vacíos no se tocan
+
+
+def test_agente_lee_rut_valido_del_correo():
+    ag = _agente()
+    assert ag.rut_en_texto("Gracias\nDe: Diego\nRut\n\nCargo") is None                 # formulario vacío citado
+    assert ag.rut_en_texto("Rut: 12.345.678-0\nRut\n11.111.111-1") == "11.111.111-1"   # salta el dígito inválido
+    assert ag.rut_valido("12.345.678-0") is False and ag.rut_valido("12.345.678-5") and ag.rut_valido("11111111-1")
 
 
 def test_categoria_fuera_del_catalogo_queda_pendiente_y_pregunta(con):  # noqa: F811

@@ -14,6 +14,7 @@ from app import casos, db, notify
 from app.config import settings
 from app.security import _RUT
 
+_CLAVE_VALOR = re.compile(r"^([^:\n]{2,60}):[ \t]*(.+)$", re.M)
 _LINEA_RUT = re.compile(r"^\s*ru[tn]\b.*$\n?", re.I | re.M)
 
 
@@ -48,7 +49,8 @@ def _sin_encaje(t: dict, cat: dict) -> str:
     if c not in cat:
         return (f"La categoría «{c}» no está en el catálogo de Aranda que atienden. "
                 "Dime qué categoría usar o agrégala al catálogo.")
-    faltan = [k for k in cat[c].get("obligatorios", []) if not str(t["datos"].get(k) or "").strip()]
+    d = {**{k.strip(): v.strip() for k, v in _CLAVE_VALOR.findall(t["datos"].get("descripcion", ""))}, **t["datos"]}
+    faltan = [k for k in cat[c].get("obligatorios", []) if not str(d.get(k) or "").strip()]
     return f"Al ticket le falta {', '.join(faltan)} (obligatorio en «{c}»)." if faltan else ""
 
 
@@ -66,6 +68,9 @@ def pendientes(con: sqlite3.Connection, usuario: str) -> list[dict]:
         t = json.loads(linea)
         if t.get("destino") == "aranda" and t["solicitud_id"] in suyas and (t["solicitud_id"], t["op_index"]) not in hechos:
             t["datos"] = {**t["datos"], "descripcion": sin_rut(t["datos"].get("descripcion", ""))}
+            if not t["datos"].get("nombre") and (afectado := t["datos"].get("afectado")):
+                r = con.execute("SELECT nombre FROM colaboradores WHERE lower(correo)=?", (afectado.lower(),)).fetchone()
+                t["datos"]["nombre"] = r[0] if r else ""
             if causa := _sin_encaje(t, cat):
                 registrar(con, usuario, t["solicitud_id"], t["op_index"], t["payload_hash"], False, detalle=causa)
                 continue
@@ -79,7 +84,8 @@ def registrar(con: sqlite3.Connection, usuario: str, sid: str, op_index: int, pa
     row = con.execute("SELECT payload_hash, payload_json FROM solicitudes WHERE id=?", (sid,)).fetchone()
     if not row or row["payload_hash"] != payload_hash:
         return False
-    numero = re.sub(r"\D", "", numero or "")
+    m = re.search(r"(?:RF|IM)-[\d-]+\d|\d{3,}", numero or "")      # RF-…/IM-… del portal de especialista o N°
+    numero = m.group(0) if m else ""
     if ok and not numero:
         ok, detalle = False, detalle or "Aranda no mostró el número del ticket"
     op = json.loads(row["payload_json"])["propuesta"]["operaciones"][op_index]

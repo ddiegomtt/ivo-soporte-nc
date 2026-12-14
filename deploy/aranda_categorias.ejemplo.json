@@ -1,10 +1,53 @@
 {
-  "_nota": "Copiar a data/aranda_categorias.json en el servidor y dejar SOLO las categorías que atiende Soporte NC. Clave = categoría que usa Ivo. ruta = niveles tal como se ven en el portal de clientes de Aranda. obligatorios = datos del ticket que no pueden ir vacíos. campos = valores fijos para otros campos del formulario (nombre del campo en aranda.json). Ivo no sube tickets de categorías que no estén aquí: los deja pendientes y pregunta.",
+  "_nota": "Copiar a data/aranda_categorias.json en el servidor. Solo las categorías que atiende Soporte NC (levantamiento 14/12/2026). Clave = categoría que usa Ivo. formulario = clientes (USDKV8) o especialista (ASDKV8). ruta = niveles tal como se ven en Aranda. obligatorios = datos (o «Clave» del formulario de GD) sin los que Ivo no sube y pregunta. campos = campos adicionales de esa categoría. La devolución va por correo, no por Aranda: no está aquí a propósito.",
   "categorias": {
-    "Administración / Guía de despacho": {"ruta": ["Activos", "Guía de despacho"], "grupo": "Activo Fijo", "obligatorios": ["descripcion"]},
-    "Administración / Devolución":        {"ruta": ["Activos", "Devolución de equipo"], "obligatorios": ["descripcion"]},
-    "Administración / Préstamo de equipo": {"ruta": ["Activos", "Préstamo de equipo"], "obligatorios": ["descripcion"]},
-    "Administración / Cambio de equipo":  {"ruta": ["Activos", "Cambio de equipo"], "obligatorios": ["descripcion"]},
-    "Cuentas y accesos / Desbloqueo o restablecimiento": {"ruta": ["Cuentas y accesos", "Desbloqueo de cuenta"], "obligatorios": ["afectado"]}
+    "Administración / Guía de despacho": {
+      "formulario": "clientes",
+      "ruta": ["ADMINISTRACION", "ACTIVO FIJO - CONTROL DE ACTIVO FIJO (CAF)", "Guias de despacho"],
+      "obligatorios": ["Nombre y Apellido", "Cargo del Responsable", "Sede", "Tipo de contrato", "Dirección Particular del Responsable", "Comuna", "Número de Etiqueta AF", "hilo_asunto", "correo_colaborador"],
+      "campos": {
+        "asunto": "ACTIVO FIJO - CONTROL DE ACTIVO FIJO (CAF) >> Guias de despacho - Asignación {Descripción del Activo} - {nombre}",
+        "nombre_completo": {"selector": "#afc_field_category .field:has-text('* NOMBRE COMPLETO') input.additional-field", "valor": "{nombre}"},
+        "rut":             {"selector": "#afc_field_category .field:has-text('* RUT') input.additional-field"},
+        "contrato":        {"selector": "span.k-dropdown[title='TIPO DE CONTRATO']", "tipo": "kendo", "valor": "{Tipo de contrato}"},
+        "sede":            {"selector": "span.k-dropdown[title='SEDE DESTINO']", "tipo": "kendo", "valor": "{Sede}"},
+        "direccion":       {"selector": "#afc_field_category .field:has-text('* DIRECCIÓN PARTICULAR RESPONSABLE') input.additional-field", "valor": "{Dirección Particular del Responsable}"},
+        "comuna":          {"selector": "#afc_field_category .field:has-text('* COMUNA') input.additional-field", "valor": "{Comuna}"},
+        "etiqueta_af":     {"selector": "#afc_field_category .field:has-text('* N° ETIQUETA AF') input.additional-field", "valor": "{Número de Etiqueta AF}"},
+        "activo":          {"selector": "#afc_field_category .field:has-text('* DESCRIPCIÓN DEL ACTIVO') textarea.additional-field-textarea", "valor": "{Descripción del Activo} - Serie {Serie} - {Accesorios}"},
+        "cargo":           {"selector": "#afc_field_category .field:has-text('* CARGO DEL RESPONSABLE') input.additional-field", "valor": "{Cargo del Responsable}"},
+        "adjunto_excel":   {"selector": "input.additional-field-checkbox[type='checkbox']", "tipo": "casilla", "valor": ""}
+      }
+    },
+    "Cuentas y accesos / Desbloqueo o restablecimiento": {
+      "formulario": "especialista",
+      "ruta": ["8- Hardware y Aplicaciones", "Configuración de cuentas y accesos"],
+      "obligatorios": ["afectado", "nombre", "af"],
+      "campos": {
+        "asunto": "Respaldo atención - Cuentas y accesos - {nombre}",
+        "nombre_colaborador": {"selector": "input[name='__text3409']", "valor": "{nombre}"},
+        "af_serie":           {"selector": "input[name='__text3415']", "valor": "{af}"}
+      }
+    },
+    "Administración / Cambio de equipo": {
+      "formulario": "especialista",
+      "ruta": ["8- Hardware y Aplicaciones", "Cambio/Modificación de Hardware"],
+      "obligatorios": ["afectado", "nombre"],
+      "campos": {
+        "asunto": "Cambio de equipo - {nombre}",
+        "nombre_colaborador": {"selector": "input[name='__text3408']", "valor": "{nombre}"},
+        "tipo_cambio":        {"selector": "span[aria-owns='additional-3411_listbox']", "tipo": "kendo", "valor": "Cambio"}
+      }
+    },
+    "Administración / Préstamo de equipo": {
+      "formulario": "especialista",
+      "ruta": ["8- Hardware y Aplicaciones", "Gestiones de asignación/devolución"],
+      "obligatorios": ["afectado", "nombre", "af"],
+      "campos": {
+        "asunto": "Préstamo temporal de equipo - {nombre}",
+        "nombre_colaborador": {"selector": "input[name='__text3407']", "valor": "{nombre}"},
+        "af_serie":           {"selector": "input[name='__text3416']", "valor": "{af}"}
+      }
+    }
   }
 }

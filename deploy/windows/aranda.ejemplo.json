@@ -1,14 +1,30 @@
 {
-  "_nota": "Copiar a %APPDATA%\\IVO\\aranda.json y ajustar con el portal de clientes real. Selectores: 'etiqueta:Texto visible', 'boton:Nombre del botón' o CSS. Tipos de campo: texto, lista (desplegable), buscar (autocompletar), ruta (categoría por niveles; 'opcion' con {valor}). Las categorías que atienden van en el servidor (aranda_categorias.json). Plantillas de 'valores' usan {asunto} {descripcion} {ruta} {grupo} {nombre} {afectado} {caso_id}.",
+  "_nota": "Copiar a %APPDATA%\\IVO\\aranda.json. Datos del levantamiento del 14/12/2026 (sin probar al enviar). Un formulario por portal; cada categoría del catálogo del servidor dice cuál usa y agrega sus campos. Tipos: texto, iframe (editor de Descripción), kendo (desplegable de Aranda), buscar (autocompletar), casilla, lista. Valores: plantillas con {asunto} {descripcion} {nombre} {afectado} {af} {ruta} o cualquier «Clave» del formulario de GD, p. ej. {Cargo del Responsable}. El campo de RUT nunca se llena con datos del servidor: el agente lo lee del correo del colaborador en Outlook.",
   "modo": "prueba",
-  "url_nuevo": "https://mesadeayuda.aiep.cl/ASMSCustomer/  ← URL del formulario «Nuevo caso / requerimiento» del portal de clientes",
-  "sesion_ok": "etiqueta:Asunto",
-  "campos": {
-    "asunto":      {"selector": "etiqueta:Asunto"},
-    "descripcion": {"selector": "etiqueta:Descripción"},
-    "categoria":   {"selector": "etiqueta:Categoría", "tipo": "ruta", "opcion": "text={valor}"}
-  },
-  "valores": {},
-  "enviar": "boton:Enviar",
-  "numero_regex": ""
+  "formularios": {
+    "clientes": {
+      "url": "https://mesadeayuda.aiep.cl/USDKV8/#!/home/case/new/0",
+      "sesion_ok": "li[ui-sref^='caseManagement']",
+      "categoria": {"opcion": "text={valor}"},
+      "campos": {
+        "asunto":      {"selector": ".caseManagement__content-subject input[name='name']", "valor": "{asunto}"},
+        "descripcion": {"selector": ".caseManagement__content-description iframe.k-content", "tipo": "iframe", "valor": "{descripcion}"}
+      },
+      "enviar": "button.action-save[ng-click='caseController.save()']"
+    },
+    "especialista": {
+      "url": "https://mesadeayuda.aiep.cl/ASDKV8/Main/Pages/ServiceCall.aspx",
+      "sesion_ok": "input[ng-model='model.Subject.Value']",
+      "categoria": {"abrir": "a[ng-click=\"show('Category')\"]", "opcion": "text={valor}"},
+      "campos": {
+        "cliente":     {"selector": "input#searcherClient", "tipo": "buscar", "valor": "{afectado}", "opcion": "ul[aria-hidden='false'] li >> nth=0"},
+        "asunto":      {"selector": "input[ng-model='model.Subject.Value']", "valor": "{asunto}"},
+        "registro":    {"selector": "span[aria-owns='RegistryType_listbox']", "tipo": "kendo", "valor": "Web"},
+        "grupo":       {"selector": "span[aria-owns='cmbSpecialistGroup_listbox']", "tipo": "kendo", "valor": "SOPORTE NIVEL CENTRAL"},
+        "urgencia":    {"selector": "span[aria-owns='urgency_listbox']", "tipo": "kendo", "valor": "LOW"},
+        "descripcion": {"selector": "#tab_description iframe", "tipo": "iframe", "valor": "{descripcion}"}
+      },
+      "enviar": "div.toolbar-item-save[ng-click='save()']"
+    }
+  }
 }

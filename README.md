@@ -269,11 +269,15 @@ no se guarda nunca: el colaborador lo escribe y se copia al ticket desde su corr
 ## 5h. Tickets a Aranda desde el PC (v0.23)
 Tras `/aprobar`, el ticket (GD o respaldo) queda en `tickets_outbox`. El **agente Aranda** del PC del usuario
 (`ivo-agentes.exe aranda`, tarea programada `\IVO\Aranda`) lo pide en `GET /agent/tickets` (solo los suyos y sin RUT),
-abre el **portal de clientes** de mesadeayuda.aiep.cl con Edge sin ventana (Playwright, perfil propio en
+abre mesadeayuda.aiep.cl con Edge sin ventana (GD en el portal de clientes USDKV8; respaldo, cambio y
+préstamo en el portal de especialista ASDKV8, grupo SOPORTE NIVEL CENTRAL, urgencia LOW) con Playwright y perfil propio en
 `%LOCALAPPDATA%\IVO\aranda\perfil`), llena el formulario y devuelve el número (`POST /agent/tickets/ack`): el caso
 queda con `ticket_ref` y pasa a «esperando AF».
-- Configuración: copiar `deploy/windows/aranda.ejemplo.json` a `%APPDATA%\IVO\aranda.json` y ajustar URL, selectores
-  (`etiqueta:…`, `boton:…` o CSS) y valores por tipo de ticket. Con el archivo presente, IVO registra la tarea al iniciar.
+- Configuración: copiar `deploy/windows/aranda.ejemplo.json` a `%APPDATA%\IVO\aranda.json` (un formulario por portal,
+  selectores del levantamiento del 14/12/2026). Con el archivo presente, IVO registra la tarea al iniciar.
+- RUT (decisión de Diego, 14/12): Aranda lo exige en la GD. El servidor nunca lo tiene; el agente lo lee de la respuesta
+  del colaborador en el Outlook del PC (valida el dígito verificador), lo escribe en el campo y lo tapa en las capturas.
+- La devolución va por correo, no por Aranda: no está en el catálogo.
 - Categorías: solo las del catálogo del servidor (`data/aranda_categorias.json`, ejemplo en `deploy/aranda_categorias.ejemplo.json`):
   por cada categoría de Ivo, la ruta en Aranda, grupo, datos obligatorios y campos fijos. Si un ticket no encaja, no se sube:
   queda pendiente y Ivo avisa qué falta o pregunta qué categoría usar. `/ticket categorias` las lista.
