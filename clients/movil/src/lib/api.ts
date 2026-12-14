@@ -7,7 +7,8 @@ export class ApiError extends Error {
   }
 }
 
-export type Sesion = { servidor: string; clave: string; usuario: string };
+/** acceso: token de servicio de Cloudflare Access «id:secreto», solo si IVO está publicado con Cloudflare Tunnel. */
+export type Sesion = { servidor: string; clave: string; usuario: string; acceso?: string };
 
 type Opciones = { cuerpo?: unknown; otp?: string; timeoutMs?: number };
 
@@ -30,9 +31,14 @@ export function normalizarServidor(s: string): string {
   return u;
 }
 
-async function llamar(base: string, clave: string, metodo: string, ruta: string, o: Opciones = {}): Promise<any> {
+async function llamar(base: string, clave: string, acceso: string, metodo: string, ruta: string, o: Opciones = {}): Promise<any> {
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (clave) headers['X-API-Key'] = clave;
+  const [cid, ...resto] = acceso.trim().split(':');
+  if (cid && resto.join(':')) {
+    headers['CF-Access-Client-Id'] = cid;
+    headers['CF-Access-Client-Secret'] = resto.join(':');
+  }
   if (o.otp) headers['X-IVO-2FA'] = o.otp;
   let body: any;
   if (o.cuerpo instanceof FormData) body = o.cuerpo;
@@ -49,7 +55,7 @@ async function llamar(base: string, clave: string, metodo: string, ruta: string,
     throw new ApiError(
       e?.name === 'AbortError'
         ? 'El servidor tardó demasiado en responder.'
-        : 'Sin conexión con IVO. Revisa que estés en la red de la oficina o con Tailscale activo.',
+        : 'Sin conexión con IVO. Revisa la dirección del servidor y tu conexión.',
       0,
     );
   } finally {
@@ -61,19 +67,20 @@ async function llamar(base: string, clave: string, metodo: string, ruta: string,
     j = txt ? JSON.parse(txt) : null;
   } catch {}
   if (resp.ok) return j;
+  if (resp.status === 403 && !j) throw new ApiError('Cloudflare bloqueó la conexión: revisa el token de acceso.', 403);
   const detalle = typeof j?.detail === 'string' ? j.detail : j?.detail ? JSON.stringify(j.detail) : String(resp.status);
   throw new ApiError(detalle, resp.status);
 }
 
 /** Llamadas sin sesión: login, vincular, health. */
-export function sinSesion(servidor: string, metodo: string, ruta: string, cuerpo?: unknown) {
-  return llamar(normalizarServidor(servidor), '', metodo, ruta, { cuerpo });
+export function sinSesion(servidor: string, metodo: string, ruta: string, cuerpo?: unknown, acceso = '') {
+  return llamar(normalizarServidor(servidor), '', acceso, metodo, ruta, { cuerpo });
 }
 
 export function crearApi(s: Sesion) {
   const enviar = async (metodo: string, ruta: string, o: Opciones = {}): Promise<any> => {
     try {
-      return await llamar(s.servidor, s.clave, metodo, ruta, o);
+      return await llamar(s.servidor, s.clave, s.acceso ?? '', metodo, ruta, o);
     } catch (e) {
       if (!(e instanceof ApiError) || e.estado !== 401) throw e;
       if (e.message === '2fa_requerido') {

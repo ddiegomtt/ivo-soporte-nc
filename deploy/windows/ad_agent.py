@@ -25,6 +25,7 @@ import sys
 import time
 
 import httpx
+from acceso import cabeceras
 
 SERVER = os.getenv("JARVIS_URL", "https://ivo.lan")
 VERIFY = os.getenv("JARVIS_CA", True)
@@ -207,7 +208,7 @@ def main() -> int:
     espera = 5
     while True:
         try:
-            with httpx.Client(base_url=SERVER, headers={"X-API-Key": os.environ["JARVIS_KEY"]}, verify=VERIFY, timeout=30) as client:
+            with httpx.Client(base_url=SERVER, headers=cabeceras(os.environ["JARVIS_KEY"]), verify=VERIFY, timeout=30) as client:
                 while True:
                     atender(client)
                     espera = 5

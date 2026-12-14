@@ -38,15 +38,20 @@ public sealed class Config
         File.Move(tmp, Archivo, true);
     }
 
-    public string Clave
+    public string Clave { get => Abrir(ClaveCifrada); set => ClaveCifrada = Cerrar(value); }
+
+    /// <summary>Token de servicio de Cloudflare Access («client_id:client_secret»), solo si IVO está publicado
+    /// con Cloudflare Tunnel. Vacío en la red local (https://ivo.lan).</summary>
+    public string AccesoCifrado { get; set; } = "";
+    public string Acceso { get => Abrir(AccesoCifrado); set => AccesoCifrado = Cerrar(value); }
+
+    static string Abrir(string cifrado)
     {
-        get
-        {
-            if (string.IsNullOrEmpty(ClaveCifrada)) return "";
-            try { return Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(ClaveCifrada), null, DataProtectionScope.CurrentUser)); }
-            catch { return ""; }
-        }
-        set => ClaveCifrada = string.IsNullOrEmpty(value) ? "" :
-            Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(value), null, DataProtectionScope.CurrentUser));
+        if (string.IsNullOrEmpty(cifrado)) return "";
+        try { return Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(cifrado), null, DataProtectionScope.CurrentUser)); }
+        catch { return ""; }
     }
+
+    static string Cerrar(string valor) => string.IsNullOrEmpty(valor) ? "" :
+        Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(valor), null, DataProtectionScope.CurrentUser));
 }

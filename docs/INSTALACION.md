@@ -80,4 +80,4 @@ Respaldos en `/opt/ivo/data/backups/` (se borran los de más de 30 días). Para 
 
 ## Mudar IVO a otro servidor
 
-Ver `docs/MIGRAR-CASA.md` (respaldo cifrado, restauración con la misma CA y acceso por Tailscale).
+Ver `docs/MIGRAR-CASA.md` (respaldo cifrado, restauración y acceso desde fuera con Cloudflare Tunnel + Access).

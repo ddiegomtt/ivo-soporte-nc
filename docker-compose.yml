@@ -41,15 +41,23 @@ services:
     #     reservations:
     #       devices: [{driver: nvidia, count: all, capabilities: [gpu]}]
 
-  caddy:                          # TLS interno en 443, solo LAN/VPN/Tailscale
+  caddy:                          # TLS interno en 443, solo LAN/VPN
     image: caddy:2
-    environment:
-      IVO_SITIOS: "${IVO_SITIOS:-ivo.lan, jarvis.lan}"   # nombres que sirve (en .env), ej. + ivo.tuxxxx.ts.net
     ports: ["443:443"]
     volumes: ["./deploy/proxmox/Caddyfile:/etc/caddy/Caddyfile:ro", "caddy:/data"]
     depends_on: [api]
     restart: unless-stopped
     networks: [jarvis]
+
+  cloudflared:                    # acceso desde fuera: Cloudflare Tunnel + Access (docs/MIGRAR-CASA.md)
+    image: cloudflare/cloudflared:latest
+    command: ["tunnel", "--no-autoupdate", "run"]   # sale por 443; no abre puertos en el router
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+    depends_on: [api]
+    restart: unless-stopped
+    networks: [jarvis]
+    profiles: ["tunel"]            # se activa con COMPOSE_PROFILES=tunel en .env
 
 networks:
   jarvis: {}

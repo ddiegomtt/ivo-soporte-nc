@@ -19,6 +19,7 @@ from pathlib import Path
 
 import httpx
 from openpyxl import load_workbook
+from acceso import cabeceras
 
 SERVER = os.getenv("JARVIS_URL", "https://ivo.lan")
 API_KEY = os.environ["JARVIS_AGENT_KEY"]
@@ -61,7 +62,7 @@ def apply(op: dict) -> tuple[bool, str]:
 
 
 def main() -> int:
-    h = {"X-API-Key": API_KEY}
+    h = cabeceras(API_KEY)
     with httpx.Client(base_url=SERVER, headers=h, verify=VERIFY, timeout=30) as c:
         ops = c.get("/agent/excel-ops").json()
         for op in ops:

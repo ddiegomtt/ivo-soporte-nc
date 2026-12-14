@@ -36,6 +36,7 @@ import httpx
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import clasificador_pc  # noqa: E402
+from acceso import cabeceras
 
 try:                      # pywin32 lo necesita para leer fechas de Outlook (ReceivedTime); PyInstaller no lo ve solo
     import win32timezone  # noqa: F401
@@ -438,7 +439,7 @@ def _run() -> None:
     ns = outlook.GetNamespace("MAPI")
     inbox_on = "--no-inbox" not in sys.argv
     st = _load_state()
-    with httpx.Client(base_url=SERVER, headers={"X-API-Key": os.environ["JARVIS_KEY"]},
+    with httpx.Client(base_url=SERVER, headers=cabeceras(os.environ["JARVIS_KEY"]),
                       verify=VERIFY, timeout=30) as client:
         events = None
         if inbox_on:
@@ -501,7 +502,7 @@ def esperar_sin_outlook(segundos: float, motivo: str) -> None:
     """Mientras Outlook no responde, el chat no queda esperando: cada búsqueda se contesta con la causa."""
     fin = time.monotonic() + segundos
     try:
-        with httpx.Client(base_url=SERVER, headers={"X-API-Key": os.environ["JARVIS_KEY"]}, verify=VERIFY, timeout=15) as c:
+        with httpx.Client(base_url=SERVER, headers=cabeceras(os.environ["JARVIS_KEY"]), verify=VERIFY, timeout=15) as c:
             while time.monotonic() < fin:
                 for q in c.get("/agent/busquedas").raise_for_status().json():
                     c.post(f"/agent/busquedas/{q['id']}", json={"resultados": [], "error": motivo})

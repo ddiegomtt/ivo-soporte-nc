@@ -2,117 +2,112 @@
 
 ## 0. Antes de empezar: política de AIEP
 
-IVO guarda datos de AIEP: inventario, usuarios y colaboradores, resúmenes de correos, resultados de AD,
-conversaciones y claves cifradas. **Sacarlos de la red AIEP a un servidor personal puede chocar con la
-política de seguridad de TI de AIEP** (datos fuera de infraestructura institucional, Tailscale en un PC
-corporativo). Confírmalo con tu jefatura o con Seguridad antes de migrar. Lo que se mantiene igual: 2FA,
-claves cifradas con el pepper, nada de RUT guardado, IVO no queda publicado en internet.
+IVO guarda datos de AIEP: inventario, usuarios, resúmenes de correos y resultados de AD. **Sacarlos a un servidor
+personal y publicarlo en internet puede chocar con la política de TI de AIEP: confírmalo antes.** Se mantienen
+el 2FA, las claves cifradas y nada de RUT. Cloudflare termina el TLS en su red, así que el tráfico pasa
+descifrado por Cloudflare.
 
-## 1. Datos que faltan
+## 1. Lo que necesitas
 
-- SO del servidor de casa: Proxmox (crear una VM Ubuntu 24.04 con `crear-vm.sh`) o Ubuntu directo.
-- CPU (modelo y núcleos) y si tiene GPU (NVIDIA y cuánta VRAM).
-- Si comparte la RAM con otras cosas (cuánta queda libre para IVO).
+- Servidor de casa con Ubuntu 24.04 (VM en Proxmox con `crear-vm.sh` o físico). Puede ser solo salida a internet: no se abre ningún puerto en el router.
+- Un dominio en Cloudflare (plan gratis). Si no tienes uno, cómpralo en Cloudflare Registrar (~10 USD/año por un .com) o usa uno .cl de NIC Chile y cambia sus DNS a Cloudflare.
+- Cuenta Cloudflare Zero Trust (gratis hasta 50 usuarios) para Tunnel y Access.
 
-## 2. Acceso sin VPN corporativa: Tailscale
+Ejemplo de dirección: `https://ivo.tudominio.cl`.
 
-| | Tailscale (recomendado) | Cloudflare Tunnel + Access |
-|---|---|---|
-| Exposición | Ninguna: solo tus equipos de la tailnet | URL pública con login de Cloudflare delante |
-| Puertos del router | Ninguno | Ninguno |
-| Dominio propio | No | Sí (~10 USD/año en Cloudflare) |
-| Agentes, app Windows y app móvil | Sin cambios de código | Hay que agregarles tokens de servicio (Access bloquea a todo lo que no sea navegador) |
-| Quién ve el tráfico | Cifrado punta a punta (WireGuard) | Cloudflare descifra el TLS en su borde |
-| Requisito | App Tailscale en PC del trabajo y celular | Nada en los clientes |
+## 2. Cómo queda
 
-Tailscale gana porque no exige tocar código ni deja nada abierto a internet. El Caddyfile ya acepta la
-red de Tailscale (100.64.0.0/10). **No abras el 443 en el router de tu casa.**
+`PC del trabajo / celular  ->  https://ivo.tudominio.cl (Cloudflare Access)  ->  túnel saliente  ->  cloudflared  ->  api:8000`
 
-## 3. Modelo local con 32 GB
+- El túnel lo abre el servidor de casa hacia Cloudflare por el 443. No hay VPN ni Tailscale, y no se abren puertos.
+- Access deja pasar solo a quien trae el **token de servicio** (cabeceras `CF-Access-Client-Id` y `CF-Access-Client-Secret`). Lo envían la app de Windows, los agentes (Outlook, AD, Aranda, Teams, Excel) y la app del celular. Detrás de Access sigue el login propio de IVO con 2FA.
+- El certificado es público (Cloudflare): ya no hace falta instalar la CA de `ivo.lan` ni editar el archivo hosts.
 
-| Caso | Modelo | `.env` | RAM aprox. VM |
+## 3. Modelo con 32 GB
+
+| Caso | `LLM_MODEL` | Contexto / paralelo | RAM aprox. VM |
 |---|---|---|---|
-| Servidor compartido o prudente (recomendado para partir) | `qwen3.5:9b` | `OLLAMA_CONTEXT_LENGTH=8192`, `OLLAMA_NUM_PARALLEL=2` | 16 GB |
-| Toda la RAM libre para IVO | `qwen3.5:35b-a3b` (MoE, 3B activos: en CPU va casi tan rápido como el 4b) | contexto 8192, paralelo 1 | 30 GB |
-| GPU NVIDIA ≥ 16 GB | `qwen3.5:27b` o `35b-a3b` en GPU | contexto 16384 | — (descomentar `deploy:` de ollama en docker-compose.yml) |
-
-Cambiar después: editar `LLM_MODEL` en `/opt/ivo/.env`, `sudo docker compose -f /opt/ivo/docker-compose.yml exec ollama ollama pull <modelo>`
-y `sudo docker compose -f /opt/ivo/docker-compose.yml up -d`. Ajustes › Sistema avisa si falta RAM o responde lento.
+| Para partir (recomendado) | `qwen3.5:9b` | 8192 / 2 | 16 GB |
+| Toda la RAM libre para IVO | `qwen3.5:35b-a3b` (MoE, 3B activos) | 8192 / 1 | 30 GB |
+| Con GPU NVIDIA ≥ 16 GB | `qwen3.5:27b` | 16384 / 2 | descomentar `deploy:` de ollama |
 
 ## 4. Pasos
 
-Reemplaza `<IP-PROXMOX>` (host Proxmox del trabajo), `100.X.Y.Z` y `<tailnet>` por los tuyos.
+**a. Cloudflare** (panel web, una vez)
 
-**a. Servidor de casa** (si es Proxmox: copia `deploy/proxmox/crear-vm.sh` a `/root/` del host y, como root):
+1. Zero Trust › Networks › Tunnels › Create tunnel (Cloudflared) › nombre `ivo`. Copia el **token** (lo que va después de `--token`).
+2. En el túnel, Public hostname: `ivo.tudominio.cl` → Service `HTTP` `api:8000`.
+3. Zero Trust › Access › Service auth › Service Tokens › Create `ivo-clientes` (sin vencimiento). Copia **Client ID** y **Client Secret**: el secreto solo se ve una vez.
+4. Access › Applications › Add › Self-hosted: dominio `ivo.tudominio.cl`. Política 1: Action **Service Auth**, Include › Service Token › `ivo-clientes`.
+   Opcional, para abrir IVO desde un navegador: política 2 con Action Allow, Include › Emails (tu correo y el de Jean) y login por One-time PIN.
+
+**b. Servidor nuevo** (si es Proxmox: copia `deploy/proxmox/crear-vm.sh` a `/root/` del host y, como root):
 
 ```bash
 IP=192.168.1.50/24 GW=192.168.1.1 DNS="1.1.1.1 9.9.9.9" RAM_MB=16384 CORES=8 DISCO_GB=200 bash /root/crear-vm.sh
 ```
 
-Dentro de la VM nueva, Tailscale:
-
-```bash
-curl -fsSL https://tailscale.com/install.sh | sudo sh
-sudo tailscale up --hostname=ivo --ssh   # --ssh: entras con tu cuenta Tailscale, sin llaves
-tailscale ip -4                     # anota la 100.X.Y.Z
-```
-
-**b. PC del trabajo**: instala Tailscale para Windows con tu misma cuenta y baja `ivo-servidor-0.23.1.tar.gz`
-de la última Release a `C:\Temp\ivo-migracion\`. Cópialo al servidor nuevo y extráelo (PowerShell):
+Baja `ivo-servidor-0.23.1.tar.gz` de la última Release en tu PC de casa y (PowerShell):
 
 ```powershell
-scp "C:\Temp\ivo-migracion\ivo-servidor-0.23.1.tar.gz" ivo@ivo:/var/tmp/
-ssh ivo@ivo "sudo mkdir -p /opt/ivo && sudo tar xzf /var/tmp/ivo-servidor-0.23.1.tar.gz -C /opt/ivo"
+scp "C:\Temp\ivo-migracion\ivo-servidor-0.23.1.tar.gz" ivo@192.168.1.50:/var/tmp/
+ssh ivo@192.168.1.50 "sudo mkdir -p /opt/ivo && sudo tar xzf /var/tmp/ivo-servidor-0.23.1.tar.gz -C /opt/ivo"
 ```
 
-**c. Servidor viejo** (deja IVO detenido ahí; pide una frase de cifrado):
+**c. Servidor viejo** (primero actualízalo a 0.23.1 con el botón Actualizar; esto deja IVO detenido ahí y pide una frase de cifrado). Desde el PC del trabajo:
 
 ```powershell
 ssh -t -J root@<IP-PROXMOX> ivo@10.45.36.60 "sudo bash /opt/ivo/deploy/migrar/respaldar.sh"
 scp -J root@<IP-PROXMOX> ivo@10.45.36.60:/var/tmp/ivo-migracion.tar.gz.enc "C:\Temp\ivo-migracion\"
-scp "C:\Temp\ivo-migracion\ivo-migracion.tar.gz.enc" ivo@ivo:/var/tmp/
 ```
 
-Si la VM vieja aún es 0.23.0, primero actualízala (botón Actualizar o `sudo bash /opt/ivo/deploy/proxmox/actualizar.sh`) para que tenga `deploy/migrar/`.
-
-**d. Servidor nuevo** (pide la misma frase; instala Docker, baja el modelo y restaura datos y CA):
+Lleva `C:\Temp\ivo-migracion\ivo-migracion.tar.gz.enc` a casa (va cifrado) y cópialo al servidor nuevo:
 
 ```powershell
-ssh -t ivo@ivo "sudo MODELO=qwen3.5:9b CONTEXTO=8192 PARALELO=2 bash /opt/ivo/deploy/migrar/restaurar.sh /var/tmp/ivo-migracion.tar.gz.enc"
+scp "C:\Temp\ivo-migracion\ivo-migracion.tar.gz.enc" ivo@192.168.1.50:/var/tmp/
 ```
 
-Agrega el nombre de Tailscale para el celular y recrea Caddy:
+**d. Restaurar** (pide la misma frase; instala Docker, baja el modelo y restaura los datos):
 
 ```powershell
-ssh -t ivo@ivo "echo 'IVO_SITIOS=ivo.lan, jarvis.lan, ivo.<tailnet>.ts.net' | sudo tee -a /opt/ivo/.env && cd /opt/ivo && sudo docker compose up -d --force-recreate caddy"
+ssh -t ivo@192.168.1.50 "sudo MODELO=qwen3.5:9b CONTEXTO=8192 PARALELO=2 bash /opt/ivo/deploy/migrar/restaurar.sh /var/tmp/ivo-migracion.tar.gz.enc"
 ```
 
-**e. Cambios de dirección**
+Enciende el túnel y cambia la dirección de los enlaces de invitación (reemplaza `<TOKEN-DEL-TUNEL>` y el dominio):
 
-- PC del trabajo (PowerShell como administrador): `ivo.lan` pasa a la IP de Tailscale. La app, `agentes.json`
-  y los agentes (Outlook, AD, Aranda, Teams, Excel) siguen usando `https://ivo.lan`: no cambian.
+```powershell
+ssh -t ivo@192.168.1.50 "cd /opt/ivo && printf 'COMPOSE_PROFILES=tunel\nCLOUDFLARE_TUNNEL_TOKEN=<TOKEN-DEL-TUNEL>\n' | sudo tee -a .env >/dev/null && sudo sed -i 's|^IVO_URL=.*|IVO_URL=https://ivo.tudominio.cl|' .env && sudo docker compose up -d"
+```
+
+Prueba (debe responder `{"ok":...}`; sin las cabeceras, Access responde 403):
+
+```powershell
+curl.exe -s https://ivo.tudominio.cl/health -H "CF-Access-Client-Id: <CLIENT-ID>" -H "CF-Access-Client-Secret: <CLIENT-SECRET>"
+```
+
+**e. PC del trabajo y celular**
+
+- App de Windows: Configuración › Cerrar sesión… y en la ventana de inicio, «Otras formas de entrar»: Servidor `https://ivo.tudominio.cl` y Token de acceso `<CLIENT-ID>:<CLIENT-SECRET>`. Luego entra con tu correo, contraseña y código. La app guarda el token cifrado (DPAPI) y reescribe `agentes.json`, así que los agentes quedan apuntando a la nueva dirección con el token.
+- Archivo hosts: las líneas de `ivo.lan` ya no se usan. Puedes dejarlas o quitarlas (PowerShell como administrador):
 
   ```powershell
   $h = "C:\Windows\System32\drivers\etc\hosts"
-  $l = Get-Content $h | Where-Object { $_ -notmatch '\s(ivo|jarvis)\.lan\s*$' }
-  Set-Content $h ($l + "100.X.Y.Z`tivo.lan" + "100.X.Y.Z`tjarvis.lan") -Encoding ascii
-  ipconfig /flushdns
+  Set-Content $h (Get-Content $h | Where-Object { $_ -notmatch '\s(ivo|jarvis)\.lan\s*$' }) -Encoding ascii
   ```
+- Comprobar los agentes: `& "$env:LOCALAPPDATA\Programs\IVO\agentes\ivo-agentes.exe" diagnostico`, y revisa `C:\Users\<usuario>\AppData\Local\IVO\agente-diagnostico.log`. Debe decir «Cloudflare Access sí» y `GET /agent/busquedas HTTP 200`.
+- Celular: en la app, Servidor `https://ivo.tudominio.cl` y el mismo token.
+- El botón Actualizar sigue funcionando igual: el `GITHUB_TOKEN` viaja en el `.env`.
 
-  Luego cierra y abre IVO desde la bandeja para que los agentes se reconecten.
-- Certificado: `restaurar.sh` lleva la misma CA de Caddy, así que el PC y el celular no reinstalan nada.
-- Celular: app Tailscale (misma cuenta) y en IVO › servidor `https://ivo.<tailnet>.ts.net`.
-- Jean u otra persona: comparte la máquina `ivo` desde el panel de Tailscale (Share) en vez de sumarla a tu tailnet.
-- Botón Actualizar y revisión nocturna: siguen igual (el `GITHUB_TOKEN` viaja en el `.env`).
-- Instalaciones nuevas del cliente Windows: `clients/windows/instalador/recursos/servidor.json` aún apunta a 10.45.36.60;
-  cambiar a la 100.X.Y.Z cuando quede fija.
+Riesgo: el firewall de AIEP podría bloquear un dominio recién registrado (categoría «nuevo» o «sin categoría»). Si `diagnostico` muestra que falla la conexión TCP o TLS, ese es el motivo.
 
-**f. Cierre**: prueba chat, panel y un agente. Después borra el paquete cifrado en los tres lados:
+**f. Cierre**: prueba el chat, el panel y un agente, y después borra el paquete cifrado:
 
 ```powershell
 Remove-Item "C:\Temp\ivo-migracion\ivo-migracion.tar.gz.enc"
-ssh ivo@ivo "shred -u /var/tmp/ivo-migracion.tar.gz.enc"
+ssh ivo@192.168.1.50 "shred -u /var/tmp/ivo-migracion.tar.gz.enc"
 ssh -J root@<IP-PROXMOX> ivo@10.45.36.60 "shred -u /var/tmp/ivo-migracion.tar.gz.enc"
 ```
 
-La VM vieja queda detenida (no apagada): si algo falla, `ssh -J root@<IP-PROXMOX> ivo@10.45.36.60 "cd /opt/ivo && sudo docker compose start api"` y vuelve el hosts a 10.45.36.60.
+La VM vieja queda detenida, pero no apagada. Si algo falla: `ssh -J root@<IP-PROXMOX> ivo@10.45.36.60 "cd /opt/ivo && sudo docker compose start api"` y vuelve a poner `https://ivo.lan` en la app.
+
+Si el token de servicio se filtra, revócalo en Zero Trust › Service Tokens, crea otro y pégalo de nuevo en cada app.
