@@ -1,21 +1,34 @@
 /* IVO · chat con la estética de «Mago»: hoja clara, mosaicos índigo en la cabecera,
    burbuja celeste para el usuario con la hora debajo, respuestas de IVO en texto plano con negritas,
    opciones como chips con flecha y barra de escritura en cápsula con botón índigo. Va después de ios27.css. */
-[data-modo=claro]{--m-hoja:#ffffff;--m-tile:#E9EEFC;--m-ico:#3D4FD8;--m-burbuja:#E9EEFC;--m-nota:#5A5F7A;--m-chip:#ffffff;--m-chipb:#D9DCEA;--m-btn:#3D4FD8}
-[data-modo=oscuro]{--m-hoja:#1c1c1e;--m-tile:#262A3A;--m-ico:#8C9BFF;--m-burbuja:#262B3D;--m-nota:#9A9FB5;--m-chip:#1c1c1e;--m-chipb:#3A3D4A;--m-btn:#5B6BFF}
+[data-modo=claro]{--m-hoja:#ffffff;--m-tile:#E9EEFC;--m-ico:#3D4FD8;--m-burbuja:#E9EEFC;--m-nota:#5A5F7A;--m-chip:#ffffff;--m-chipb:#D9DCEA;--m-campob:#8E93A8;--m-btn:#3D4FD8}
+[data-modo=oscuro]{--m-hoja:#1c1c1e;--m-tile:#262A3A;--m-ico:#8C9BFF;--m-burbuja:#262B3D;--m-nota:#9A9FB5;--m-chip:#1c1c1e;--m-chipb:#3A3D4A;--m-campob:#6E7385;--m-btn:#5B6BFF}
 
 /* hoja clara de borde a borde, sin franja arriba */
 body:not(.alerta):not(.mac){background:var(--m-hoja)}
 #app,body.tray #app{background:var(--m-hoja)}
 
-/* cabecera: botones como mosaicos redondeados con ícono índigo */
-header #nueva,header #gear,header #minimizar{flex:none;width:38px;height:38px;padding:0!important;border:0;border-radius:12px;background:var(--m-tile);color:var(--m-ico);place-items:center}
-header #nueva,header #gear{display:inline-grid}
-header #nueva:hover,header #gear:hover,header #minimizar:hover{filter:brightness(.96)}
-header small{color:var(--m-nota)}
+/* cabecera como en Mago: [atrás]   IVO   [menú]; el menú despliega Nueva conversación, Configuración y Activar avisos */
+#app>header{display:grid;grid-template-columns:40px 1fr 40px;align-items:center;gap:8px;padding:12px 2px 6px}
+#app>header .vo{display:none!important}
+#app>header .ht{text-align:center;min-width:0}
+#app>header h1{font-size:17px;font-weight:650;letter-spacing:0;color:var(--m-ico);line-height:1.2}
+#app>header small{color:var(--m-nota);font-size:11.5px}#app>header small[hidden]{display:none}
+#app>header #minimizar,#app>header #menuBtn{width:40px;height:40px;padding:0;border:0;border-radius:12px;background:var(--m-tile);color:var(--m-ico);display:grid;place-items:center}
+body:not(.tray) #app>header #minimizar{visibility:hidden}
+#app>header #minimizar:hover,#app>header #menuBtn:hover{filter:brightness(.96)}
+.hr{position:relative}
+#menuHdr{position:absolute;right:0;top:46px;z-index:20;min-width:220px;padding:6px;border-radius:14px;background:var(--m-chip);
+ box-shadow:0 0 0 1px var(--m-chipb),0 14px 34px -12px rgba(0,0,0,.35);display:flex;flex-direction:column;animation:entra .2s var(--suave)}
+#menuHdr[hidden],#menuHdr button[hidden]{display:none}
+#menuHdr button{display:flex;align-items:center;gap:10px;padding:10px 12px;border:0;border-radius:9px;background:none;font-size:14.5px;font-weight:500;text-align:left;cursor:pointer;color:var(--txt)}
+#menuHdr button:hover{background:var(--m-tile)}#menuHdr button .i{color:var(--m-ico)}
 
-/* mensajes */
-.aviso-ia{font-size:12.5px;color:var(--m-nota);padding:4px 2px 10px}
+/* mensajes: texto alineado a 16 del borde, como Mago */
+#tab-chat{padding:0 4px}
+/* medidas de la captura de Mago (393 pt de ancho): saludo 20/24,5 semibold, margen lateral 16, mosaicos 40 con radio 12 */
+.saludo{font-size:20px;font-weight:600;line-height:24.5px;color:var(--txt);padding:18px 2px 12px}
+.motor-ia{font-size:11.5px;color:var(--m-nota);margin:-2px 0 8px 2px}
 #log .msg.u{background:var(--m-burbuja);color:var(--txt);border-radius:22px 22px 6px 22px;padding:11px 16px 12px;max-width:82%;margin-top:8px}
 .hora{align-self:flex-end;font-size:11px;color:var(--m-nota);margin:3px 4px 6px;font-variant-numeric:tabular-nums}
 #log .msg.a{background:none;border:0;border-radius:0;padding:6px 2px;max-width:100%;line-height:1.45}
@@ -33,10 +46,22 @@ header small{color:var(--m-nota)}
 
 /* barra de escritura: pill apenas más alta que el texto, con [+] texto [cámara] (↑) */
 #tab-chat #bar{min-height:40px;padding:3px 4px 3px 4px;border-radius:21px;background:var(--m-chip);border:0;
- box-shadow:0 0 0 1px var(--m-chipb),0 6px 18px -12px rgba(0,0,0,.3)}
+ box-shadow:0 0 0 1px var(--m-campob),0 6px 18px -12px rgba(0,0,0,.3)}   /* borde del campo ≥ 3:1 (WCAG 1.4.11) */
 #tab-chat #bar label{color:var(--txt);width:32px;height:32px}
 #tab-chat #bar label .i{width:17px;height:17px}
 #tab-chat #bar textarea{font-size:15px;padding:6px 4px;line-height:1.3}
 #tab-chat #bar textarea::placeholder{color:var(--m-nota)}
 #bar #send{width:32px;height:32px;border-radius:50%;background:var(--m-btn);color:#fff;border:0;flex:none}
 #bar #send .i{width:17px;height:17px}
+
+/* Celular (dedo): objetivos táctiles ≥ 44 pt (HIG) sin agrandar lo que se ve; campo a 16 px para que iOS no haga zoom */
+@media (pointer:coarse){
+ #app>header{grid-template-columns:44px 1fr 44px}
+ #app>header #minimizar,#app>header #menuBtn{width:44px;height:44px}
+ #menuHdr{top:50px}#menuHdr button{min-height:44px}
+ nav button{min-height:44px;min-width:44px}
+ #tab-chat #bar{min-height:44px;border-radius:22px}
+ #tab-chat #bar label,#bar #send{position:relative}
+ #tab-chat #bar label::after,#bar #send::after{content:"";position:absolute;inset:-6px}
+ #tab-chat #bar textarea{font-size:16px}
+}

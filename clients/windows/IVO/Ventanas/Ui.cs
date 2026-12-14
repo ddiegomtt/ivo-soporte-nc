@@ -244,6 +244,15 @@ public static class Ui
         _ => "hace " + (int)(horas / 24) + " d",
     };
 
+    /// <summary>Blanco o casi negro, el que dé ≥ 4,5:1 (WCAG AA) sobre el color de fondo dado.</summary>
+    public static Brush TintaSobre(string clave)
+    {
+        if (R(clave) is not SolidColorBrush b) return Brushes.White;
+        static double L(byte c) { var v = c / 255.0; return v <= .03928 ? v / 12.92 : Math.Pow((v + .055) / 1.055, 2.4); }
+        var lum = .2126 * L(b.Color.R) + .7152 * L(b.Color.G) + .0722 * L(b.Color.B);
+        return 1.05 / (lum + .05) >= 4.5 ? Brushes.White : new SolidColorBrush(System.Windows.Media.Color.FromRgb(10, 10, 12));
+    }
+
     public static string ColorEdad(double? horas) => horas switch { null => "Gris", < 24 => "Bien", < 48 => "Ojo", _ => "Mal" };
 }
 
