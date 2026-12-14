@@ -266,6 +266,20 @@ Lo que falta (cargo, AF…) va marcado `[COMPLETAR …]` y en una nota amarilla 
 no se guarda nunca: el colaborador lo escribe y se copia al ticket desde su correo. Quien autoriza se cambia con
 `IVO_AUTORIZAN` (por defecto michael.arce@aiep.cl). `/pendientes` muestra en qué paso va cada caso.
 
+## 5h. Tickets a Aranda desde el PC (v0.23)
+Tras `/aprobar`, el ticket (GD o respaldo) queda en `tickets_outbox`. El **agente Aranda** del PC del usuario
+(`ivo-agentes.exe aranda`, tarea programada `\IVO\Aranda`) lo pide en `GET /agent/tickets` (solo los suyos y sin RUT),
+abre el **portal de clientes** de mesadeayuda.aiep.cl con Edge sin ventana (Playwright, perfil propio en
+`%LOCALAPPDATA%\IVO\aranda\perfil`), llena el formulario y devuelve el número (`POST /agent/tickets/ack`): el caso
+queda con `ticket_ref` y pasa a «esperando AF».
+- Configuración: copiar `deploy/windows/aranda.ejemplo.json` a `%APPDATA%\IVO\aranda.json` y ajustar URL, selectores
+  (`etiqueta:…`, `boton:…` o CSS) y valores por tipo de ticket. Con el archivo presente, IVO registra la tarea al iniciar.
+- `"modo": "prueba"` (por defecto) llena y saca captura sin enviar; `ivo-agentes.exe aranda --prueba` hace una pasada en seco.
+- Sesión: `ivo-agentes.exe aranda --login` abre Edge con ventana para iniciar sesión (SSO/MFA). IVO no guarda la clave.
+  Si Aranda pide sesión, el ticket queda pendiente y llega un aviso con la causa (uno por causa, no por reintento).
+- Si hizo clic en Enviar y no leyó el número, no reintenta (evita duplicados) y avisa para revisar Aranda.
+- Capturas de cada intento en `%LOCALAPPDATA%\IVO\aranda\capturas` (últimas 40, solo locales). Log en `agente-aranda.log`.
+
 ## 6. Supuestos y pendientes
 
 | # | Supuesto / pendiente | Impacto |

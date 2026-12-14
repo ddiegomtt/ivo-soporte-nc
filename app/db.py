@@ -83,6 +83,11 @@ CREATE TABLE IF NOT EXISTS excel_acks (
     PRIMARY KEY (solicitud_id, op_index)
 );
 
+CREATE TABLE IF NOT EXISTS ticket_envios (            -- resultado del agente Aranda del PC
+    solicitud_id TEXT, op_index INTEGER, ok INTEGER, numero TEXT, detalle TEXT, ts TEXT DEFAULT (datetime('now')),
+    PRIMARY KEY (solicitud_id, op_index)
+);
+
 CREATE TABLE IF NOT EXISTS borradores (
     id TEXT PRIMARY KEY,
     usuario TEXT NOT NULL,             -- en qué Outlook se crea (agente de ese usuario)
