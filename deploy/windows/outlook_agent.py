@@ -45,7 +45,7 @@ except ImportError:       # pruebas en Linux
 
 SERVER = os.getenv("JARVIS_URL", "https://ivo.lan")
 VERIFY = os.getenv("JARVIS_CA", True)
-POLL = int(os.getenv("OUTLOOK_POLL_SECONDS", "2"))     # borradores al instante (antes 30 s)
+POLL = float(os.getenv("OUTLOOK_POLL_SECONDS", "0.5"))   # borradores al instante (antes 30 s)
 OL_MAIL, OL_INBOX, OL_MAILITEM_CLASS = 0, 6, 43
 PR_INTERNET_MESSAGE_ID = "http://schemas.microsoft.com/mapi/proptag/0x1035001F"
 STATE = Path(os.getenv("LOCALAPPDATA", ".")) / "IVO" / "outlook_state.json"
@@ -451,7 +451,7 @@ def _run() -> None:
                 print("servidor no disponible:", e)
             inbox_items = ns.GetDefaultFolder(OL_INBOX).Items          # mantener la referencia viva
             events = win32com.client.DispatchWithEvents(inbox_items, InboxEvents)
-        next_poll = next_busq = next_aviso = 0.0
+        next_poll = next_busq = next_aviso = next_estado = 0.0
         while True:
             pythoncom.PumpWaitingMessages()                             # entrega los eventos ItemAdd
             while InboxEvents.queue:
@@ -480,9 +480,10 @@ def _run() -> None:
             if time.monotonic() >= next_poll:
                 try:
                     run_once(client, outlook)
-                    if inbox_on:
+                    if inbox_on and time.monotonic() >= next_estado:     # el estado a disco cada 30 s, no cada 0,5 s
                         st["ultimo"] = datetime.now().isoformat(timespec="seconds")
                         _save_state(st)
+                        next_estado = time.monotonic() + 30
                 except httpx.HTTPError as e:
                     print("servidor no disponible:", e)
                 next_poll = time.monotonic() + POLL
