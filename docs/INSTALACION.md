@@ -77,3 +77,7 @@ Respaldos en `/opt/ivo/data/backups/` (se borran los de más de 30 días). Para 
    `sudo mkdir -p /opt/ivo && sudo tar xzf ivo-servidor-*.tar.gz -C /opt/ivo && sudo bash /opt/ivo/deploy/proxmox/instalar.sh`
 3. Agrega el token al `.env` (sección anterior). Desde ahí se actualiza solo.
 4. PC: instala `IVO_X.Y.Z_x64-setup.exe` de la misma Release (una vez; después se actualiza solo).
+
+## Mudar IVO a otro servidor
+
+Ver `docs/MIGRAR-CASA.md` (respaldo cifrado, restauración con la misma CA y acceso por Tailscale).
