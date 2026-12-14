@@ -15,13 +15,13 @@ from tests.test_v22 import ASUNTO, FORM_LLENO, U, _caso, _correo  # noqa: E402
 CATALOGO = Path("deploy/aranda_categorias.ejemplo.json").read_text("utf-8")
 
 
-def _caso_con_ticket_aprobado(con, catalogo=CATALOGO):  # noqa: F811
+def _caso_con_ticket_aprobado(con, catalogo=CATALOGO, sede="NIVEL CENTRAL"):  # noqa: F811
     from app.config import settings
     (settings.data_dir / "aranda_categorias.json").write_text(catalogo, "utf-8")
     r = comandos.ejecutar(Ctx(con, U, frozenset(security.SCOPES), "windows"), "/asigna COM133582010003 a raul.lagos@aiep.cl")
     cid = r["acciones"][0]["resultado"]["caso_id"]
     _correo(con, "Re: " + ASUNTO, "Michael.Arce@aiep.cl", "Autorizado.", "a1")
-    _correo(con, "RE: " + ASUNTO, "raul.lagos@aiep.cl", "Datos\nDe: Diego\n" + FORM_LLENO, "a2")
+    _correo(con, "RE: " + ASUNTO, "raul.lagos@aiep.cl", "Datos\nDe: Diego\n" + FORM_LLENO.replace("CDN Ñuñoa", sede), "a2")
     sid = _caso(con, cid)["solicitud_id"]
     assert aranda.pendientes(con, U) == []                          # sin /aprobar no sale nada
     h = con.execute("SELECT payload_hash FROM solicitudes WHERE id=?", (sid,)).fetchone()[0]
@@ -80,7 +80,7 @@ def test_agente_arma_la_gd_sin_rut_desde_la_config():
     v = {k: x for k, (_, x) in ag.valores(form, {"tipo": "requerimiento", "descripcion": desc}, gd).items()}
     assert v["asunto"].endswith("Asignación HP EliteBook - Raul Lagos") and v["nombre_completo"] == "Raul Lagos"
     assert v["contrato"] == "Indefinido" and v["activo"] == "HP EliteBook - Serie 5CG0 - Cargador" and v["etiqueta_af"] == "COM1"
-    assert "rut" not in v and "adjunto_excel" not in v and "sede" not in v        # RUT aparte; vacíos no se tocan
+    assert "rut" not in v and v["sede"] == "27- NIVEL CENTRAL" and v["adjunto_excel"] == "sí"   # RUT va aparte
 
 
 def test_agente_lee_rut_valido_del_correo():
@@ -88,6 +88,12 @@ def test_agente_lee_rut_valido_del_correo():
     assert ag.rut_en_texto("Gracias\nDe: Diego\nRut\n\nCargo") is None                 # formulario vacío citado
     assert ag.rut_en_texto("Rut: 12.345.678-0\nRut\n11.111.111-1") == "11.111.111-1"   # salta el dígito inválido
     assert ag.rut_valido("12.345.678-0") is False and ag.rut_valido("12.345.678-5") and ag.rut_valido("11111111-1")
+
+
+def test_equipo_de_sercotec_queda_pendiente(con):  # noqa: F811
+    _caso_con_ticket_aprobado(con, sede="CDN Ñuñoa")
+    assert aranda.pendientes(con, U) == []
+    assert "caso especial" in con.execute("SELECT detalle FROM ticket_envios").fetchone()[0]
 
 
 def test_categoria_fuera_del_catalogo_queda_pendiente_y_pregunta(con):  # noqa: F811
@@ -102,3 +108,16 @@ def test_categoria_fuera_del_catalogo_queda_pendiente_y_pregunta(con):  # noqa: 
     assert "le falta sede" in con.execute("SELECT detalle FROM ticket_envios").fetchone()[0]
     assert "Guía de despacho → A" in comandos.ejecutar(Ctx(con, U, frozenset(security.SCOPES), "windows"),
                                                      "/ticket categorias")["respuesta"]
+
+
+def test_respaldo_toma_nombre_y_af_del_colaborador(con):  # noqa: F811
+    from app import casos
+    from app.config import settings
+    (settings.data_dir / "aranda_categorias.json").write_text(CATALOGO, "utf-8")
+    cid = casos.crear(con, tipo="cuenta", titulo="Desbloqueo", solicitante="claudia.ortiz@aiep.cl", usuario=U)
+    out = casos.ticket_respaldo(con, cid, U)
+    approvals.decide(con, out.id, U, True, out.payload_hash[:8])
+    executors.execute(con, out.id, U)
+    [t] = aranda.pendientes(con, U)
+    assert t["aranda"]["formulario"] == "especialista" and t["datos"]["af"] == "COM089181010074"
+    assert t["datos"]["nombre"] == "Claudia Ortiz"

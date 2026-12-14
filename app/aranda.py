@@ -50,6 +50,9 @@ def _sin_encaje(t: dict, cat: dict) -> str:
         return (f"La categoría «{c}» no está en el catálogo de Aranda que atienden. "
                 "Dime qué categoría usar o agrégala al catálogo.")
     d = {**{k.strip(): v.strip() for k, v in _CLAVE_VALOR.findall(t["datos"].get("descripcion", ""))}, **t["datos"]}
+    for k, patron in cat[c].get("excluir", {}).items():      # p. ej. equipos de Sercotec (CDN): externos, a mano
+        if re.search(patron, str(d.get(k) or ""), re.I):
+            return f"{k} «{d[k]}» es un caso especial (externo): no se sube solo a Aranda; revísalo a mano."
     faltan = [k for k in cat[c].get("obligatorios", []) if not str(d.get(k) or "").strip()]
     return f"Al ticket le falta {', '.join(faltan)} (obligatorio en «{c}»)." if faltan else ""
 
@@ -68,9 +71,13 @@ def pendientes(con: sqlite3.Connection, usuario: str) -> list[dict]:
         t = json.loads(linea)
         if t.get("destino") == "aranda" and t["solicitud_id"] in suyas and (t["solicitud_id"], t["op_index"]) not in hechos:
             t["datos"] = {**t["datos"], "descripcion": sin_rut(t["datos"].get("descripcion", ""))}
-            if not t["datos"].get("nombre") and (afectado := t["datos"].get("afectado")):
-                r = con.execute("SELECT nombre FROM colaboradores WHERE lower(correo)=?", (afectado.lower(),)).fetchone()
-                t["datos"]["nombre"] = r[0] if r else ""
+            if (afectado := (t["datos"].get("afectado") or "").lower()) and t["datos"].get("tipo") == "respaldo":
+                # nombre y AF/serie del colaborador para los campos del especialista (el AF puede quedar en blanco)
+                col = con.execute("SELECT nombre FROM colaboradores WHERE lower(correo)=?", (afectado,)).fetchone()
+                eq = con.execute("SELECT af, serie, colaborador FROM equipos WHERE lower(correo)=? ORDER BY af LIMIT 1",
+                                 (afectado,)).fetchone()
+                t["datos"].setdefault("nombre", (col and col[0]) or (eq and (eq[2] or "").title()) or "")
+                t["datos"].setdefault("af", (eq and (eq[0] or eq[1])) or "")
             if causa := _sin_encaje(t, cat):
                 registrar(con, usuario, t["solicitud_id"], t["op_index"], t["payload_hash"], False, detalle=causa)
                 continue

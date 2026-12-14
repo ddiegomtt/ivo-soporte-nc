@@ -1,28 +1,29 @@
 {
-  "_nota": "Copiar a data/aranda_categorias.json en el servidor. Solo las categorías que atiende Soporte NC (levantamiento 14/12/2026). Clave = categoría que usa Ivo. formulario = clientes (USDKV8) o especialista (ASDKV8). ruta = niveles tal como se ven en Aranda. obligatorios = datos (o «Clave» del formulario de GD) sin los que Ivo no sube y pregunta. campos = campos adicionales de esa categoría. La devolución va por correo, no por Aranda: no está aquí a propósito.",
+  "_nota": "Copiar a data/aranda_categorias.json en el servidor. Solo las categorías que atiende Soporte NC (levantamiento 14/12/2026). Clave = categoría que usa Ivo. formulario = clientes (USDKV8) o especialista (ASDKV8). ruta = niveles tal como se ven en Aranda. obligatorios = datos (o «Clave» del formulario de GD) sin los que Ivo no sube y pregunta. campos = campos adicionales de esa categoría. Sede destino siempre 27- NIVEL CENTRAL; equipos de Sercotec (sedes CDN) son externos: quedan pendientes. La casilla del Excel se marca siempre, sin adjunto. AF/serie del respaldo sale del equipo asignado y puede ir vacío. La devolución va por correo, no por Aranda: no está aquí a propósito.",
   "categorias": {
     "Administración / Guía de despacho": {
       "formulario": "clientes",
       "ruta": ["ADMINISTRACION", "ACTIVO FIJO - CONTROL DE ACTIVO FIJO (CAF)", "Guias de despacho"],
-      "obligatorios": ["Nombre y Apellido", "Cargo del Responsable", "Sede", "Tipo de contrato", "Dirección Particular del Responsable", "Comuna", "Número de Etiqueta AF", "hilo_asunto", "correo_colaborador"],
+      "excluir": {"Sede": "\\bCDN\\b|sercotec"},
+      "obligatorios": ["Nombre y Apellido", "Cargo del Responsable", "Tipo de contrato", "Dirección Particular del Responsable", "Comuna", "Número de Etiqueta AF", "hilo_asunto", "correo_colaborador"],
       "campos": {
         "asunto": "ACTIVO FIJO - CONTROL DE ACTIVO FIJO (CAF) >> Guias de despacho - Asignación {Descripción del Activo} - {nombre}",
         "nombre_completo": {"selector": "#afc_field_category .field:has-text('* NOMBRE COMPLETO') input.additional-field", "valor": "{nombre}"},
         "rut":             {"selector": "#afc_field_category .field:has-text('* RUT') input.additional-field"},
         "contrato":        {"selector": "span.k-dropdown[title='TIPO DE CONTRATO']", "tipo": "kendo", "valor": "{Tipo de contrato}"},
-        "sede":            {"selector": "span.k-dropdown[title='SEDE DESTINO']", "tipo": "kendo", "valor": "{Sede}"},
+        "sede":            {"selector": "span.k-dropdown[title='SEDE DESTINO']", "tipo": "kendo", "valor": "27- NIVEL CENTRAL"},
         "direccion":       {"selector": "#afc_field_category .field:has-text('* DIRECCIÓN PARTICULAR RESPONSABLE') input.additional-field", "valor": "{Dirección Particular del Responsable}"},
         "comuna":          {"selector": "#afc_field_category .field:has-text('* COMUNA') input.additional-field", "valor": "{Comuna}"},
         "etiqueta_af":     {"selector": "#afc_field_category .field:has-text('* N° ETIQUETA AF') input.additional-field", "valor": "{Número de Etiqueta AF}"},
         "activo":          {"selector": "#afc_field_category .field:has-text('* DESCRIPCIÓN DEL ACTIVO') textarea.additional-field-textarea", "valor": "{Descripción del Activo} - Serie {Serie} - {Accesorios}"},
         "cargo":           {"selector": "#afc_field_category .field:has-text('* CARGO DEL RESPONSABLE') input.additional-field", "valor": "{Cargo del Responsable}"},
-        "adjunto_excel":   {"selector": "input.additional-field-checkbox[type='checkbox']", "tipo": "casilla", "valor": ""}
+        "adjunto_excel":   {"selector": "input.additional-field-checkbox[type='checkbox']", "tipo": "casilla", "valor": "sí"}
       }
     },
     "Cuentas y accesos / Desbloqueo o restablecimiento": {
       "formulario": "especialista",
       "ruta": ["8- Hardware y Aplicaciones", "Configuración de cuentas y accesos"],
-      "obligatorios": ["afectado", "nombre", "af"],
+      "obligatorios": ["afectado", "nombre"],
       "campos": {
         "asunto": "Respaldo atención - Cuentas y accesos - {nombre}",
         "nombre_colaborador": {"selector": "input[name='__text3409']", "valor": "{nombre}"},
@@ -42,7 +43,7 @@
     "Administración / Préstamo de equipo": {
       "formulario": "especialista",
       "ruta": ["8- Hardware y Aplicaciones", "Gestiones de asignación/devolución"],
-      "obligatorios": ["afectado", "nombre", "af"],
+      "obligatorios": ["afectado", "nombre"],
       "campos": {
         "asunto": "Préstamo temporal de equipo - {nombre}",
         "nombre_colaborador": {"selector": "input[name='__text3407']", "valor": "{nombre}"},
