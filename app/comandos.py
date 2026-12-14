@@ -22,7 +22,7 @@ COMANDOS = [
      "Préstamo; con «hasta» te recuerda la devolución", "/prestamo COM777 a jean.soto@aiep.cl hasta 20/12"),
     ("buscar", "/buscar <texto>", "Busca en el inventario (COM, serie, nombre, correo)", "/buscar 5CG1234"),
     ("pendientes", "/pendientes", "Tus casos abiertos y próximos recordatorios", "/pendientes"),
-    ("ticket", "/ticket <caso> [descripción]", "Ticket de respaldo en Aranda (queda por aprobar)",
+    ("ticket", "/ticket <caso> [descripción]", "Ticket de respaldo en Aranda (queda por aprobar); /ticket categorias lista las de Aranda",
      "/ticket 3f9a1c desbloqueo de cuenta"),
     ("cerrar", "/cerrar <caso> [nota]", "Marca un caso como hecho", "/cerrar 3f9a1c entregado"),
     ("recordar", "/recordar <cuándo> <qué>", "Recordatorio puntual", "/recordar mañana 9:00 llamar a Jean"),
@@ -199,7 +199,10 @@ def _caso_id(ctx, pref: str) -> str:
 def _ticket(ctx, arg):
     partes = arg.split(maxsplit=1)
     if not partes:
-        return "Uso: /ticket <caso> [descripción]"
+        return "Uso: /ticket <caso> [descripción] · /ticket categorias"
+    if partes[0].lower() in ("categorias", "categorías"):
+        from app import aranda
+        return aranda.listar_categorias()
     try:
         cid = _caso_id(ctx, partes[0])
     except casos.CasoError as e:

@@ -59,9 +59,9 @@ jobs:
         shell: pwsh
         working-directory: deploy/windows
         run: |
-          python -m pip install --quiet pyinstaller pywin32 httpx openpyxl msal
+          python -m pip install --quiet pyinstaller pywin32 httpx openpyxl msal playwright
           python -m PyInstaller --noconfirm --clean --onedir --noconsole --name ivo-agentes `
-            --hidden-import outlook_agent --hidden-import teams_agent --hidden-import excel_agent --hidden-import clasificador_pc --hidden-import ad_agent `
+            --hidden-import outlook_agent --hidden-import teams_agent --hidden-import excel_agent --hidden-import clasificador_pc --hidden-import ad_agent --hidden-import aranda_agent --collect-all playwright `
             --hidden-import win32com.client --hidden-import pythoncom --hidden-import win32timezone ivo_agentes.py
           New-Item -ItemType Directory -Force ../../clients/windows/instalador/agentes | Out-Null
           Copy-Item -Recurse -Force dist/ivo-agentes/* ../../clients/windows/instalador/agentes/
@@ -87,7 +87,7 @@ jobs:
       - name: Paquete de agentes para instalación manual (opcional)
         shell: pwsh
         working-directory: deploy/windows
-        run: Compress-Archive -Path outlook_agent.py,teams_agent.py,excel_agent.py,ad_agent.py,clasificador_pc.py,ivo_agentes.py,instalar-ivo.ps1 -DestinationPath IVO-agentes.zip
+        run: Compress-Archive -Path outlook_agent.py,teams_agent.py,excel_agent.py,ad_agent.py,aranda_agent.py,aranda.ejemplo.json,clasificador_pc.py,ivo_agentes.py,instalar-ivo.ps1 -DestinationPath IVO-agentes.zip
       - uses: actions/upload-artifact@v4
         with:
           name: IVO-Windows

@@ -1,0 +1,30 @@
+{
+  "_nota": "Copiar a %APPDATA%\\IVO\\aranda.json. Datos del levantamiento del 14/12/2026 (sin probar al enviar). Un formulario por portal; cada categoría del catálogo del servidor dice cuál usa y agrega sus campos. Tipos: texto, iframe (editor de Descripción), kendo (desplegable de Aranda), buscar (autocompletar), casilla, lista. Valores: plantillas con {asunto} {descripcion} {nombre} {afectado} {af} {ruta} o cualquier «Clave» del formulario de GD, p. ej. {Cargo del Responsable}. El campo de RUT nunca se llena con datos del servidor: el agente lo lee del correo del colaborador en Outlook.",
+  "modo": "prueba",
+  "formularios": {
+    "clientes": {
+      "url": "https://mesadeayuda.aiep.cl/USDKV8/#!/home/case/new/0",
+      "sesion_ok": "li[ui-sref^='caseManagement']",
+      "categoria": {"opcion": "text={valor}"},
+      "campos": {
+        "asunto":      {"selector": ".caseManagement__content-subject input[name='name']", "valor": "{asunto}"},
+        "descripcion": {"selector": ".caseManagement__content-description iframe.k-content", "tipo": "iframe", "valor": "{descripcion}"}
+      },
+      "enviar": "button.action-save[ng-click='caseController.save()']"
+    },
+    "especialista": {
+      "url": "https://mesadeayuda.aiep.cl/ASDKV8/Main/Pages/ServiceCall.aspx",
+      "sesion_ok": "input[ng-model='model.Subject.Value']",
+      "categoria": {"abrir": "a[ng-click=\"show('Category')\"]", "opcion": "text={valor}"},
+      "campos": {
+        "cliente":     {"selector": "input#searcherClient", "tipo": "buscar", "valor": "{afectado}", "opcion": "ul[aria-hidden='false'] li >> nth=0"},
+        "asunto":      {"selector": "input[ng-model='model.Subject.Value']", "valor": "{asunto}"},
+        "registro":    {"selector": "span[aria-owns='RegistryType_listbox']", "tipo": "kendo", "valor": "Web"},
+        "grupo":       {"selector": "span[aria-owns='cmbSpecialistGroup_listbox']", "tipo": "kendo", "valor": "SOPORTE NIVEL CENTRAL"},
+        "urgencia":    {"selector": "span[aria-owns='urgency_listbox']", "tipo": "kendo", "valor": "LOW"},
+        "descripcion": {"selector": "#tab_description iframe", "tipo": "iframe", "valor": "{descripcion}"}
+      },
+      "enviar": "div.toolbar-item-save[ng-click='save()']"
+    }
+  }
+}

@@ -112,7 +112,8 @@ def iniciar_asignacion(con: sqlite3.Connection, usuario: str, propuesta: Propues
     con.execute("UPDATE casos SET asignado_a=? WHERE id=?", (usuario, cid))
     bid = drafts.create(con, usuario, "autorizacion_entrega",
                         {"colaborador": c.nombre, "cargo": c.cargo or "[COMPLETAR CARGO]", "nota_revision": nota})
-    datos["hilo"] = clave_hilo(drafts.get(con, bid)["payload_json"]["asunto"])
+    datos["hilo_asunto"] = drafts.get(con, bid)["payload_json"]["asunto"]
+    datos["hilo"] = clave_hilo(datos["hilo_asunto"])
     _guardar(con, cid, "autorizacion", datos)
     return {"caso_id": cid, "borrador_id": bid, "colaborador": c.nombre, "equipo": equipo_txt, "faltan": faltan,
             "avisos": avisos}
@@ -147,7 +148,9 @@ def _solicitud_gd(con, caso, d: dict) -> approvals.SolicitudOut:
     eq = EquipoRef(**e)
     ops = [Operacion(tipo="ticket_handoff", destino="aranda", datos={
         "tipo": "requerimiento", "categoria": casos.CATEGORIA_ARANDA["asignacion"], "afectado": d["usuario"],
-        "asignar_a": "Jose.Adames@aiep.cl", "descripcion": desc, "caso_id": caso["id"]})]
+        "asignar_a": "Jose.Adames@aiep.cl", "descripcion": desc, "caso_id": caso["id"],
+        # el agente Aranda del PC lee el RUT de este hilo en Outlook al llenar la GD; el servidor nunca lo ve
+        "hilo_asunto": d.get("hilo_asunto", ""), "correo_colaborador": c.get("correo") or ""})]
     if eq.fuente and eq.fila:
         ops.insert(0, Operacion(tipo="excel_update", destino=f"{eq.fuente}#fila{eq.fila}",
                                 datos={"ESTADO": "EN USO", "COLABORADOR": col.nombre.upper(), "CORREO": col.correo,
