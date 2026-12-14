@@ -31,6 +31,20 @@ Ejemplo de dirección: `https://ivo.tudominio.cl`.
 | Toda la RAM libre para IVO | `qwen3.5:35b-a3b` (MoE, 3B activos) | 8192 / 1 | 30 GB |
 | Con GPU NVIDIA ≥ 16 GB | `qwen3.5:27b` | 16384 / 2 | descomentar `deploy:` de ollama |
 
+## Etapa 1: servidor nuevo en la oficina (misma red)
+
+Mientras el servidor esté en la oficina no se necesita Cloudflare. Se usa el DNS de AIEP, se prueba con una IP provisoria y al final el nuevo toma la IP `10.45.36.60`: así `ivo.lan`, la CA, los agentes y las apps siguen igual, sin tocar ningún cliente.
+
+1. Servidor nuevo con Ubuntu 24.04 y una IP libre provisoria (ej. `10.45.36.61`). Si es Proxmox: `IP=10.45.36.61/22 RAM_MB=16384 CORES=8 DISCO_GB=200 bash /root/crear-vm.sh`.
+2. Pasos b, c y d de abajo (copiar paquete, respaldar, restaurar) con estos cambios: usa `10.45.36.61` en vez de `192.168.1.50` y, en el paso d, agrega `DNS="172.30.10.118 172.30.10.144"` antes de `MODELO=` (el firewall de AIEP no deja usar DNS públicos). Salta el bloque «Enciende el túnel».
+3. Prueba sin tocar nada más (PowerShell en el PC): `curl.exe -sk --resolve ivo.lan:443:10.45.36.61 https://ivo.lan/health`. Debe responder `"ok":true` con la versión nueva.
+4. Cambio de IP, con la VM vieja ya detenida por `respaldar.sh`. Apaga la vieja (host Proxmox: `qm shutdown 104`). El nuevo toma su IP:
+   - Si es VM Proxmox: `qm set <VMID> --ipconfig0 ip=10.45.36.60/22,gw=10.45.36.1` y `qm reboot <VMID>`.
+   - Si es físico: edita `/etc/netplan/*.yaml` con `10.45.36.60/22`, luego `sudo netplan apply`.
+5. Prueba normal: abre Ivo en el PC y revisa chat, panel y agentes. No se reinstala nada. Si algo falla: apaga el nuevo, enciende la vieja (`qm start 104`) y `cd /opt/ivo && sudo docker compose start api`.
+
+Cuando lleves el servidor a casa, sigue desde el paso a (Cloudflare) y cambia la IP del servidor a la de tu red de casa.
+
 ## 4. Pasos
 
 **a. Cloudflare** (panel web, una vez)
