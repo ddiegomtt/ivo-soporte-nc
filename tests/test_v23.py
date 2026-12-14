@@ -12,7 +12,12 @@ from tests.test_core import con  # noqa: E402,F401
 from tests.test_v22 import ASUNTO, FORM_LLENO, U, _caso, _correo  # noqa: E402
 
 
-def _caso_con_ticket_aprobado(con):  # noqa: F811
+CATALOGO = Path("deploy/aranda_categorias.ejemplo.json").read_text("utf-8")
+
+
+def _caso_con_ticket_aprobado(con, catalogo=CATALOGO):  # noqa: F811
+    from app.config import settings
+    (settings.data_dir / "aranda_categorias.json").write_text(catalogo, "utf-8")
     r = comandos.ejecutar(Ctx(con, U, frozenset(security.SCOPES), "windows"), "/asigna COM133582010003 a raul.lagos@aiep.cl")
     cid = r["acciones"][0]["resultado"]["caso_id"]
     _correo(con, "Re: " + ASUNTO, "Michael.Arce@aiep.cl", "Autorizado.", "a1")
@@ -29,6 +34,7 @@ def test_ticket_aprobado_llega_sin_rut_y_vuelve_con_numero(con):  # noqa: F811
     cid, sid, h = _caso_con_ticket_aprobado(con)
     assert aranda.pendientes(con, "jean.soto@aiep.cl") == []        # cada PC sube solo los suyos
     [t] = aranda.pendientes(con, U)
+    assert t["aranda"]["ruta"] == ["Activos", "Guía de despacho"]
     assert t["datos"]["tipo"] == "requerimiento" and "Jefatura Directa: Francisca Ramirez" in t["datos"]["descripcion"]
     assert "rut" not in t["datos"]["descripcion"].lower()
 
@@ -62,8 +68,23 @@ def test_agente_arma_campos_desde_la_config():
     ag = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(ag)
     cfg = json.loads(Path("deploy/windows/aranda.ejemplo.json").read_text("utf-8"))
-    v = ag.valores(cfg, {"tipo": "requerimiento", "descripcion": "Estimados\nNombre y Apellido: Raul Lagos\nSede: NC"})
-    assert v == {"asunto": "Guía de despacho - Raul Lagos", "descripcion": "Estimados\nNombre y Apellido: Raul Lagos\nSede: NC",
-                 "categoria": "Administración / Guía de despacho"}
-    v = ag.valores(cfg, {"tipo": "respaldo", "categoria": "Cuentas", "descripcion": "Desbloqueo"})
+    gd = {"ruta": ["Activos", "Guía de despacho"], "campos": {"descripcion": "GD: {descripcion}"}}
+    v = ag.valores(cfg, {"tipo": "requerimiento", "descripcion": "Nombre y Apellido: Raul Lagos"}, gd)
+    assert v == {"asunto": "Guía de despacho - Raul Lagos", "descripcion": "GD: Nombre y Apellido: Raul Lagos",
+                 "categoria": "Activos > Guía de despacho"}
+    v = ag.valores(cfg, {"tipo": "respaldo", "categoria": "Cuentas", "descripcion": "Desbloqueo"}, {"ruta": ["Cuentas"]})
     assert v["asunto"] == "Cuentas" and v["categoria"] == "Cuentas"
+
+
+def test_categoria_fuera_del_catalogo_queda_pendiente_y_pregunta(con):  # noqa: F811
+    otro = json.dumps({"categorias": {"Cuentas y accesos / Desbloqueo o restablecimiento": {"ruta": ["Cuentas"]}}})
+    cid, sid, h = _caso_con_ticket_aprobado(con, otro)
+    assert aranda.pendientes(con, U) == [] and aranda.pendientes(con, U) == []
+    avisos = con.execute("SELECT cuerpo FROM notificaciones WHERE titulo='Ticket pendiente en Aranda'").fetchall()
+    assert len(avisos) == 1 and "no está en el catálogo" in avisos[0][0]
+    falta = json.dumps({"categorias": {"Administración / Guía de despacho": {"ruta": ["A"], "obligatorios": ["afectado", "sede"]}}})
+    (__import__("app.config").config.settings.data_dir / "aranda_categorias.json").write_text(falta, "utf-8")
+    assert aranda.pendientes(con, U) == []
+    assert "le falta sede" in con.execute("SELECT detalle FROM ticket_envios").fetchone()[0]
+    assert "Guía de despacho → A" in comandos.ejecutar(Ctx(con, U, frozenset(security.SCOPES), "windows"),
+                                                     "/ticket categorias")["respuesta"]

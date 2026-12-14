@@ -1,0 +1,10 @@
+{
+  "_nota": "Copiar a data/aranda_categorias.json en el servidor y dejar SOLO las categorías que atiende Soporte NC. Clave = categoría que usa Ivo. ruta = niveles tal como se ven en el portal de clientes de Aranda. obligatorios = datos del ticket que no pueden ir vacíos. campos = valores fijos para otros campos del formulario (nombre del campo en aranda.json). Ivo no sube tickets de categorías que no estén aquí: los deja pendientes y pregunta.",
+  "categorias": {
+    "Administración / Guía de despacho": {"ruta": ["Activos", "Guía de despacho"], "grupo": "Activo Fijo", "obligatorios": ["descripcion"]},
+    "Administración / Devolución":        {"ruta": ["Activos", "Devolución de equipo"], "obligatorios": ["descripcion"]},
+    "Administración / Préstamo de equipo": {"ruta": ["Activos", "Préstamo de equipo"], "obligatorios": ["descripcion"]},
+    "Administración / Cambio de equipo":  {"ruta": ["Activos", "Cambio de equipo"], "obligatorios": ["descripcion"]},
+    "Cuentas y accesos / Desbloqueo o restablecimiento": {"ruta": ["Cuentas y accesos", "Desbloqueo de cuenta"], "obligatorios": ["afectado"]}
+  }
+}

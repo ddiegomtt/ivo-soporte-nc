@@ -274,6 +274,9 @@ abre el **portal de clientes** de mesadeayuda.aiep.cl con Edge sin ventana (Play
 queda con `ticket_ref` y pasa a «esperando AF».
 - Configuración: copiar `deploy/windows/aranda.ejemplo.json` a `%APPDATA%\IVO\aranda.json` y ajustar URL, selectores
   (`etiqueta:…`, `boton:…` o CSS) y valores por tipo de ticket. Con el archivo presente, IVO registra la tarea al iniciar.
+- Categorías: solo las del catálogo del servidor (`data/aranda_categorias.json`, ejemplo en `deploy/aranda_categorias.ejemplo.json`):
+  por cada categoría de Ivo, la ruta en Aranda, grupo, datos obligatorios y campos fijos. Si un ticket no encaja, no se sube:
+  queda pendiente y Ivo avisa qué falta o pregunta qué categoría usar. `/ticket categorias` las lista.
 - `"modo": "prueba"` (por defecto) llena y saca captura sin enviar; `ivo-agentes.exe aranda --prueba` hace una pasada en seco.
 - Sesión: `ivo-agentes.exe aranda --login` abre Edge con ventana para iniciar sesión (SSO/MFA). IVO no guarda la clave.
   Si Aranda pide sesión, el ticket queda pendiente y llega un aviso con la causa (uno por causa, no por reintento).

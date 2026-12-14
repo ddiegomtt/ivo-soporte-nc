@@ -6,7 +6,8 @@ que el usuario ya aprobó en IVO (/aprobar), con Edge sin ventana y el perfil pr
   la sesión de Aranda queda en ese perfil. IVO no guarda ni escribe la contraseña.
 - Si Aranda pide iniciar sesión o MFA, no envía: el ticket queda pendiente y IVO avisa con la causa.
   Para iniciar sesión una vez:  ivo-agentes.exe aranda --login   (abre Edge con ventana; cierra al terminar).
-- Llena los campos según %APPDATA%\\IVO\\aranda.json (selectores configurables; ver aranda.ejemplo.json).
+- Solo recibe tickets cuya categoría está en el catálogo del servidor (/ticket categorias); el resto queda
+  pendiente y IVO pregunta qué categoría usar. Llena los campos según %APPDATA%\\IVO\\aranda.json (selectores configurables; ver aranda.ejemplo.json).
   Con "modo": "prueba" llena y saca capturas, pero NO envía (prueba en seco). Solo "modo": "real" envía.
 - Captura de cada intento en %LOCALAPPDATA%\\IVO\\aranda\\capturas (solo local, para depurar).
 - Devuelve el número de ticket (POST /agent/tickets/ack). Si ya hizo clic en Enviar y no leyó el número,
@@ -35,7 +36,7 @@ VERIFY = os.getenv("JARVIS_CA", True)
 CONFIG = Path(os.getenv("APPDATA", ".")) / "IVO" / "aranda.json"
 BASE = Path(os.getenv("LOCALAPPDATA", ".")) / "IVO" / "aranda"
 NUMERO_RE = r"(?:N[°º]|n[uú]mero|caso|requerimiento|ticket)\D{0,15}(\d{4,})"
-POR_DEFECTO = {"asunto": "{asunto}", "descripcion": "{descripcion}"}
+POR_DEFECTO = {"asunto": "{asunto}", "descripcion": "{descripcion}", "categoria": "{ruta}", "grupo": "{grupo}"}
 
 
 class SinSesion(Exception):
@@ -54,14 +55,17 @@ def cargar_config() -> dict:
     return cfg
 
 
-def valores(cfg: dict, datos: dict) -> dict[str, str]:
-    """Texto de cada campo: plantilla del tipo de ticket (aranda.json → valores) con los datos de IVO."""
+def valores(cfg: dict, datos: dict, aranda: dict | None = None) -> dict[str, str]:
+    """Texto de cada campo: plantilla del tipo de ticket (aranda.json → valores) con los datos de IVO y la
+    categoría del catálogo del servidor (ruta «Nivel 1 > Nivel 2», grupo y campos fijos de esa categoría)."""
+    aranda = aranda or {}
     d = defaultdict(str, {k: v for k, v in datos.items() if isinstance(v, str)})
+    d["ruta"], d["grupo"] = " > ".join(aranda.get("ruta", [])), aranda.get("grupo", "")
     nombre = re.search(r"^Nombre y Apellido:\s*(.+)$", d["descripcion"], re.M)
     d["nombre"] = nombre.group(1).strip() if nombre else ""
     d["asunto"] = d["asunto"] or (f"Guía de despacho - {d['nombre']}" if d["tipo"] == "requerimiento" and d["nombre"]
                                   else d["categoria"] or "Soporte TI")
-    plantillas = {**POR_DEFECTO, **cfg.get("valores", {}).get(d["tipo"] or "requerimiento", {})}
+    plantillas = {**POR_DEFECTO, **cfg.get("valores", {}).get(d["tipo"] or "requerimiento", {}), **aranda.get("campos", {})}
     return {campo: str(t).format_map(d) for campo, t in plantillas.items() if campo in cfg["campos"]}
 
 
@@ -78,6 +82,10 @@ def _llenar(page, campo: dict, valor: str) -> None:
     el, tipo = _loc(page, campo["selector"]), campo.get("tipo", "texto")
     if tipo == "lista":
         el.select_option(label=valor)
+    elif tipo == "ruta":                    # categoría por niveles: abre el selector y elige cada nivel
+        el.click()
+        for nivel in valor.split(" > "):
+            _loc(page, campo.get("opcion", "text={valor}").replace("{valor}", nivel)).click(timeout=10_000)
     elif tipo == "buscar":                  # autocompletar: escribe y elige la opción que coincide
         el.fill(valor)
         _loc(page, campo.get("opcion", "text={valor}").replace("{valor}", valor)).click(timeout=10_000)
@@ -109,7 +117,7 @@ def subir(ctx, cfg: dict, t: dict, prueba: bool) -> str | None:
         except Exception as e:  # noqa: BLE001
             _captura(page, ref + "-sin-sesion")
             raise SinSesion("Aranda pide iniciar sesión o MFA. En el PC ejecuta: ivo-agentes.exe aranda --login") from e
-        for campo, valor in valores(cfg, t["datos"]).items():
+        for campo, valor in valores(cfg, t["datos"], t.get("aranda")).items():
             _llenar(page, cfg["campos"][campo], valor)
         cap = _captura(page, ref + "-lleno")
         if prueba:

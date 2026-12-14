@@ -5,8 +5,10 @@ resultado: número de ticket o la causa por la que quedó pendiente. Ivo nunca g
 from __future__ import annotations
 
 import json
+import os
 import re
 import sqlite3
+from pathlib import Path
 
 from app import casos, db, notify
 from app.config import settings
@@ -20,20 +22,54 @@ def sin_rut(texto: str) -> str:
     return _RUT.sub("", _LINEA_RUT.sub("", texto or "")).strip()
 
 
+def catalogo() -> dict:
+    """Categorías de Aranda que atiende el equipo: {categoría de Ivo: {ruta, grupo, obligatorios, campos}}.
+    Archivo JSON en el servidor (ARANDA_CATEGORIAS, por defecto data/aranda_categorias.json)."""
+    f = Path(os.getenv("ARANDA_CATEGORIAS", settings.data_dir / "aranda_categorias.json"))
+    try:
+        return json.loads(f.read_text("utf-8")).get("categorias", {})
+    except (OSError, ValueError):
+        return {}
+
+
+def listar_categorias() -> str:
+    cat = catalogo()
+    if not cat:
+        return ("Aún no hay catálogo de categorías de Aranda. Copia deploy/aranda_categorias.ejemplo.json a "
+                "data/aranda_categorias.json en el servidor y deja solo las que atienden.")
+    return "Categorías de Aranda que maneja Ivo:\n" + "\n".join(
+        f"• {k} → {' > '.join(v.get('ruta', []))}" + (f" (grupo {v['grupo']})" if v.get("grupo") else "")
+        for k, v in cat.items())
+
+
+def _sin_encaje(t: dict, cat: dict) -> str:
+    """Causa por la que el ticket no se sube, o "" si encaja en el catálogo. Ivo no adivina categorías."""
+    c = t["datos"].get("categoria", "")
+    if c not in cat:
+        return (f"La categoría «{c}» no está en el catálogo de Aranda que atienden. "
+                "Dime qué categoría usar o agrégala al catálogo.")
+    faltan = [k for k in cat[c].get("obligatorios", []) if not str(t["datos"].get(k) or "").strip()]
+    return f"Al ticket le falta {', '.join(faltan)} (obligatorio en «{c}»)." if faltan else ""
+
+
 def pendientes(con: sqlite3.Connection, usuario: str) -> list[dict]:
-    """Tickets aprobados de las solicitudes de este usuario que aún no tienen número en Aranda."""
+    """Tickets aprobados de las solicitudes de este usuario que aún no tienen número en Aranda.
+    Los que no encajan en el catálogo quedan pendientes con aviso y no se entregan al agente."""
     if not settings.tickets_outbox.exists():
         return []
     hechos = {(r[0], r[1]) for r in con.execute("SELECT solicitud_id, op_index FROM ticket_envios WHERE ok IN (1, 2)")}
     suyas = {r[0] for r in con.execute("SELECT id FROM solicitudes WHERE lower(solicitante)=?", (usuario.lower(),))}
-    out = []
+    out, cat = [], catalogo()
     for linea in settings.tickets_outbox.read_text(encoding="utf-8").splitlines():
         if not linea.strip():
             continue
         t = json.loads(linea)
         if t.get("destino") == "aranda" and t["solicitud_id"] in suyas and (t["solicitud_id"], t["op_index"]) not in hechos:
             t["datos"] = {**t["datos"], "descripcion": sin_rut(t["datos"].get("descripcion", ""))}
-            out.append(t)
+            if causa := _sin_encaje(t, cat):
+                registrar(con, usuario, t["solicitud_id"], t["op_index"], t["payload_hash"], False, detalle=causa)
+                continue
+            out.append({**t, "aranda": cat[t["datos"]["categoria"]]})
     return out
 
 

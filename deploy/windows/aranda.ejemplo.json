@@ -1,17 +1,14 @@
 {
-  "_nota": "Copiar a %APPDATA%\\IVO\\aranda.json y ajustar con el portal de clientes real. Selectores: 'etiqueta:Texto visible', 'boton:Nombre del botón' o CSS. Tipos de campo: texto, lista (desplegable), buscar (autocompletar; 'opcion' con {valor}). Plantillas de 'valores' usan {asunto} {descripcion} {categoria} {nombre} {afectado} {caso_id}.",
+  "_nota": "Copiar a %APPDATA%\\IVO\\aranda.json y ajustar con el portal de clientes real. Selectores: 'etiqueta:Texto visible', 'boton:Nombre del botón' o CSS. Tipos de campo: texto, lista (desplegable), buscar (autocompletar), ruta (categoría por niveles; 'opcion' con {valor}). Las categorías que atienden van en el servidor (aranda_categorias.json). Plantillas de 'valores' usan {asunto} {descripcion} {ruta} {grupo} {nombre} {afectado} {caso_id}.",
   "modo": "prueba",
   "url_nuevo": "https://mesadeayuda.aiep.cl/ASMSCustomer/  ← URL del formulario «Nuevo caso / requerimiento» del portal de clientes",
   "sesion_ok": "etiqueta:Asunto",
   "campos": {
     "asunto":      {"selector": "etiqueta:Asunto"},
     "descripcion": {"selector": "etiqueta:Descripción"},
-    "categoria":   {"selector": "etiqueta:Categoría", "tipo": "buscar", "opcion": "text={valor}"}
+    "categoria":   {"selector": "etiqueta:Categoría", "tipo": "ruta", "opcion": "text={valor}"}
   },
-  "valores": {
-    "requerimiento": {"categoria": "Administración / Guía de despacho"},
-    "respaldo":      {"categoria": "{categoria}"}
-  },
+  "valores": {},
   "enviar": "boton:Enviar",
   "numero_regex": ""
 }
