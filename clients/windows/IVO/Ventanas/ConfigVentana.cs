@@ -770,6 +770,7 @@ public sealed class ConfigVentana : Window
         {
             "manual" => "Solo cuando alguien escribe «/ia pregunta». El resto lo responde el modelo local.",
             "respaldo" => "«/ia» y además cuando el modelo local falla o no logra responder (sin haber ejecutado acciones).",
+            "analisis" => "Respaldo y además las preguntas que piden razonar (analiza, compara, por qué, qué conviene). Lo rutinario sigue local.",
             "siempre" => "Toda consulta de trabajo va a la IA externa. La charla, Active Directory y el resumen de correos siguen locales.",
             _ => "Nada sale del servidor.",
         };
@@ -782,7 +783,7 @@ public sealed class ConfigVentana : Window
             Fila("Modelo", "Vacío = el recomendado del proveedor", modelo),
             fBase));
         sp.Children.Add(Ui.Bloque("Cuándo se usa", null,
-            Fila("Modo", null, Ui.Opciones([("apagado", "Apagada"), ("manual", "Solo /ia"), ("respaldo", "Respaldo"), ("siempre", "Siempre")], modo, v => { modo = v; Nota(); })),
+            Fila("Modo", null, Ui.Opciones([("apagado", "Apagada"), ("manual", "Solo /ia"), ("respaldo", "Respaldo"), ("analisis", "Para razonar"), ("siempre", "Siempre")], modo, v => { modo = v; Nota(); })),
             Fila("", null, notaModo),
             Fila("Ocultar correos, RUT y teléfonos", "Se cambian por marcadores antes de salir y se restauran al volver.", Interruptor(anon, v => anon = v)),
             Fila("Tope diario de consultas", null, tope)));
