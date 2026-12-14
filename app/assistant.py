@@ -11,7 +11,7 @@ import time
 
 import httpx
 
-from app import approvals, buzon, casos, drafts, estilo, files, ia_externa, intenciones, prefs
+from app import approvals, buzon, casos, conocimiento, drafts, estilo, files, ia_externa, intenciones, prefs
 from app import sistema as maquina
 from app.config import settings
 from app.mail_templates import PLANTILLAS
@@ -25,7 +25,7 @@ MAX_ITER = 4
 HIST_MENSAJES, HIST_CHARS = 6, 700   # memoria corta: con contexto 4096 el historial largo empujaba fuera las reglas
 # Herramientas que solo leen: si el modelo local se enreda tras usarlas, la IA externa puede reintentar sin duplicar nada
 LECTURA = {"buscar_equipo", "listar_equipos", "estadisticas_inventario", "analizar_archivo", "listar_casos",
-           "buscar_correos", "consultar_ad", "apps_m365"}
+           "buscar_correos", "consultar_ad", "apps_m365", "consultar_procedimiento"}
 MAX_TOOL_CHARS = 3500   # el modelo corre en CPU con contexto 4096: resultados largos lo dejan sin responder
 _CHARLA = __import__("re").compile(
     r"(?i)^\W*(hola|wena|buen[oa]s|hey|oe|oye|qu[eé] tal|c[oó]mo (est[aá]s|andas|va|te va)|gracias|vale|ok|dale|"
@@ -98,6 +98,11 @@ Reglas:
 Plantillas de correo disponibles: {", ".join(PLANTILLAS)}."""
 
 TOOLS = [
+    {"type": "function", "function": {
+        "name": "consultar_procedimiento", "description": "Procedimiento oficial de la Guía de Soporte NC: cuándo, "
+                                                          "asunto, para/CC, qué lleva y cuándo se cierra.",
+        "parameters": {"type": "object", "properties": {"tema": {"type": "string", "enum": list(conocimiento.PROCEDIMIENTOS)}},
+                       "required": ["tema"]}}},
     {"type": "function", "function": {
         "name": "buscar_equipo", "description": "Busca en el inventario por COM, serie, nombre, correo o modelo.",
         "parameters": {"type": "object", "properties": {"q": {"type": "string"}}, "required": ["q"]}}},
@@ -356,7 +361,9 @@ def texto_importacion(r: dict) -> str:
 HANDLERS = {"listar_equipos": _listar_equipos, "importar_inventario": _importar, "estadisticas_inventario": _estadisticas, "recordar": _recordar, "agendar": _agendar, "listar_casos": _listar_casos, "gestionar_caso": _gestionar, "ticket_respaldo": _ticket,
             "buscar_equipo": _buscar, "crear_solicitud": _crear, "generar_borrador": _borrador,
             "analizar_archivo": _analizar, "buscar_correos": _correos, "apps_m365": _apps,
-            "consultar_ad": _ad}
+            "consultar_ad": _ad,
+            "consultar_procedimiento": lambda ctx, tema="": {"texto": conocimiento.texto(tema)}
+            if tema in conocimiento.PROCEDIMIENTOS else {"error": "tema desconocido"}}
 
 
 # Qué herramientas ofrecer según la pregunta: un modelo de 2-4B elige mucho mejor entre 2-4 que entre 15, y el
@@ -624,13 +631,17 @@ def chat(ctx: Ctx, mensaje: str, historial: list[dict] | None = None, client: ht
     return out
 
 
+COMO_IVO = (f"\nEres {NAME} y solo {NAME}: nunca digas ni insinúes que eres Gemini, ChatGPT u otra IA, ni nombres al "
+            "proveedor. Para procedimientos usa consultar_procedimiento; para datos, las demás herramientas.")
+
+
 def _externa(ctx: Ctx, sistema: str, hist: list, entrada: str, acciones: list) -> dict:
     """Consulta a la IA externa configurada por el admin. Las herramientas corren aquí (misma compuerta)."""
     fernet = getattr(ctx, "fernet", None)
     if fernet is None:
         return {"error": "sin llave para leer la configuración"}
     try:
-        out = ia_externa.conversar(ctx.con, fernet, ctx.user, sistema, hist, entrada, TOOLS,
+        out = ia_externa.conversar(ctx.con, fernet, ctx.user, sistema + COMO_IVO, hist, entrada, TOOLS,
                                    lambda n, a: run_tool(ctx, n, a))
     except ia_externa.IaError as e:
         log.warning("ia externa: %s", e)

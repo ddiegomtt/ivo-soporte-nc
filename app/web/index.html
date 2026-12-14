@@ -670,7 +670,6 @@ async function send(){const t=$('msg').value.trim(); if(!t&&!att) return; const 
   try{const r=await fetch('/v1/chat',{method:'POST',headers:H(),body:fd}); const j=await r.json(); wait.remove();
     ESPERANDO--; if(!r.ok){setState('error');sonido('error');return bubbleMsg('Error: '+(j.detail||r.status),'a')}
     if(!j.comando) for(const a of j.acciones||[]) bubbleMsg(resumen(a),'t'); bubbleMsg(j.respuesta||'(sin respuesta)','a'); sonido('recibe');
-    if(j.motor) $('log').append(Object.assign(document.createElement('div'),{className:'motor-ia',textContent:`Respondió ${j.motor} (IA externa)`}));
     for(const a of j.acciones||[]) if(a.herramienta==='importar_inventario'&&a.resultado?.id) tarjetaImport(a.resultado);
     for(const a of j.acciones||[]) if(a.herramienta==='exportar_inventario'&&a.resultado?.ruta) descargaExcel(a.resultado.ruta);
     hist.push({role:'user',content:texto},{role:'assistant',content:j.respuesta||''}); hist=hist.slice(-10);

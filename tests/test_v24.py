@@ -96,3 +96,18 @@ def test_razonar_va_a_la_externa_y_lo_simple_no(con, monkeypatch):  # noqa: F811
                           client=_ollama_caido())["respuesta"] == "Ext"
     ok = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200, json={"message": {"content": "Local"}})))
     assert assistant.chat(_ctx(con), "cómo reparo el perfil de Outlook", client=ok)["respuesta"].startswith("Local")
+
+
+def test_externa_habla_como_ivo_y_conoce_la_guia(con, monkeypatch):  # noqa: F811
+    from app import assistant
+    from tests.test_v20 import _ctx
+    visto = {}
+
+    def conversar(con, f, u, sistema, hist, entrada, tools, run):
+        visto["sistema"], visto["tools"] = sistema, [t["function"]["name"] for t in tools]
+        visto["guia"] = run("consultar_procedimiento", {"tema": "devolucion"})
+        return {"respuesta": "ok", "acciones": [], "motor": "G"}
+    monkeypatch.setattr(ia_externa, "conversar", conversar)
+    assistant._externa(_ctx(con), "S", [], "x", [])
+    assert "nunca digas" in visto["sistema"] and "consultar_procedimiento" in visto["tools"]
+    assert "Guía de procedimientos" in visto["guia"]["texto"]
