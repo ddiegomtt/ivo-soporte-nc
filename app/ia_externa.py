@@ -5,6 +5,8 @@ Configuración › IA externa, y en el modo que elija:
   - apagado  (por defecto): nada sale del servidor.
   - manual:   solo cuando el usuario la pide con «/ia <pregunta>».
   - respaldo: además, cuando el modelo local falla, no responde o no logra cerrar la respuesta.
+  - analisis: además, las preguntas que piden razonar (analiza, compara, por qué, qué conviene, prioriza…):
+              lo rutinario sigue local y rápido; el razonamiento largo, que un modelo de 9B en CPU hace mal, sale.
   - siempre:  toda consulta de trabajo va a la externa (la charla, AD y el resumen de correos siguen locales).
 
 Privacidad:
@@ -26,6 +28,7 @@ import json
 import logging
 import re
 import time
+import unicodedata
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -44,7 +47,7 @@ PROVEEDORES = {
                "modelo": "nvidia/nemotron-3-ultra-550b-a55b"},
     "compatible": {"nombre": "Otra (compatible con OpenAI)", "base": "", "modelo": ""},
 }
-MODOS = ("apagado", "manual", "respaldo", "siempre")
+MODOS = ("apagado", "manual", "respaldo", "analisis", "siempre")
 MAX_ITER = 6
 MAX_TOOL_CHARS = 12000          # la externa tiene contexto grande: puede ver más que el modelo local
 
@@ -191,12 +194,23 @@ class Mascara:
 
 # --- Llamadas --------------------------------------------------------------------------
 def debe_usar(con, motivo: str) -> bool:
-    """motivo: manual | respaldo | siempre."""
+    """motivo: manual | respaldo | analisis | siempre. Cada modo incluye a los anteriores."""
     c = leer(con)
-    if not activa(c):
+    if not activa(c) or motivo not in MODOS[1:]:
         return False
-    return {"manual": c["modo"] in ("manual", "respaldo", "siempre"), "respaldo": c["modo"] in ("respaldo", "siempre"),
-            "siempre": c["modo"] == "siempre"}.get(motivo, False)
+    return MODOS.index(c["modo"]) >= MODOS.index(motivo)
+
+
+# Preguntas que piden razonar, no solo traer un dato. Sin modelo: es la decisión de a quién preguntarle.
+_RAZONAR = re.compile(r"\b(anali[sz]a\w*|compar\w+|por ?que\b|conviene|recomiend\w+|que (harias|hago|me sugieres)|evalua\w*"
+                      r"|prioriz\w+|explica\w*|patron\w*|tendencia\w*|diferencia\w*|razona\w*|deduc\w+|concluy\w+"
+                      r"|estrategia|plan de|que falta|cual(es)? (es|son) (mas|el mejor|la mejor)|resume y|interpreta\w*)", re.I)
+
+
+def pide_razonar(mensaje: str) -> bool:
+    """¿La pregunta pide análisis o razonamiento de varios pasos? (o es un pedido largo con varias partes)."""
+    m = unicodedata.normalize("NFKD", (mensaje or "").lower()).encode("ascii", "ignore").decode()
+    return bool(_RAZONAR.search(m)) or (len(m) > 350 and m.count("?") + m.count("\n") >= 2)
 
 
 def _post(cx: dict, payload: dict, client: httpx.Client) -> dict:

@@ -48,7 +48,7 @@ def test_ingesta_crea_deduplica_y_agrupa_hilo(con):  # noqa: F811
     assert c["solicitante"] == "ana.rojas@aiep.cl" and c["prioridad"] == "alta"
     assert casos.ingerir_correo(con, **_mail("<a@x>", "Desbloqueo de cuenta"))["accion"] == "duplicado"
     casos.actualizar(con, r["caso_id"], "diego.morales@aiep.cl", estado="esperando")
-    r2 = casos.ingerir_correo(con, **_mail("<b@x>", "RE: Desbloqueo de cuenta", "ya pude, gracias", conv="C1"))
+    r2 = casos.ingerir_correo(con, **_mail("<b@x>", "RE: Desbloqueo de cuenta", "¿alguna novedad?", conv="C1"))
     assert r2["accion"] == "actualizado" and r2["caso_id"] == r["caso_id"]
     assert casos.obtener(con, r["caso_id"])["estado"] == "en_curso"            # volvió la respuesta
     assert casos.ingerir_correo(con, **_mail("<c@x>", "Almuerzo viernes"))["accion"] == "ignorado"
