@@ -584,7 +584,9 @@ public partial class App : Application
             var exe = Path.Combine(AppContext.BaseDirectory, "agentes", "ivo-agentes.exe");
             if (!File.Exists(exe)) return;   // desarrollo: sin agentes
             var clave = Cfg.Clave;
-            var huella = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Api.Base + "|" + clave + "|" + exe + "|" + Api.Version)));
+            // si después se instala RSAT, cambia la huella y se registra la tarea de AD
+            var rsat = Directory.Exists(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\Modules\ActiveDirectory"));
+            var huella = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Api.Base + "|" + clave + "|" + exe + "|" + Api.Version + "|" + rsat)));
             if (huella == Cfg.AgentesHuella)
             {
                 // ya registrados: si un agente murió, la tarea no lo relanza hasta el próximo inicio de sesión.

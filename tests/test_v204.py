@@ -40,3 +40,13 @@ def test_busqueda_lenta_que_termina_llega(con):  # noqa: F811
     r = buzon.esperar(con, bid, segundos=.3, paso=.05, trabajo=2)
     t.join()
     assert r["resultados"][0]["asunto"] == "hola"
+
+
+def test_ad_sin_agente_explica_rsat_y_dominio(con):  # noqa: F811
+    from app import ad
+    ad._VISTO.pop(YO, None)
+    e = ad.consultar(con, YO, "usuario", "x.y", espera=.3)["error"]
+    assert "RSAT" in e and "PartOfDomain" in e
+    ad.pendientes(con, YO)
+    e = ad.consultar(con, YO, "usuario", "x.y", espera=.3)["error"]
+    assert "no responde" in e and "agente-ad.log" in e
