@@ -132,7 +132,7 @@ public sealed class PanelVentana : Window
         {
             bool sel = id == vista;
             tile.SetResourceReference(Border.BackgroundProperty, sel ? color : "Tarjeta");
-            if (sel) { num.Foreground = Brushes.White; txt.Foreground = Brushes.White; }
+            if (sel) { num.Foreground = txt.Foreground = Ui.TintaSobre(color); }
             else { num.SetResourceReference(TextBlock.ForegroundProperty, "Tinta"); txt.SetResourceReference(TextBlock.ForegroundProperty, "Tenue"); }
         }
         listas.SelectedItem = items.GetValueOrDefault(vista);
