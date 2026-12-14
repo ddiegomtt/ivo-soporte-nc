@@ -232,7 +232,8 @@ python deploy\windows\teams_agent.py        # chat consigo mismo en Teams
 
 ## 5f. IA externa complementaria (v0.20, opcional)
 - Apagada por defecto. Un admin la activa en **Configuración › IA externa** con su propia clave de API:
-  **Gemini** (clave `AIza…` de aistudio.google.com), **ChatGPT/OpenAI** (`sk-…` de platform.openai.com) u
+  **Gemini** (clave de aistudio.google.com), **ChatGPT/OpenAI** (platform.openai.com), **Nemotron 3 Ultra/NVIDIA**
+  (build.nvidia.com, modelo `nvidia/nemotron-3-ultra-550b-a55b` en integrate.api.nvidia.com) u
   **otra compatible con OpenAI** (Azure OpenAI, etc., con URL base https). Gemini se usa por su endpoint compatible
   con OpenAI, así que un solo cliente (`app/ia_externa.py`) sirve para los tres.
 - Modos: **Apagada** · **Solo /ia** (`/ia <pregunta>`, alias `/gpt`, `/gemini`) · **Respaldo** (además, cuando Ollama
@@ -246,7 +247,7 @@ python deploy\windows\teams_agent.py        # chat consigo mismo en Teams
 - Microsoft 365 Copilot no se incluye: su API exige una app registrada en Entra ID y licencia Copilot (pasa por
   Plataforma / Blueprint AIEP).
 - Endpoints: `GET/PUT/DELETE /v1/admin/ia-externa`, `POST /v1/admin/ia-externa/probar`, `GET /v1/ia-externa`.
-  La VM necesita salida HTTPS (443) a `generativelanguage.googleapis.com` o `api.openai.com`.
+  La VM necesita salida HTTPS (443) a `generativelanguage.googleapis.com`, `api.openai.com` o `integrate.api.nvidia.com`.
 
 ## 6. Supuestos y pendientes
 

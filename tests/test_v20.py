@@ -27,8 +27,8 @@ def test_apagada_por_defecto_y_validaciones(con):  # noqa: F811
     assert not ia_externa.debe_usar(con, "manual")
     with pytest.raises(ia_externa.IaError, match="Falta la clave"):
         ia_externa.guardar(con, F, YO, "openai", "manual")
-    with pytest.raises(ia_externa.IaError, match="empieza con"):
-        ia_externa.guardar(con, F, YO, "openai", "manual", "AIzaXX")
+    # sin validar prefijos: las claves válidas de Gemini no siempre empiezan igual
+    assert ia_externa.guardar(con, F, YO, "gemini", "apagado", "clave-sin-prefijo")["con_clave"]
     with pytest.raises(ia_externa.IaError, match="https"):
         ia_externa.guardar(con, F, YO, "compatible", "manual", "k", modelo="m", base_url="http://x")
     p = _activar(con)
@@ -138,3 +138,13 @@ def test_siempre_y_vuelta_al_local_si_falla(con, monkeypatch):  # noqa: F811
     ok = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200, json={"message": {"content": "Local"}})))
     r = assistant.chat(_ctx(con), "revisa el inventario de notebooks", client=ok)
     assert r["respuesta"].startswith("Local") and "sin red" in r["respuesta"] and "motor" not in r
+
+
+def test_nemotron_nvidia(con):  # noqa: F811
+    p = ia_externa.guardar(con, F, YO, "nvidia", "manual", "nvapi-PRUEBA")
+    assert p["activa"] and p["modelo"] == "nvidia/nemotron-3-ultra-550b-a55b"
+    visto = []
+    cli = httpx.Client(transport=_transporte(visto))
+    out = ia_externa.conversar(con, F, YO, "s", [], "hola", [], lambda n, a: {}, client=cli)
+    assert visto[0][0] == "https://integrate.api.nvidia.com/v1/chat/completions"
+    assert visto[0][2]["model"] == "nvidia/nemotron-3-ultra-550b-a55b" and out["motor"] == "Nemotron (NVIDIA)"

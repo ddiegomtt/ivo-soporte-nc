@@ -1,4 +1,4 @@
-"""IA externa complementaria (opcional): ChatGPT (OpenAI), Gemini (Google) o cualquier API compatible con OpenAI.
+"""IA externa complementaria (opcional): ChatGPT (OpenAI), Gemini (Google), Nemotron (NVIDIA) o cualquier API compatible con OpenAI.
 
 Ivo sigue respondiendo con el modelo local. La IA externa solo entra si el administrador la activa en
 Configuración › IA externa, y en el modo que elija:
@@ -37,10 +37,12 @@ log = logging.getLogger("jarvis.ia_externa")
 
 PROVEEDORES = {
     "openai": {"nombre": "ChatGPT (OpenAI)", "base": "https://api.openai.com/v1", "modelo": "gpt-5-mini",
-               "prefijo": "sk-"},
+               },
     "gemini": {"nombre": "Gemini (Google)", "base": "https://generativelanguage.googleapis.com/v1beta/openai",
-               "modelo": "gemini-flash-latest", "prefijo": "AIza"},
-    "compatible": {"nombre": "Otra (compatible con OpenAI)", "base": "", "modelo": "", "prefijo": ""},
+               "modelo": "gemini-flash-latest"},
+    "nvidia": {"nombre": "Nemotron (NVIDIA)", "base": "https://integrate.api.nvidia.com/v1",
+               "modelo": "nvidia/nemotron-3-ultra-550b-a55b"},
+    "compatible": {"nombre": "Otra (compatible con OpenAI)", "base": "", "modelo": ""},
 }
 MODOS = ("apagado", "manual", "respaldo", "siempre")
 MAX_ITER = 6
@@ -95,9 +97,6 @@ def guardar(con, fernet, quien: str, proveedor: str, modo: str, clave: str | Non
         raise IaError("Nombre de modelo inválido")
     clave = (clave or "").strip()
     if clave:
-        pref = PROVEEDORES[proveedor]["prefijo"]
-        if pref and not clave.startswith(pref):
-            raise IaError(f"La clave de {PROVEEDORES[proveedor]['nombre']} empieza con «{pref}»")
         cifrada = dosfa.cifrar(fernet, clave)
     elif previa["proveedor"] == proveedor and previa["clave_cifrada"]:
         cifrada = previa["clave_cifrada"]           # vacío = conservar la guardada (mismo proveedor)

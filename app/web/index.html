@@ -369,7 +369,7 @@ body.mac::before,body.mac::after{display:none}
  <h3>IA externa</h3>
  <p class="nota" style="margin:0 0 6px" id="iaEst">Apagada: Ivo responde solo con el modelo local y nada sale del servidor.</p>
  <form id="fIa">
-  <select id="iaProv" aria-label="Proveedor"><option value="gemini">Gemini (Google)</option><option value="openai">ChatGPT (OpenAI)</option><option value="compatible">Otra compatible con OpenAI (Azure OpenAI, etc.)</option></select>
+  <select id="iaProv" aria-label="Proveedor"><option value="gemini">Gemini (Google)</option><option value="openai">ChatGPT (OpenAI)</option><option value="nvidia">Nemotron 3 Ultra (NVIDIA)</option><option value="compatible">Otra compatible con OpenAI (Azure OpenAI, etc.)</option></select>
   <input id="iaClave" type="password" placeholder="Clave de API" autocomplete="new-password" aria-label="Clave de API">
   <div class="fila" style="gap:6px"><input id="iaModelo" placeholder="Modelo" autocomplete="off" aria-label="Modelo"><input id="iaBase" placeholder="https://…/v1" autocomplete="off" aria-label="URL base" hidden></div>
   <div class="seg" id="iaModo" style="margin:6px 0"><button type="button" data-v="apagado" class="on">Apagada</button><button type="button" data-v="manual">Solo con /ia</button><button type="button" data-v="respaldo">Respaldo</button><button type="button" data-v="siempre">Siempre</button></div>
@@ -932,7 +932,7 @@ function modoIa(m){ IAMODO=m; for(const b of $('iaModo').children) b.classList.t
 for(const b of $('iaModo').children) b.onclick=()=>modoIa(b.dataset.v); modoIa('apagado');
 function provIa(){ const p=$('iaProv').value, d=IAPROV.find(x=>x.id===p); $('iaBase').hidden=p!=='compatible';
   $('iaModelo').placeholder=d&&d.modelo?`Modelo (por defecto ${d.modelo})`:'Modelo';
-  $('iaClave').placeholder=p==='gemini'?'Clave de API (AIza…, de aistudio.google.com)':p==='openai'?'Clave de API (sk-…, de platform.openai.com)':'Clave de API' }
+  $('iaClave').placeholder='Clave de API'+({gemini:' (de aistudio.google.com)',openai:' (de platform.openai.com)',nvidia:' (de build.nvidia.com)'}[p]||'') }
 $('iaProv').onchange=provIa;
 async function pintarIa(){ try{ const c=await api('/v1/admin/ia-externa'); IAPROV=c.proveedores;
     if(c.proveedor){ $('iaProv').value=c.proveedor; $('iaModelo').value=c.modelo||''; $('iaBase').value=c.proveedor==='compatible'?c.base_url:'' }

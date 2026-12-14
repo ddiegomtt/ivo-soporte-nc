@@ -131,7 +131,7 @@ public sealed class ConfigVentana : Window
         secciones.Add(("seguridad", "Privacidad y seguridad", "\uE72E", "Acento", "contraseña verificación 2fa dispositivos sesión privacidad", Seguridad, false, false));
         secciones.Add(("usuarios", "Usuarios", "\uE716", "Acento", "usuarios permisos acceso enlace invitación admin", Usuarios, true, true));
         secciones.Add(("correo", "Correo, SMS y WhatsApp", "\uE715", "Celeste", "correo brevo smtp envío sms whatsapp celular", Correo, true, false));
-        secciones.Add(("ia", "IA externa", "\uE945", "Morado", "ia externa chatgpt openai gemini google copilot nube api modelo potencia respaldo", IaExterna, true, false));
+        secciones.Add(("ia", "IA externa", "\uE945", "Morado", "ia externa chatgpt openai gemini google nvidia nemotron copilot nube api modelo potencia respaldo", IaExterna, true, false));
         secciones.Add(("sistema", "Estado del servidor", "\uE9D9", "Bien", "servidor ram cpu disco memoria modelo upgrade optimizar", Sistema, true, false));
         secciones.Add(("bitacora", "Bitácora", "\uE81C", "Gris", "bitácora auditoría registro", Bitacora, true, false));
         secciones.Add(("acerca", "Acerca de IVO", "\uE946", "Gris", "versión actualizar acerca registro", Acerca, false, true));
@@ -752,7 +752,7 @@ public sealed class ConfigVentana : Window
     {
         var sp = new StackPanel();
         var c = await app.Api.Get("/v1/admin/ia-externa");
-        sp.Children.Add(Portada("\uE945", "Morado", "IA externa", "Complementa al modelo local con ChatGPT, Gemini u otra IA compatible. " +
+        sp.Children.Add(Portada("\uE945", "Morado", "IA externa", "Complementa al modelo local con ChatGPT, Gemini, Nemotron u otra IA compatible. " +
             "Lo que se le pregunta (y los resultados de herramientas como el inventario) sale a la empresa del proveedor. " +
             "Las herramientas corren en el servidor de IVO y las aprobaciones siguen siendo humanas."));
         string prov = c.S("proveedor").Length > 0 ? c.S("proveedor") : "gemini";
@@ -777,8 +777,8 @@ public sealed class ConfigVentana : Window
         string estado = c.B("activa") ? $"Activa con {c.S("proveedor_nombre")} ({c.S("modelo")}) · {c.I("usadas_hoy")} de {c.I("limite_diario")} consultas hoy" : "Apagada";
         sp.Children.Add(Ui.Bloque(null, null, Fila("Estado", null, Valor(estado))));
         sp.Children.Add(Ui.Bloque("Proveedor", null,
-            Fila("Proveedor", null, Lista([("gemini", "Gemini (Google)"), ("openai", "ChatGPT (OpenAI)"), ("compatible", "Otra compatible con OpenAI")], prov, v => { prov = (string)v; Ver(); }, 230)),
-            Fila("Clave de API", c.B("con_clave") ? "Guardada. Déjala vacía para conservarla." : "Gemini: AIza… (aistudio.google.com) · OpenAI: sk-… (platform.openai.com)", clave),
+            Fila("Proveedor", null, Lista([("gemini", "Gemini (Google)"), ("openai", "ChatGPT (OpenAI)"), ("nvidia", "Nemotron 3 Ultra (NVIDIA)"), ("compatible", "Otra compatible con OpenAI")], prov, v => { prov = (string)v; Ver(); }, 230)),
+            Fila("Clave de API", c.B("con_clave") ? "Guardada. Déjala vacía para conservarla." : "Gemini: aistudio.google.com · OpenAI: platform.openai.com · NVIDIA: build.nvidia.com", clave),
             Fila("Modelo", "Vacío = el recomendado del proveedor", modelo),
             fBase));
         sp.Children.Add(Ui.Bloque("Cuándo se usa", null,
