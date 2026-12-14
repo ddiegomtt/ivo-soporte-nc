@@ -133,6 +133,14 @@ public sealed class Api
     }
 
     public async Task<byte[]> Descargar(string url, CancellationToken ct = default) => await http.GetByteArrayAsync(url, ct);
+
+    /// <summary>Archivo del servidor con la sesión del usuario (p. ej. el inventario en Excel).</summary>
+    public async Task<byte[]> Bytes(string ruta, CancellationToken ct = default)
+    {
+        using var resp = await http.SendAsync(Req(HttpMethod.Get, ruta, null, null), ct);
+        if (!resp.IsSuccessStatusCode) throw new ApiError(((int)resp.StatusCode).ToString(), (int)resp.StatusCode);
+        return await resp.Content.ReadAsByteArrayAsync(ct);
+    }
 }
 
 public static class J

@@ -83,6 +83,11 @@ CREATE TABLE IF NOT EXISTS excel_acks (
     PRIMARY KEY (solicitud_id, op_index)
 );
 
+CREATE TABLE IF NOT EXISTS ticket_envios (            -- resultado del agente Aranda del PC
+    solicitud_id TEXT, op_index INTEGER, ok INTEGER, numero TEXT, detalle TEXT, ts TEXT DEFAULT (datetime('now')),
+    PRIMARY KEY (solicitud_id, op_index)
+);
+
 CREATE TABLE IF NOT EXISTS borradores (
     id TEXT PRIMARY KEY,
     usuario TEXT NOT NULL,             -- en qué Outlook se crea (agente de ese usuario)
@@ -250,7 +255,9 @@ def connect(path: Path | None = None) -> Conexion:
 # Columnas nuevas en tablas que ya existen en bases instaladas (CREATE IF NOT EXISTS no las agrega)
 _COLUMNAS = {"usuarios": {"totp_secreto": "TEXT", "totp_activo": "INTEGER NOT NULL DEFAULT 0",
                           "totp_ultimo": "INTEGER NOT NULL DEFAULT 0", "pass_hash": "TEXT",
-                          "pass_cambiada": "TEXT", "telefono": "TEXT"}}
+                          "pass_cambiada": "TEXT", "telefono": "TEXT"},
+             # procedimiento de punta a punta (app/flujos.py): qué flujo, en qué paso y sus datos (sin RUT)
+             "casos": {"flujo": "TEXT", "paso": "TEXT", "flujo_datos": "TEXT"}}
 
 
 def _migrar(con: sqlite3.Connection) -> None:

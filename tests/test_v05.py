@@ -125,7 +125,8 @@ def test_chat_borrador_y_limite_iteraciones(con):  # noqa: F811
     ctx = assistant.Ctx(con, "diego.morales@aiep.cl", ALL, "movil")
     out = assistant.chat(ctx, "pide autorización", client=fake)
     assert out["acciones"][0]["resultado"]["para"] == ["Michael.Arce@aiep.cl"]
-    assert len(out["acciones"]) == assistant.MAX_ITER
+    # v0.21: la llamada repetida (buscar_equipo «x» otra vez) corta el bucle en vez de gastar todas las vueltas
+    assert [a["herramienta"] for a in out["acciones"]] == ["generar_borrador", "buscar_equipo"]
     assert drafts.pending_for(con, "diego.morales@aiep.cl")[0]["plantilla"] == "autorizacion"
     assert drafts.pending_for(con, "jean.soto@aiep.cl") == []        # cada uno ve solo los suyos
 
@@ -206,10 +207,10 @@ def test_outlook_agent_nuevo_y_respuesta():
 
 
 def test_outlook_agent_solo_envia_correo_de_acceso():
-    """Excepción única (12/12): solo enviar_invitacion llama a Send; create_draft nunca envía."""
+    """Excepciones (12/12 y 14/12): solo enviar_invitacion y enviar_formulario_gd llaman a Send; create_draft nunca."""
     import ast
     src = (ROOT / "deploy/windows/outlook_agent.py").read_text(encoding="utf-8")
     llamadas = [(f.name, n) for f in ast.walk(ast.parse(src)) if isinstance(f, ast.FunctionDef)
                 for n in ast.walk(f) if isinstance(n, ast.Call) and getattr(n.func, "attr", "") == "Send"]
-    assert [nombre for nombre, _ in llamadas] == ["enviar_invitacion"]
-    assert src.count(".Send(") == 1
+    assert [nombre for nombre, _ in llamadas] == ["enviar_invitacion", "enviar_formulario_gd"]   # Diego 12/12 y 14/12
+    assert src.count(".Send(") == 2

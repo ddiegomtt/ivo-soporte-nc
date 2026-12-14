@@ -249,6 +249,100 @@ python deploy\windows\teams_agent.py        # chat consigo mismo en Teams
 - Endpoints: `GET/PUT/DELETE /v1/admin/ia-externa`, `POST /v1/admin/ia-externa/probar`, `GET /v1/ia-externa`.
   La VM necesita salida HTTPS (443) a `generativelanguage.googleapis.com`, `api.openai.com` o `integrate.api.nvidia.com`.
 
+## 5g. Si el agente de Outlook no responde (v0.20.4)
+
+El chat dice la causa: el agente nunca se conectó, dejó de conectarse (con la hora), tomó la búsqueda y no terminó
+(se le dan 150 s más) u Outlook clásico no abre (el Outlook nuevo, `olk.exe`, no tiene COM). Diagnóstico en el PC:
+
+```powershell
+Get-ScheduledTask -TaskPath '\IVO\' | Get-ScheduledTaskInfo | Format-Table TaskName,LastRunTime,LastTaskResult
+Get-Process ivo-agentes,OUTLOOK,olk -ErrorAction SilentlyContinue | Format-Table Name,Id,StartTime
+Get-Content "$env:LOCALAPPDATA\IVO\agente-outlook.log" -Tail 25
+Start-ScheduledTask -TaskPath '\IVO\' -TaskName 'Outlook'
+```
+
+Al abrirse, la app relanza las tareas `\IVO\Outlook` y `\IVO\AD` (si el agente moría, no volvía hasta el próximo
+inicio de sesión). Las primeras líneas de cada registro (`agente-outlook.log`, `agente-ad.log`) dicen URL, IP resuelta,
+TCP y HTTPS con tiempos. Para probar solo la conexión, con el mismo exe:
+
+```powershell
+& "$env:LOCALAPPDATA\Programs\IVO\agentes\ivo-agentes.exe" diagnostico
+Get-Content "$env:LOCALAPPDATA\IVO\agente-diagnostico.log" -Tail 8
+```
+
+## 5h. Revisar correos de meses o un año (v0.20.5)
+
+«Lee todos los correos de aquí a un año atrás», «revisa los últimos 6 meses» o «correos del año pasado»: si el período
+pasa de 45 días, el chat no espera. El agente Outlook del PC recorre mes a mes (Bandeja con subcarpetas y Enviados),
+clasifica con las mismas reglas de los casos y avisa al terminar (burbuja y celular). «¿Cómo va la revisión?» da el
+avance. Al servidor llegan solo conteos por mes y tipo, remitentes frecuentes y hasta 15 destacados (fecha, remitente,
+asunto); ningún cuerpo. El resumen queda 24 h y se borra.
+
+- Requisitos: PC encendido con Outlook clásico (el nuevo no tiene COM). Mientras revisa, el agente sigue atendiendo
+  borradores y búsquedas cortas (avanza por tramos de 1 s).
+- Tiempo: ~20-50 ms por correo por COM: unos 5-30 min por año según el buzón. Correos solo en el servidor (no
+  descargados por el modo caché de Outlook) no se ven: subir «Correo para mantener sin conexión» a «Todo».
+- Si el PC deja de informar avance por 10 min, se da por detenida y se puede pedir de nuevo.
+- Endpoints: `GET /v1/correos/revision`, `POST /agent/busquedas/{id}/progreso`.
+
+## 5i. Chat más inteligente (v0.21)
+
+El modelo local (qwen3.5 de 2-4B en CPU, contexto 4096) fallaba en lo más común: se quedaba llamando la misma
+herramienta hasta «No pude cerrar la respuesta en pocos pasos», el historial (10 mensajes de hasta 4000 caracteres)
+más el esquema de 15 herramientas no cabía en el contexto, y la IA externa no entraba de respaldo si el local ya
+había leído algo. Cambios:
+
+- **Enrutador de intenciones** (`app/intenciones.py`): inventario (resumen, listas por marca/sede/estado/sin asignar,
+  «¿quién tiene la COM…?»), «qué tengo pendiente», «qué puedes hacer» y procedimientos se responden con código y datos
+  reales, al instante. Usa el tema de la conversación: «¿puedo verlo?» después del inventario ofrece el Excel.
+- **Procedimientos de la Guía de Soporte NC** (`app/conocimiento.py`): «cómo hago una devolución», «a quién va la GD»…
+- **Inventario visible**: `GET /v1/equipos/exportar` (Excel con filtros); el chat muestra «Descargar inventario en Excel».
+- **El modelo recibe solo las herramientas que vienen al caso** (2-4 en vez de 15) y ninguna en dudas generales de
+  soporte; historial corto (6 mensajes, 700 caracteres); si repite una llamada o se le acaban las vueltas, se le pide
+  una respuesta final sin herramientas con lo que ya tiene.
+- **IA externa de respaldo** también cuando el local solo leyó (nunca si creó algo, para no duplicar).
+- **Evaluación** (`app/evaluacion.py`): 33 preguntas reales de soporte. `pytest` mide el enrutador (100 %); en vivo:
+  `python -m app.evaluacion --url https://ivo.lan --clave <X-API-Key>` da la tasa de respuestas útiles y los tiempos,
+  para comparar modelos (4b ↔ 2b) o prompts.
+
+## 5j. Asignación de punta a punta (v0.22)
+
+`/asignar <COM o serie> a <correo o nombre>` (o `/asigna`) abre un caso que avanza solo con cada respuesta que
+llega a la Bandeja (agente Outlook → `/agent/correos` → `app/flujos.py`). Solo envía el formulario de GD (Diego,
+14/12); lo demás queda como borrador o solicitud con compuerta.
+
+| Paso | Ivo deja | Avanza cuando llega |
+|---|---|---|
+| 1 autorización | borrador «Autorización entrega de equipo <Nombre>» a Michael Arce, CC SoporteNC, ServiciosTI, R. Villalobos | respuesta de Michael con «Autorizado» en el mismo hilo |
+| 2 datos | envía en el hilo al colaborador el formulario de la GD (nombre, equipo, serie, AF ya puestos); si falta el AF o el modelo, o el hilo tiene externos, queda como borrador | respuesta del colaborador con cargo, jefatura y sede |
+| 3 ticket | solicitud por aprobar: ticket Aranda «Administración / Guía de despacho» (asignado a José Adames) + fila del inventario | «Requerimiento N° NNNNNN asignado» con la serie o el AF |
+| 4 AF | aviso | «requerimiento atendido» → caso hecho (si AF pregunta por otro equipo, avisa: proc. 6) |
+
+Lo que falta (cargo, AF…) va marcado `[COMPLETAR …]` y en una nota amarilla que se borra antes de enviar. El RUT
+no se guarda nunca: el colaborador lo escribe y se copia al ticket desde su correo. Quien autoriza se cambia con
+`IVO_AUTORIZAN` (por defecto michael.arce@aiep.cl). `/pendientes` muestra en qué paso va cada caso.
+
+## 5k. Tickets a Aranda desde el PC (v0.23)
+Tras `/aprobar`, el ticket (GD o respaldo) queda en `tickets_outbox`. El **agente Aranda** del PC del usuario
+(`ivo-agentes.exe aranda`, tarea programada `\IVO\Aranda`) lo pide en `GET /agent/tickets` (solo los suyos y sin RUT),
+abre mesadeayuda.aiep.cl con Edge sin ventana (GD en el portal de clientes USDKV8; respaldo, cambio y
+préstamo en el portal de especialista ASDKV8, grupo SOPORTE NIVEL CENTRAL, urgencia LOW) con Playwright y perfil propio en
+`%LOCALAPPDATA%\IVO\aranda\perfil`), llena el formulario y devuelve el número (`POST /agent/tickets/ack`): el caso
+queda con `ticket_ref` y pasa a «esperando AF».
+- Configuración: copiar `deploy/windows/aranda.ejemplo.json` a `%APPDATA%\IVO\aranda.json` (un formulario por portal,
+  selectores del levantamiento del 14/12/2026). Con el archivo presente, IVO registra la tarea al iniciar.
+- RUT (decisión de Diego, 14/12): Aranda lo exige en la GD. El servidor nunca lo tiene; el agente lo lee de la respuesta
+  del colaborador en el Outlook del PC (valida el dígito verificador), lo escribe en el campo y lo tapa en las capturas.
+- La devolución va por correo, no por Aranda: no está en el catálogo.
+- Categorías: solo las del catálogo del servidor (`data/aranda_categorias.json`, ejemplo en `deploy/aranda_categorias.ejemplo.json`):
+  por cada categoría de Ivo, la ruta en Aranda, grupo, datos obligatorios y campos fijos. Si un ticket no encaja, no se sube:
+  queda pendiente y Ivo avisa qué falta o pregunta qué categoría usar. `/ticket categorias` las lista.
+- `"modo": "prueba"` (por defecto) llena y saca captura sin enviar; `ivo-agentes.exe aranda --prueba` hace una pasada en seco.
+- Sesión: `ivo-agentes.exe aranda --login` abre Edge con ventana para iniciar sesión (SSO/MFA). IVO no guarda la clave.
+  Si Aranda pide sesión, el ticket queda pendiente y llega un aviso con la causa (uno por causa, no por reintento).
+- Si hizo clic en Enviar y no leyó el número, no reintenta (evita duplicados) y avisa para revisar Aranda.
+- Capturas de cada intento en `%LOCALAPPDATA%\IVO\aranda\capturas` (últimas 40, solo locales). Log en `agente-aranda.log`.
+
 ## 6. Supuestos y pendientes
 
 | # | Supuesto / pendiente | Impacto |

@@ -16,7 +16,7 @@ import asyncio
 
 from app import approvals, assistant, casos, comandos, db, drafts, executors, files, notify, prefs
 from app import recordatorios as rec
-from app import actualizador, ad, buzon, correo_smtp, ia_externa, mensajes, ms_login, security, usuarios
+from app import actualizador, ad, aranda, buzon, correo_smtp, ia_externa, mensajes, ms_login, security, usuarios
 from app.fechas import TZ
 from app.config import settings
 from app.version import VERSION
@@ -763,6 +763,19 @@ def buscar(q: str, user: User):
     return [dict(r) for r in rows]
 
 
+@app.get("/v1/equipos/exportar")
+def exportar_equipos(user: Chat):
+    """Inventario completo en Excel (lo pide el chat: «descarga el inventario»)."""
+    from datetime import date
+
+    from fastapi.responses import Response
+
+    from app import inventario
+    nombre = f"Inventario_IVO_{date.today():%Y%m%d}.xlsx"
+    return Response(inventario.exportar_xlsx(con), headers={"Content-Disposition": f'attachment; filename="{nombre}"'},
+                    media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+
 # --- Borradores de correo (Outlook del usuario, nunca se envían) -------------
 @app.get("/v1/plantillas")
 def plantillas(user: User):
@@ -1040,13 +1053,28 @@ def busquedas_pendientes(user: Lector):
 class BusquedaRes(BaseModel):
     resultados: list[dict] = []
     error: str = ""
+    resumen: dict | None = None          # revisión larga: solo conteos y destacados, armados en el PC
 
 
 @app.post("/agent/busquedas/{bid}")
 def busqueda_resultado(bid: str, r: BusquedaRes, user: Lector):
-    if not buzon.responder(con, user, bid, r.resultados, r.error):
+    if not buzon.responder(con, user, bid, r.resultados, r.error, r.resumen):
         raise HTTPException(404, "búsqueda no existe")
     return {"ok": True}
+
+
+@app.post("/agent/busquedas/{bid}/progreso")
+def busqueda_progreso(bid: str, avance: dict, user: Lector):
+    if not buzon.progreso(con, user, bid, avance):
+        raise HTTPException(404, "revisión no existe")
+    return {"ok": True}
+
+
+@app.get("/v1/correos/revision")
+def correos_revision(user: Chat):
+    """Estado o resultado de la última revisión larga (meses o un año) de correos del usuario."""
+    est = buzon.estado_revision(con, user)
+    return est | {"texto": buzon.texto_revision(est)}
 
 
 # --- Active Directory a pedido del chat (lo consulta el agente AD del PC del usuario, con RSAT) ---
@@ -1151,6 +1179,31 @@ def push_expo(t: ExpoTokenIn, user: Chat):
         notify.registrar_expo(con, user, t.token, t.plataforma)
     except ValueError as e:
         raise HTTPException(422, str(e)) from e
+    return {"ok": True}
+
+
+# --- Agente Aranda (navegador en segundo plano en el PC del usuario) ---------
+@app.get("/agent/tickets")
+def tickets_pendientes(user: Redactor):
+    """Solo tickets ya aprobados (/aprobar) de las solicitudes de este usuario, sin RUT."""
+    return aranda.pendientes(con, user)
+
+
+class TicketAck(BaseModel):
+    solicitud_id: str
+    op_index: int
+    payload_hash: str
+    ok: bool
+    numero: str = ""
+    detalle: str = ""
+    reintentar: bool = True
+
+
+@app.post("/agent/tickets/ack")
+def tickets_ack(a: TicketAck, user: Redactor):
+    if not aranda.registrar(con, user, a.solicitud_id, a.op_index, a.payload_hash, a.ok, a.numero, a.detalle[:300],
+                            a.reintentar):
+        raise HTTPException(409, "hash no coincide")
     return {"ok": True}
 
 
