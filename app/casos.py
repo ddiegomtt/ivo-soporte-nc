@@ -33,21 +33,22 @@ def evento(con: sqlite3.Connection, caso_id: str, usuario: str | None, ev: str, 
 def crear(con: sqlite3.Connection, *, tipo: str, titulo: str, detalle: str = "", solicitante: str = "",
           prioridad: str = "normal", origen: str = "manual", origen_ref: str | None = None,
           conversacion: str | None = None, ticket_ref: str | None = None, confianza: float | None = None,
-          usuario: str | None = None, avisar: bool = True) -> str:
+          usuario: str | None = None, avisar: bool = True, naturaleza: str | None = None) -> str:
     if tipo not in ETIQUETA:
         raise CasoError(f"tipo inválido: {tipo}")
     if prioridad not in PRIORIDADES:
         raise CasoError(f"prioridad inválida: {prioridad}")
     cid = uuid.uuid4().hex[:10]
     con.execute("INSERT INTO casos(id, tipo, titulo, detalle, solicitante, prioridad, origen, origen_ref, conversacion,"
-                " ticket_ref, confianza, asignado_a) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                " ticket_ref, confianza, asignado_a, naturaleza) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (cid, tipo, redact_secrets(titulo)[:300], redact_secrets(detalle)[:4000], solicitante, prioridad,
-                 origen, origen_ref, conversacion, ticket_ref, confianza, None))
-    evento(con, cid, usuario, "creado", f"{origen} · {ETIQUETA[tipo]}")
+                 origen, origen_ref, conversacion, ticket_ref, confianza, None, naturaleza))
+    clase = "Consulta · " if naturaleza == "consulta" else ("Seguimiento · " if naturaleza == "seguimiento" else "")
+    evento(con, cid, usuario, "creado", f"{origen} · {clase}{ETIQUETA[tipo]}")
     if avisar:
         icono = "‼️ " if prioridad == "urgente" else ""
-        notify.publicar(con, f"{icono}{ETIQUETA[tipo]}", titulo[:140], cid, push_titulo=f"{icono}Nuevo caso: {ETIQUETA[tipo]}",
-                        tipo=tipo)
+        notify.publicar(con, f"{icono}{clase}{ETIQUETA[tipo]}", titulo[:140], cid,
+                        push_titulo=f"{icono}{'Nueva consulta' if clase else 'Nuevo caso'}: {ETIQUETA[tipo]}", tipo=tipo)
     return cid
 
 
@@ -73,7 +74,12 @@ def ingerir_correo(con: sqlite3.Connection, *, message_id: str, asunto: str, rem
     if not previo and cl.ticket_ref:
         previo = con.execute(f"SELECT * FROM casos WHERE ticket_ref=? AND estado IN {ABIERTOS} "
                              "ORDER BY creado_en DESC LIMIT 1", (cl.ticket_ref,)).fetchone()
-    if previo:
+    if previo and cl.naturaleza == "resuelto":       # «ya quedó»: no se reabre; se ofrece cerrarlo
+        caso_id, accion = previo["id"], "resuelto"
+        evento(con, caso_id, None, "correo", f"{remitente} indica que quedó resuelto: {asunto}")
+        notify.publicar(con, "Dicen que ya quedó resuelto", f"{asunto[:110]} · ¿lo cierro?", caso_id,
+                        push_titulo="Un caso abierto quedó resuelto", tipo="respuesta")
+    elif previo:
         caso_id, accion = previo["id"], "actualizado"
         evento(con, caso_id, None, "correo", f"{remitente}: {asunto}")
         if previo["estado"] == "esperando":
@@ -85,11 +91,11 @@ def ingerir_correo(con: sqlite3.Connection, *, message_id: str, asunto: str, rem
         caso_id = crear(con, tipo=cl.tipo, titulo=asunto or "(sin asunto)", detalle=cuerpo,
                         solicitante=correo_afectado(remitente, cuerpo), prioridad=cl.prioridad, origen="correo",
                         origen_ref=message_id, conversacion=conversacion or None, ticket_ref=cl.ticket_ref,
-                        confianza=cl.confianza)
+                        confianza=cl.confianza, naturaleza=cl.naturaleza)
         accion = "creado"
     con.execute("INSERT INTO correos_vistos(message_id, caso_id) VALUES (?,?)", (message_id, caso_id))
     return {"accion": accion, "caso_id": caso_id, "tipo": cl.tipo, "prioridad": cl.prioridad,
-            "confianza": cl.confianza, "fuente": cl.fuente}
+            "confianza": cl.confianza, "fuente": cl.fuente, "naturaleza": cl.naturaleza}
 
 
 def obtener(con: sqlite3.Connection, cid: str) -> dict:
@@ -102,7 +108,7 @@ def obtener(con: sqlite3.Connection, cid: str) -> dict:
 
 def listar(con: sqlite3.Connection, estado: str = "abiertos", tipo: str = "", asignado: str = "",
            limite: int = 50) -> list[dict]:
-    q, args = "SELECT id, tipo, titulo, solicitante, estado, prioridad, asignado_a, ticket_ref, solicitud_id, paso, " \
+    q, args = "SELECT id, tipo, naturaleza, titulo, solicitante, estado, prioridad, asignado_a, ticket_ref, solicitud_id, paso, " \
               "creado_en, actualizado_en FROM casos WHERE 1=1", []
     if estado == "abiertos":
         q += f" AND estado IN {ABIERTOS}"

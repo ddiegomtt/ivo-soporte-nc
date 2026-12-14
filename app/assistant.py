@@ -592,7 +592,8 @@ def chat(ctx: Ctx, mensaje: str, historial: list[dict] | None = None, client: ht
     if acciones and acciones[0]["herramienta"] == "resumen_correos":
         return _resumir_correos(ctx, sistema, hist, mensaje, previo, acciones, client, own)
     entrada = previo + _preambulo(ctx, mensaje)
-    if ia_externa.debe_usar(ctx.con, "siempre"):
+    if ia_externa.debe_usar(ctx.con, "siempre") or (ia_externa.pide_razonar(mensaje)
+                                                    and ia_externa.debe_usar(ctx.con, "analisis")):
         ext = _externa(ctx, sistema, hist, entrada, acciones)
         if "error" not in ext:
             if own:
