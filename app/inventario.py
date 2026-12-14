@@ -176,3 +176,57 @@ def estadisticas(con) -> dict:
     return {"total": tot, "asignados": asign, "sin_asignar": tot - asign, "por_estado": por("estado"),
             "por_marca": por("marca"), "por_sede": por("sede"),
             "ultima_importacion": con.execute("SELECT max(importado_en) FROM equipos").fetchone()[0]}
+
+
+_FILTROS = ("marca", "modelo", "estado", "sede", "colaborador")
+
+
+def valores(con, campo: str, limite: int = 60) -> list[str]:
+    """Valores distintos de un campo (para reconocer «los Lenovo», «sede Viña» en una pregunta)."""
+    assert campo in _FILTROS
+    return [r[0] for r in con.execute(
+        f"SELECT {campo} FROM equipos WHERE coalesce({campo},'')<>'' GROUP BY 1 ORDER BY count(*) DESC LIMIT ?",
+        (limite,))]
+
+
+def listar(con, limite: int = 15, asignado: bool | None = None, **filtros) -> dict:
+    """Equipos filtrados por marca/modelo/estado/sede/colaborador (contiene, sin mayúsculas) y asignado sí/no."""
+    cond, args = [], []
+    for k, v in filtros.items():
+        if k in _FILTROS and v:
+            cond.append(f"lower(coalesce({k},'')) LIKE ?")
+            args.append(f"%{str(v).lower()}%")
+    if asignado is not None:
+        cond.append("coalesce(colaborador,'')<>''" if asignado else "coalesce(colaborador,'')=''")
+    where = (" WHERE " + " AND ".join(cond)) if cond else ""
+    total = con.execute(f"SELECT count(*) FROM equipos{where}", args).fetchone()[0]
+    rows = con.execute(f"SELECT af, serie, marca, modelo, estado, colaborador, sede FROM equipos{where} "
+                       "ORDER BY marca, modelo, af LIMIT ?", (*args, limite)).fetchall()
+    por_modelo = [dict(r) for r in con.execute(
+        f"SELECT coalesce(nullif(modelo,''),'(sin modelo)') AS valor, count(*) AS n FROM equipos{where} "
+        "GROUP BY 1 ORDER BY n DESC LIMIT 6", args)]
+    return {"total": total, "equipos": [dict(r) for r in rows], "por_modelo": por_modelo,
+            "filtros": {k: v for k, v in filtros.items() if v} | ({} if asignado is None else {"asignado": asignado})}
+
+
+def exportar_xlsx(con) -> bytes:
+    """Toda la base de equipos en un Excel con filtros y encabezado fijo, para verla completa."""
+    from io import BytesIO
+
+    from openpyxl import Workbook
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Equipos"
+    cols = ("af", "serie", "marca", "modelo", "estado", "colaborador", "correo", "cargo", "sede", "ubicacion",
+            "fuente", "importado_en")
+    ws.append(["COM / AF", "Serie", "Marca", "Modelo", "Estado", "Colaborador", "Correo", "Cargo", "Sede",
+               "Ubicación", "Origen", "Importado"])
+    for r in con.execute(f"SELECT {', '.join(cols)} FROM equipos ORDER BY marca, modelo, af"):
+        ws.append([r[c] for c in cols])
+    ws.auto_filter.ref = ws.dimensions
+    ws.freeze_panes = "A2"
+    for letra, ancho in zip("ABCDEFGHIJKL", (14, 16, 10, 22, 12, 26, 30, 22, 14, 14, 18, 18)):
+        ws.column_dimensions[letra].width = ancho
+    out = BytesIO()
+    wb.save(out)
+    return out.getvalue()

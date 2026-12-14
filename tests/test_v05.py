@@ -125,7 +125,8 @@ def test_chat_borrador_y_limite_iteraciones(con):  # noqa: F811
     ctx = assistant.Ctx(con, "diego.morales@aiep.cl", ALL, "movil")
     out = assistant.chat(ctx, "pide autorización", client=fake)
     assert out["acciones"][0]["resultado"]["para"] == ["Michael.Arce@aiep.cl"]
-    assert len(out["acciones"]) == assistant.MAX_ITER
+    # v0.21: la llamada repetida (buscar_equipo «x» otra vez) corta el bucle en vez de gastar todas las vueltas
+    assert [a["herramienta"] for a in out["acciones"]] == ["generar_borrador", "buscar_equipo"]
     assert drafts.pending_for(con, "diego.morales@aiep.cl")[0]["plantilla"] == "autorizacion"
     assert drafts.pending_for(con, "jean.soto@aiep.cl") == []        # cada uno ve solo los suyos
 

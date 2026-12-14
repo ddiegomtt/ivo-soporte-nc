@@ -119,24 +119,24 @@ def test_respaldo_cuando_el_local_falla(con, monkeypatch):  # noqa: F811
                         {"respuesta": "Respuesta externa", "acciones": [], "motor": "Gemini (Google)"})
     # modo manual: el local falla y NO se usa la externa
     _activar(con, "manual")
-    r = assistant.chat(_ctx(con), "revisa el inventario de notebooks", client=_ollama_caido())
+    r = assistant.chat(_ctx(con), "cómo reparo el perfil de Outlook", client=_ollama_caido())
     assert "modelo local no respondió" in r["respuesta"] and not llamado
     # modo respaldo: entra la externa
     _activar(con, "respaldo")
-    r = assistant.chat(_ctx(con), "revisa el inventario de notebooks", client=_ollama_caido())
+    r = assistant.chat(_ctx(con), "cómo reparo el perfil de Outlook", client=_ollama_caido())
     assert r["respuesta"] == "Respuesta externa" and r["motor"] and llamado
 
 
 def test_siempre_y_vuelta_al_local_si_falla(con, monkeypatch):  # noqa: F811
     _activar(con, "siempre")
     monkeypatch.setattr(ia_externa, "conversar", lambda *a, **k: {"respuesta": "Ext", "acciones": [], "motor": "G"})
-    assert assistant.chat(_ctx(con), "revisa el inventario de notebooks", client=_ollama_caido())["respuesta"] == "Ext"
+    assert assistant.chat(_ctx(con), "cómo reparo el perfil de Outlook", client=_ollama_caido())["respuesta"] == "Ext"
 
     def falla(*a, **k):
         raise ia_externa.IaError("sin red")
     monkeypatch.setattr(ia_externa, "conversar", falla)
     ok = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200, json={"message": {"content": "Local"}})))
-    r = assistant.chat(_ctx(con), "revisa el inventario de notebooks", client=ok)
+    r = assistant.chat(_ctx(con), "cómo reparo el perfil de Outlook", client=ok)
     assert r["respuesta"].startswith("Local") and "sin red" in r["respuesta"] and "motor" not in r
 
 

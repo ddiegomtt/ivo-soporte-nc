@@ -285,6 +285,26 @@ asunto); ningún cuerpo. El resumen queda 24 h y se borra.
 - Si el PC deja de informar avance por 10 min, se da por detenida y se puede pedir de nuevo.
 - Endpoints: `GET /v1/correos/revision`, `POST /agent/busquedas/{id}/progreso`.
 
+## 5i. Chat más inteligente (v0.21)
+
+El modelo local (qwen3.5 de 2-4B en CPU, contexto 4096) fallaba en lo más común: se quedaba llamando la misma
+herramienta hasta «No pude cerrar la respuesta en pocos pasos», el historial (10 mensajes de hasta 4000 caracteres)
+más el esquema de 15 herramientas no cabía en el contexto, y la IA externa no entraba de respaldo si el local ya
+había leído algo. Cambios:
+
+- **Enrutador de intenciones** (`app/intenciones.py`): inventario (resumen, listas por marca/sede/estado/sin asignar,
+  «¿quién tiene la COM…?»), «qué tengo pendiente», «qué puedes hacer» y procedimientos se responden con código y datos
+  reales, al instante. Usa el tema de la conversación: «¿puedo verlo?» después del inventario ofrece el Excel.
+- **Procedimientos de la Guía de Soporte NC** (`app/conocimiento.py`): «cómo hago una devolución», «a quién va la GD»…
+- **Inventario visible**: `GET /v1/equipos/exportar` (Excel con filtros); el chat muestra «Descargar inventario en Excel».
+- **El modelo recibe solo las herramientas que vienen al caso** (2-4 en vez de 15) y ninguna en dudas generales de
+  soporte; historial corto (6 mensajes, 700 caracteres); si repite una llamada o se le acaban las vueltas, se le pide
+  una respuesta final sin herramientas con lo que ya tiene.
+- **IA externa de respaldo** también cuando el local solo leyó (nunca si creó algo, para no duplicar).
+- **Evaluación** (`app/evaluacion.py`): 33 preguntas reales de soporte. `pytest` mide el enrutador (100 %); en vivo:
+  `python -m app.evaluacion --url https://ivo.lan --clave <X-API-Key>` da la tasa de respuestas útiles y los tiempos,
+  para comparar modelos (4b ↔ 2b) o prompts.
+
 ## 6. Supuestos y pendientes
 
 | # | Supuesto / pendiente | Impacto |

@@ -1,0 +1,179 @@
+"""Enrutador de intenciones: lo frecuente se responde con código y datos, sin pasar por el modelo local.
+
+El modelo de 2-4B en CPU falla en lo que más se pregunta (inventario, «qué tengo pendiente», «cómo hago una
+devolución»): se queda llamando herramientas, se sale del contexto o inventa. Aquí esas preguntas se reconocen
+con reglas (incluido el tema de la conversación: «¿puedo verlo?» después del inventario) y se contestan
+al instante con cifras reales. Lo demás sigue al modelo, que recibe solo las herramientas que vienen al caso."""
+from __future__ import annotations
+
+import re
+import unicodedata
+
+from app import conocimiento, inventario
+
+
+def _n(t: str) -> str:
+    return unicodedata.normalize("NFKD", t or "").encode("ascii", "ignore").decode().lower()
+
+
+INV = re.compile(r"\b(inventarios?|equipos?|notebooks?|computador\w*|laptops?|pcs?|base de equipos|activos?|"
+                 r"maquinas?|portatiles?)\b")
+ACCION = re.compile(r"\b((?<!sin )asigna(r|le|lo)?|devuelv\w*|devolver|presta(r|le)?|cambia(r|le)?|entrega(r|le)?|"
+                    r"importa\w*|actualiza\w*|carga\w*)\b")
+COM = re.compile(r"\b((?:com|ntc)\s*-?\s*\d{3,})\b")
+SERIE = re.compile(r"\bserie\s*:?\s*([a-z0-9-]{5,})\b")
+RESUMEN = re.compile(r"\b(cuant[oa]s|total|resumen|estadistic\w*|que inventarios?|como esta el inventario|"
+                     r"inventarios? (tienes|hay|manejas)|que equipos (tienes|hay))\b")
+VER = re.compile(r"\b(ver(lo|la|los)?|veo|vea|visualiz\w*|descarg\w*|export\w*|bajar(lo)?|abrir(lo)?|excel|planilla|"
+                 r"listado completo|lista completa|todo el inventario|tabla|mostrar(lo)?|muestra\w*)\b")
+VER_FUERTE = re.compile(r"\b(visualiz\w*|descarg\w*|export\w*|excel|planilla|completo|completa|todo el inventario)\b")
+SIN_ASIGNAR = re.compile(r"\b(sin asignar|disponibles?|libres?|en bodega|en stock|sin usuario|sin colaborador)\b")
+ASIGNADOS = re.compile(r"\b(asignados|en uso|con usuario|con colaborador)\b")
+PENDIENTES = re.compile(r"\b(pendientes?|mis casos|casos abiertos|que tengo (que hacer|hoy|abierto)|mis tareas|"
+                        r"que hay por hacer)\b")
+CAPACIDADES = re.compile(r"(\bque (puedes|sabes) hacer\b|\ben que (me )?(puedes )?ayudar\b|\bpara que sirves\b|"
+                         r"\bque haces\b|^\W*(ayuda|help)\W*$|\bque funciones tienes\b)")
+# Pedidos que nombran un equipo pero piden otra cosa (correo, agenda, ticket, solicitud): van al modelo
+OTRA_COSA = re.compile(r"\b(correos?|mails?|outlook|bandeja|recuerd\w*|recordatorio|agend\w*|tickets?|casos?|"
+                       r"borrador|redact\w*|cambio|prestamo|devolucion|asignacion|aranda|ad|active directory)\b")
+SEGUIMIENTO = re.compile(r"^\W*(y|e|ok y|y que tal|y los|y las|y el|y la|solo|ahora)\b")
+
+CAPACIDADES_TXT = (
+    "Esto es lo que hago bien, escríbeme normal:\n"
+    "- **Inventario**: «cuántos equipos hay», «equipos HP sin asignar», «quién tiene la COM 12345», "
+    "«descarga el inventario en Excel».\n"
+    "- **Solicitudes**: «asigna la COM 123 a ana.perez@aiep.cl», devoluciones, cambios y préstamos (con foto de la "
+    "etiqueta). Quedan pendientes de aprobación.\n"
+    "- **Procedimientos**: «cómo hago una devolución», «a quién va la guía de despacho».\n"
+    "- **Casos y agenda**: «qué tengo pendiente», «recuérdame mañana 9:00…», «agenda el cambio del 15/12».\n"
+    "- **Correo**: «revisa los correos de ayer», borradores con las plantillas de AF.\n"
+    "- **Active Directory** (solo lectura): «¿está bloqueada juan.perez?», «cuentas bloqueadas».\n"
+    "- **Archivos**: adjunta un Excel/CSV/PDF y pregúntame por él.\n"
+    "Y dudas generales de soporte (Windows, Office, impresoras, red). Con /ayuda ves los comandos rápidos.")
+
+
+def tema_previo(hist: list[dict]) -> str:
+    """Tema de la última vuelta de la conversación (memoria corta para preguntas de seguimiento)."""
+    for m in reversed((hist or [])[-4:]):
+        c = _n(str(m.get("content", "")))
+        if INV.search(c) or "sin asignar" in c:
+            return "inventario"
+        if "devolucion" in c or "procedimiento" in c:
+            return "procedimiento"
+    return ""
+
+
+def _filtros(con, m: str) -> dict:
+    """Marca, sede, estado o modelo que se nombran en la pregunta y existen en la base."""
+    f: dict = {}
+    for campo in ("marca", "sede", "estado", "modelo"):
+        for v in inventario.valores(con, campo):
+            nv = _n(v).strip()
+            if len(nv) >= 2 and re.search(rf"\b{re.escape(nv)}s?\b", m):
+                f[campo] = v
+                break
+    if "estado" in f:                  # «en uso», «disponible» ya vienen en el estado: no sumar otra condición
+        return f
+    if SIN_ASIGNAR.search(m):
+        f["asignado"] = False
+    elif ASIGNADOS.search(m):
+        f["asignado"] = True
+    return f
+
+
+def _cuenta(lista: list[dict], n: int = 4) -> str:
+    return ", ".join(f"{x['valor']} {x['n']}" for x in lista[:n] if x["valor"] != "(sin dato)") or ""
+
+
+def texto_resumen(r: dict) -> str:
+    lineas = [f"Hay **{r['total']} equipos** en la base: {r['asignados']} asignados y {r['sin_asignar']} sin asignar."]
+    for nombre, clave in (("Por marca", "por_marca"), ("Por estado", "por_estado"), ("Por sede", "por_sede")):
+        if t := _cuenta(r[clave]):
+            lineas.append(f"{nombre}: {t}.")
+    if r.get("ultima_importacion"):
+        lineas.append(f"Última importación: {r['ultima_importacion'][:16]}.")
+    lineas.append("Si quieres verlo completo, pídeme «descarga el inventario en Excel».")
+    return "\n".join(lineas)
+
+
+def texto_lista(r: dict) -> str:
+    f = r["filtros"]
+    desc = " ".join(str(v) for k, v in f.items() if k != "asignado")
+    if "asignado" in f:
+        desc += " asignados" if f["asignado"] else " sin asignar"
+    if not r["total"]:
+        return f"No hay equipos{(' ' + desc.strip()) if desc.strip() else ''} en la base."
+    lineas = [f"Hay **{r['total']} equipos {desc.strip()}**."]
+    if len(r["por_modelo"]) > 1:
+        lineas.append("Por modelo: " + _cuenta(r["por_modelo"], 6) + ".")
+    for e in r["equipos"][:8]:
+        lineas.append(f"- {e['af'] or '—'} · {e['serie'] or '—'} · {(e['marca'] or '')} {(e['modelo'] or '')}".rstrip()
+                      + (f" · {e['colaborador']}" if e.get("colaborador") else ""))
+    if r["total"] > 8:
+        lineas.append(f"…y {r['total'] - 8} más. El listado completo está en el Excel del inventario.")
+    return "\n".join(lineas)
+
+
+def _out(texto: str, intencion: str, acciones: list | None = None) -> dict:
+    return {"respuesta": texto, "acciones": acciones or [], "intencion": intencion}
+
+
+def clasificar(con, mensaje: str, hist: list[dict] | None = None) -> tuple[str, dict]:
+    """(intención, datos) o ("", {}) si la pregunta va al modelo. Sin efectos: sirve para la evaluación."""
+    m = _n(mensaje).strip()
+    if not m or m.startswith("/"):
+        return "", {}
+    if CAPACIDADES.search(m):
+        return "capacidades", {}
+    if (clave := conocimiento.buscar(mensaje)) and not COM.search(m):
+        return "procedimiento", {"clave": clave}
+    if PENDIENTES.search(m) and not INV.search(m) and not ACCION.search(m):
+        return "pendientes", {}
+    accion = ACCION.search(m) or OTRA_COSA.search(m)
+    if (c := COM.search(m) or SERIE.search(m)) and not accion:
+        return "buscar_equipo", {"q": re.sub(r"\s|-", "", c.group(1)).upper()}
+    if accion:
+        return "", {}
+    tema = tema_previo(hist or [])
+    if not (INV.search(m) or (tema == "inventario" and (SEGUIMIENTO.search(m) or len(m) <= 60))):
+        return "", {}
+    f = _filtros(con, m)
+    if VER_FUERTE.search(m) or (VER.search(m) and not f):
+        return "exportar_inventario", {}
+    if f:
+        return "listar_equipos", f
+    if RESUMEN.search(m) or INV.search(m) and re.search(r"\b(inventario|base)\b", m):
+        return "inventario_resumen", {}
+    return "", {}
+
+
+def resolver(ctx, mensaje: str, hist: list[dict] | None = None) -> dict | None:
+    """Respuesta lista (sin modelo) o None si la pregunta debe ir al modelo."""
+    intencion, d = clasificar(ctx.con, mensaje, hist)
+    if not intencion:
+        return None
+    if intencion == "capacidades":
+        return _out(CAPACIDADES_TXT, intencion)
+    if intencion == "procedimiento":
+        return _out(conocimiento.texto(d["clave"]), intencion)
+    if intencion == "pendientes":
+        from app import comandos
+        return _out(comandos._pendientes(ctx, ""), intencion)
+    if intencion == "buscar_equipo":
+        from app import comandos
+        out = comandos._buscar(ctx, d["q"])
+        txt, acc = out if isinstance(out, tuple) else (out, [])
+        return _out(txt, intencion, acc)
+    if intencion == "inventario_resumen":
+        return _out(texto_resumen(inventario.estadisticas(ctx.con)), intencion)
+    if intencion == "listar_equipos":
+        r = inventario.listar(ctx.con, **d)
+        return _out(texto_lista(r), intencion, [{"herramienta": "listar_equipos", "resultado": r}])
+    if intencion == "exportar_inventario":
+        total = ctx.con.execute("SELECT count(*) FROM equipos").fetchone()[0]
+        if not total:
+            return _out("La base de equipos está vacía. Adjunta el Excel del inventario y pídeme importarlo.", intencion)
+        return _out(f"Te dejo el inventario completo (**{total} equipos**) en Excel, con filtros por columna. "
+                    "Tócalo abajo para descargarlo y abrirlo.", intencion,
+                    [{"herramienta": "exportar_inventario", "resultado": {"total": total, "ruta": "/v1/equipos/exportar"}}])
+    return None

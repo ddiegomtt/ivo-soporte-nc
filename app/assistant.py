@@ -11,7 +11,7 @@ import time
 
 import httpx
 
-from app import approvals, buzon, casos, drafts, estilo, files, ia_externa, prefs
+from app import approvals, buzon, casos, drafts, estilo, files, ia_externa, intenciones, prefs
 from app import sistema as maquina
 from app.config import settings
 from app.mail_templates import PLANTILLAS
@@ -21,7 +21,11 @@ from app.schemas import Extraccion, IdLeido
 
 log = logging.getLogger("jarvis.chat")
 NAME = os.getenv("ASSISTANT_NAME", "IVO")
-MAX_ITER = 5
+MAX_ITER = 4
+HIST_MENSAJES, HIST_CHARS = 6, 700   # memoria corta: con contexto 4096 el historial largo empujaba fuera las reglas
+# Herramientas que solo leen: si el modelo local se enreda tras usarlas, la IA externa puede reintentar sin duplicar nada
+LECTURA = {"buscar_equipo", "listar_equipos", "estadisticas_inventario", "analizar_archivo", "listar_casos",
+           "buscar_correos", "consultar_ad", "apps_m365"}
 MAX_TOOL_CHARS = 3500   # el modelo corre en CPU con contexto 4096: resultados largos lo dejan sin responder
 _CHARLA = __import__("re").compile(
     r"(?i)^\W*(hola|wena|buen[oa]s|hey|oe|oye|qu[eé] tal|c[oó]mo (est[aá]s|andas|va|te va)|gracias|vale|ok|dale|"
@@ -66,6 +70,9 @@ Reglas:
 - Correos: solo borradores con generar_borrador; nunca se envían desde aquí.
 - Nunca escribas RUT ni contraseñas.
 - Si falta un dato (destinatario, equipo), pregúntalo en vez de suponer.
+- No saludes ni repitas el nombre del usuario en cada respuesta: saluda solo si él saluda. Ve directo al punto.
+- Si una herramienta devuelve error, explica el error en una frase y qué hacer; no repitas la misma llamada.
+- Usa cada herramienta una vez por pregunta; con su resultado, responde.
 - Casos = lo que llegó por correo/Teams y lo que falta hacer. Usa listar_casos para "qué tengo pendiente",
   gestionar_caso para cambiar estado o anotar, y ticket_respaldo para dejar registro en Aranda de un soporte
   ya hecho (queda pendiente de aprobación).
@@ -162,6 +169,13 @@ TOOLS = [
         "name": "apps_m365", "description": "Apps de Microsoft 365/Office instaladas en el PC del usuario "
                                            "(versión, canal, arquitectura, Teams, OneDrive, Outlook nuevo).",
         "parameters": {"type": "object", "properties": {"equipo": {"type": "string"}}}}},
+    {"type": "function", "function": {
+        "name": "listar_equipos",
+        "description": "Lista y cuenta equipos del inventario filtrando por marca, modelo, estado, sede o "
+                       "colaborador, y por asignado (true) o sin asignar (false).",
+        "parameters": {"type": "object", "properties": {
+            "marca": {"type": "string"}, "modelo": {"type": "string"}, "estado": {"type": "string"},
+            "sede": {"type": "string"}, "colaborador": {"type": "string"}, "asignado": {"type": "boolean"}}}}},
     {"type": "function", "function": {
         "name": "estadisticas_inventario",
         "description": "Resumen de la base de equipos: total, asignados, sin asignar, por estado, marca y sede.",
@@ -304,6 +318,12 @@ def _estadisticas(ctx: Ctx) -> dict:
     return inventario.estadisticas(ctx.con)
 
 
+def _listar_equipos(ctx: Ctx, asignado: bool | None = None, **filtros) -> dict:
+    from app import inventario
+    return inventario.listar(ctx.con, asignado=asignado, **{k: v for k, v in filtros.items() if k in
+                                                            ("marca", "modelo", "estado", "sede", "colaborador")})
+
+
 def _correos(ctx: Ctx, texto: str = "", cuando: str = "", carpeta: str = "todos") -> dict:
     return buzon.buscar(ctx.con, ctx.user, texto, cuando, carpeta)
 
@@ -330,10 +350,42 @@ def texto_importacion(r: dict) -> str:
             f"\nPara aplicarlo: /aprobar {r['id']} {r['hash8']} (o el botón Aplicar).")
 
 
-HANDLERS = {"importar_inventario": _importar, "estadisticas_inventario": _estadisticas, "recordar": _recordar, "agendar": _agendar, "listar_casos": _listar_casos, "gestionar_caso": _gestionar, "ticket_respaldo": _ticket,
+HANDLERS = {"listar_equipos": _listar_equipos, "importar_inventario": _importar, "estadisticas_inventario": _estadisticas, "recordar": _recordar, "agendar": _agendar, "listar_casos": _listar_casos, "gestionar_caso": _gestionar, "ticket_respaldo": _ticket,
             "buscar_equipo": _buscar, "crear_solicitud": _crear, "generar_borrador": _borrador,
             "analizar_archivo": _analizar, "buscar_correos": _correos, "apps_m365": _apps,
             "consultar_ad": _ad}
+
+
+# Qué herramientas ofrecer según la pregunta: un modelo de 2-4B elige mucho mejor entre 2-4 que entre 15, y el
+# esquema de todas ocupaba ~2.000 de los 4.096 tokens de contexto.
+_GRUPOS = [
+    (r"\b(com|ntc|(?:com|ntc)\s*-?\d{3,}|serie|equipos?|notebooks?|inventario|marca|modelo|sede|computador\w*|pcs?|lenovo|hp|dell|apple)\b",
+     ("buscar_equipo", "listar_equipos", "estadisticas_inventario")),
+    (r"\b(asign\w*|devol\w*|devuelv\w*|prest\w*|cambi\w*|entreg\w*)\b", ("crear_solicitud", "buscar_equipo")),
+    (r"\b(borrador|redact\w*|plantilla|escrib\w* (un|el) correo|correo para)\b", ("generar_borrador",)),
+    (r"\b(correos?|mails?|bandeja|enviados)\b", ("buscar_correos",)),
+    (r"\b(casos?|tickets?|pendientes?|aranda|nota)\b", ("listar_casos", "gestionar_caso", "ticket_respaldo")),
+    (r"\b(recu[eé]rd\w*|agend\w*|av[ií]sa\w*|recordatorio)\b", ("recordar", "agendar")),
+    (r"\b(ad|active directory|cuentas?|bloquead\w*|desbloque\w*|grupos?|contrase[nñ]a|clave|usuario)\b", ("consultar_ad",)),
+    (r"\b(office|m365|365|teams|onedrive|apps?|aplicaciones)\b", ("apps_m365",)),
+]
+
+
+def herramientas_para(ctx: Ctx, mensaje: str) -> list[dict]:
+    """Subconjunto de TOOLS que viene al caso; [] = pregunta general de soporte (responde con su conocimiento)."""
+    import re
+    nombres: list[str] = []
+    if ctx.archivo_id:
+        nombres += ["analizar_archivo", "importar_inventario"]
+    for patron, tools in _GRUPOS:
+        if re.search(patron, mensaje or "", re.I):
+            nombres += [t for t in tools if t not in nombres]
+    return [t for t in TOOLS if t["function"]["name"] in nombres]
+
+
+def _historial(historial: list[dict] | None) -> list[dict]:
+    return [{"role": m["role"], "content": str(m.get("content", ""))[:HIST_CHARS]}
+            for m in (historial or [])[-HIST_MENSAJES:] if m.get("role") in {"user", "assistant"}]
 
 
 def run_tool(ctx: Ctx, name: str, args) -> dict:
@@ -483,8 +535,12 @@ def chat(ctx: Ctx, mensaje: str, historial: list[dict] | None = None, client: ht
         if res.get("error"):
             return {"respuesta": res["error"], "acciones": []}
         return {"respuesta": texto_importacion(res), "acciones": [{"herramienta": "importar_inventario", "resultado": res}]}
-    hist = [{"role": m["role"], "content": str(m.get("content", ""))[:4000]}
-            for m in (historial or [])[-10:] if m.get("role") in {"user", "assistant"}]
+    hist = _historial(historial)
+    # Lo frecuente (inventario, pendientes, procedimientos, buscar una COM) se responde con código y datos reales
+    if not ctx.imagen and not ctx.archivo_id:
+        directo = intenciones.resolver(ctx, mensaje, historial or [])
+        if directo:
+            return directo
     try:
         estilo.aprender(ctx.con, ctx.user, mensaje)
         tono = estilo.instruccion(ctx.con, ctx.user)
@@ -523,10 +579,11 @@ def chat(ctx: Ctx, mensaje: str, historial: list[dict] | None = None, client: ht
     else:
         aviso = ""
     n0 = len(acciones)
-    out, fallo = _local(ctx, sistema, hist, entrada, acciones, client, own)
-    # Respaldo solo si el modelo local no alcanzó a ejecutar herramientas: así nada se crea dos veces
-    if fallo and not aviso and len(out["acciones"]) == n0 and ia_externa.debe_usar(ctx.con, "respaldo"):
-        ext = _externa(ctx, sistema, hist, entrada, out["acciones"])
+    out, fallo = _local(ctx, sistema, hist, entrada, acciones, client, own, herramientas_para(ctx, mensaje))
+    # Respaldo solo si lo que alcanzó a hacer el modelo local fue leer: así nada se crea dos veces
+    solo_lectura = all(a["herramienta"] in LECTURA for a in out["acciones"][n0:])
+    if fallo and not aviso and solo_lectura and ia_externa.debe_usar(ctx.con, "respaldo"):
+        ext = _externa(ctx, sistema, hist, entrada, out["acciones"][:n0])
         if "error" not in ext:
             return ext
         aviso = ext["error"]
@@ -558,8 +615,7 @@ def chat_externa(ctx: Ctx, pregunta: str, historial: list[dict] | None = None) -
     if not pregunta:
         return {"respuesta": "Escribe la pregunta después de /ia, por ejemplo: /ia cómo reparo el perfil de Outlook",
                 "acciones": []}
-    hist = [{"role": m["role"], "content": str(m.get("content", ""))[:4000]}
-            for m in (historial or [])[-10:] if m.get("role") in {"user", "assistant"}]
+    hist = _historial(historial)
     sistema = SYSTEM + f"\nTrata al usuario como «{prefs.trato(ctx.con, ctx.user)}» (tutéalo)."
     out = _externa(ctx, sistema, hist, _preambulo(ctx, pregunta), [])
     if "error" in out:
@@ -567,30 +623,60 @@ def chat_externa(ctx: Ctx, pregunta: str, historial: list[dict] | None = None) -
     return out
 
 
+GENERAL = ("\nEsta pregunta no necesita datos de Ivo: responde con tu conocimiento de soporte TI (Windows 11, Office/M365, "
+           "Outlook, Teams, impresoras, red, VPN) en pasos cortos y concretos. Si de verdad necesitas datos del inventario, "
+           "casos, correo o AD, dilo y sugiere cómo pedírmelo.")
+
+
 def _local(ctx: Ctx, sistema: str, hist: list, entrada: str, acciones: list, client: httpx.Client,
-           own: bool) -> tuple[dict, bool]:
-    """Bucle con el modelo local. Devuelve (respuesta, falló) — falló = Ollama caído, sin texto o sin cerrar."""
-    messages = [{"role": "system", "content": sistema}, *hist, {"role": "user", "content": entrada}]
+           own: bool, tools: list[dict] | None = None) -> tuple[dict, bool]:
+    """Bucle con el modelo local. Devuelve (respuesta, falló) — falló = Ollama caído, sin texto o sin cerrar.
+    Si repite una llamada o se le acaban las vueltas, se le pide una última respuesta sin herramientas con lo que ya
+    obtuvo (antes contestaba «No pude cerrar la respuesta en pocos pasos»)."""
+    tools = TOOLS if tools is None else tools
+    messages = [{"role": "system", "content": sistema + ("" if tools else GENERAL)}, *hist,
+                {"role": "user", "content": entrada}]
+    vistas: set[str] = set()
+
+    def pedir(con_tools: bool) -> dict:
+        t0 = time.monotonic()
+        cuerpo = {"model": settings.llm_model, "messages": messages, "stream": False, "think": False,
+                  "options": {"temperature": 0.2}}
+        if con_tools and tools:
+            cuerpo["tools"] = tools
+        r = client.post(f"{settings.ollama_url}/api/chat", json=cuerpo)
+        r.raise_for_status()
+        maquina.registrar_latencia(time.monotonic() - t0)
+        return r.json()["message"]
+
     try:
         for _ in range(MAX_ITER):
-            t0 = time.monotonic()
-            r = client.post(f"{settings.ollama_url}/api/chat", json={
-                "model": settings.llm_model, "messages": messages, "tools": TOOLS, "stream": False,
-                "think": False, "options": {"temperature": 0.2}})
-            r.raise_for_status()
-            maquina.registrar_latencia(time.monotonic() - t0)
-            msg = r.json()["message"]
+            msg = pedir(True)
             messages.append(msg)
             calls = msg.get("tool_calls") or []
             if not calls:
                 texto = msg.get("content", "").strip()
                 return {"respuesta": texto or "No logré armar una respuesta. ¿Me lo dices de otra forma?",
                         "acciones": acciones}, not texto
+            repetida = False
             for c in calls:
                 name, args = c["function"]["name"], c["function"].get("arguments", {})
+                firma = name + json.dumps(args, sort_keys=True, ensure_ascii=False, default=str)
+                if firma in vistas:            # el modelo chico se queda pidiendo lo mismo: cortar el bucle
+                    repetida = True
+                    messages.append({"role": "tool", "tool_name": name, "content": "(ya tienes este resultado arriba)"})
+                    continue
+                vistas.add(firma)
                 res = run_tool(ctx, name, args)
                 acciones.append({"herramienta": name, "resultado": res})
                 messages.append({"role": "tool", "tool_name": name, "content": para_modelo(name, res)})
+            if repetida:
+                break
+        messages.append({"role": "user", "content": "Con los resultados que ya tienes, responde ahora al usuario en "
+                                                    "pocas líneas. No llames más herramientas."})
+        texto = pedir(False).get("content", "").strip()
+        if texto:
+            return {"respuesta": texto, "acciones": acciones}, False
         return {"respuesta": "No pude cerrar la respuesta en pocos pasos. Revisa las acciones realizadas.",
                 "acciones": acciones}, True
     except httpx.HTTPError as e:

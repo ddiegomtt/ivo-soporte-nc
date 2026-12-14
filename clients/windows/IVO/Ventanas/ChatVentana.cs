@@ -134,6 +134,9 @@ public sealed class ChatVentana : Window
             m.Click += (_, _) => a();
             return m;
         }
+        // El menú hereda la fuente del botón que lo abre (Segoe Fluent Icons): sin esto el texto salía en cuadros
+        opciones.SetResourceReference(Control.FontFamilyProperty, "Letra");
+        opciones.FontSize = 14;
         opciones.Items.Add(Item("Nueva conversación", "\uE70F", NuevaConversacion));
         itemPanel = Item("Panel", "\uE8FD", () => app.AbrirPanel());
         opciones.Items.Add(itemPanel);
@@ -431,6 +434,7 @@ public sealed class ChatVentana : Window
             "resumen_correos" => r?["error"] != null ? "" : $"Revisé tu Outlook ({r.S("periodo")}): {r.S("total")} correo(s)",
             "buscar_correos" => r?["error"] != null ? "" : $"Busqué en tu Outlook ({r.S("periodo")}): {r.S("total")} correo(s)",
             "apps_m365" => "Revisé las apps de Microsoft 365 de tu PC",
+            "listar_equipos" => $"Revisé el inventario: {r.S("total")} equipo(s)",
             _ => "",
         };
     }
@@ -464,6 +468,9 @@ public sealed class ChatVentana : Window
                 }
             foreach (var a in j.A("acciones"))
                 if (a.S("herramienta") == "importar_inventario" && a?["resultado"]?["id"] != null) TarjetaImportacion(a!["resultado"]!);
+            foreach (var a in j.A("acciones"))
+                if (a.S("herramienta") == "exportar_inventario" && a?["resultado"]?["ruta"] is JsonNode ruta)
+                    Agregar(Chip("Descargar inventario en Excel", "\uE896", () => _ = DescargarExcel(ruta.ToString())));
             historial.Add(new JsonObject { ["role"] = "user", ["content"] = t });
             historial.Add(new JsonObject { ["role"] = "assistant", ["content"] = j.S("respuesta") });
             while (historial.Count > 10) historial.RemoveAt(0);
@@ -480,6 +487,22 @@ public sealed class ChatVentana : Window
             Sonidos.Tocar("error"); app.EstadoOrbe("error");
         }
         finally { esperando--; }
+    }
+
+    /// <summary>Baja el Excel a Descargas y lo abre.</summary>
+    async Task DescargarExcel(string ruta)
+    {
+        try
+        {
+            var datos = await api.Bytes(ruta);
+            var dir = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+            Directory.CreateDirectory(dir);
+            var archivo = System.IO.Path.Combine(dir, $"Inventario_IVO_{DateTime.Now:yyyyMMdd_HHmm}.xlsx");
+            await File.WriteAllBytesAsync(archivo, datos);
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(archivo) { UseShellExecute = true });
+            Mensaje($"Listo: lo guardé en **Descargas** ({System.IO.Path.GetFileName(archivo)}).", false);
+        }
+        catch (Exception ex) { Mensaje("No pude descargar el inventario: " + ex.Message, false); }
     }
 
     /// <summary>Importación pendiente al estilo de Mago: explicación en texto plano y las opciones como chips.</summary>
