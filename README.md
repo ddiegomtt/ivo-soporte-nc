@@ -270,6 +270,21 @@ TCP y HTTPS con tiempos. Para probar solo la conexión, con el mismo exe:
 Get-Content "$env:LOCALAPPDATA\IVO\agente-diagnostico.log" -Tail 8
 ```
 
+## 5h. Revisar correos de meses o un año (v0.20.5)
+
+«Lee todos los correos de aquí a un año atrás», «revisa los últimos 6 meses» o «correos del año pasado»: si el período
+pasa de 45 días, el chat no espera. El agente Outlook del PC recorre mes a mes (Bandeja con subcarpetas y Enviados),
+clasifica con las mismas reglas de los casos y avisa al terminar (burbuja y celular). «¿Cómo va la revisión?» da el
+avance. Al servidor llegan solo conteos por mes y tipo, remitentes frecuentes y hasta 15 destacados (fecha, remitente,
+asunto); ningún cuerpo. El resumen queda 24 h y se borra.
+
+- Requisitos: PC encendido con Outlook clásico (el nuevo no tiene COM). Mientras revisa, el agente sigue atendiendo
+  borradores y búsquedas cortas (avanza por tramos de 1 s).
+- Tiempo: ~20-50 ms por correo por COM: unos 5-30 min por año según el buzón. Correos solo en el servidor (no
+  descargados por el modo caché de Outlook) no se ven: subir «Correo para mantener sin conexión» a «Todo».
+- Si el PC deja de informar avance por 10 min, se da por detenida y se puede pedir de nuevo.
+- Endpoints: `GET /v1/correos/revision`, `POST /agent/busquedas/{id}/progreso`.
+
 ## 6. Supuestos y pendientes
 
 | # | Supuesto / pendiente | Impacto |
