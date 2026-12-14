@@ -77,8 +77,8 @@ def _add_missing(mail, field: str, addrs: list[str]) -> None:
         setattr(mail, field, "; ".join(filter(None, [getattr(mail, field)] + faltan)))
 
 
-def create_draft(outlook, d: dict) -> str:
-    """Crea el borrador y lo guarda. No existe ninguna ruta que llame al envío."""
+def create_draft(outlook, d: dict, enviar: bool = False) -> str:
+    """Crea el correo y lo guarda en Borradores; lo envía solo si el usuario lo aprobó en el chat (enviar=True)."""
     ns = outlook.GetNamespace("MAPI")
     mail = None
     if d.get("responder_en_hilo"):
@@ -98,6 +98,9 @@ def create_draft(outlook, d: dict) -> str:
         mail.Subject = d.get("asunto", "")
     mail.GetInspector                      # fuerza a Outlook a cargar la firma predeterminada
     mail.HTMLBody = _insert_html(mail.HTMLBody, d["cuerpo_html"])
+    if enviar:
+        mail.Send()
+        return f"enviado a {mail.To}"
     mail.Save()                            # queda en Borradores; el envío lo hace una persona
     return f"borrador guardado ({'respuesta' if d.get('responder_en_hilo') and d.get('hilo_asunto') else 'nuevo'})"
 
@@ -154,6 +157,8 @@ def enviar_formulario_gd(outlook, d: dict) -> str:
 
 def procesar(outlook, d: dict) -> str:
     """Correo de acceso y formulario de GD marcados por el servidor → se envían. Todo lo demás → borrador."""
+    if d.get("enviar") and d.get("aprobado"):          # el usuario lo revisó y apretó «Enviar» en el chat
+        return create_draft(outlook, d, enviar=True)
     if d.get("enviar"):
         return (enviar_formulario_gd if d.get("plantilla") == "datos_gd" else enviar_invitacion)(outlook, d)
     return create_draft(outlook, d)

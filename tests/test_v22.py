@@ -52,6 +52,7 @@ def test_asignacion_de_punta_a_punta(con):  # noqa: F811
     res = r["acciones"][0]["resultado"]
     cid = res["caso_id"]
     assert "1/4" in r["respuesta"] and _caso(con, cid)["paso"] == "autorizacion"
+    assert drafts.decidir(con, U, res["borrador_id"], "outlook")
     b = drafts.pending_for(con, U)[0]
     assert b["plantilla"] == "autorizacion_entrega" and b["asunto"] == ASUNTO and b["para"] == ["Michael.Arce@aiep.cl"]
     assert "Asesor generalista" in b["cuerpo_html"] and "ServiciosTI@aiep.cl" in b["cc"]
@@ -106,6 +107,7 @@ def test_colaborador_fuera_de_la_base_y_faltantes(con):  # noqa: F811
     r = comandos.ejecutar(Ctx(con, U, frozenset(security.SCOPES), "windows"), "/asignar 5CG54219ZZ a nuevo.colab@aiep.cl")
     res = r["acciones"][0]["resultado"]
     assert res["colaborador"] == "Nuevo Colab" and "cargo" in res["faltan"] and "etiqueta AF" in res["faltan"]
+    assert drafts.decidir(con, U, res["borrador_id"], "outlook")
     b = drafts.pending_for(con, U)[0]
     assert "[COMPLETAR CARGO]" in b["cuerpo_html"] and "REVISAR Y BORRAR" in b["cuerpo_html"]
     assert "correo institucional" in comandos.ejecutar(Ctx(con, U, frozenset(security.SCOPES), "windows"),

@@ -242,12 +242,12 @@ def _borrador(ctx: Ctx, plantilla: str, datos: dict | None = None) -> dict:
     if "borradores" not in ctx.scopes:
         return {"error": "Tu clave no tiene permiso para borradores."}
     try:
-        bid = drafts.create(ctx.con, ctx.user, plantilla, datos or {})
+        bid = drafts.create(ctx.con, ctx.user, plantilla, datos or {}, revision=True)
     except drafts.TemplateError as e:
         return {"error": str(e)}
     d = drafts.get(ctx.con, bid)["payload_json"]
     return {"borrador_id": bid, "asunto": d["asunto"], "para": d["para"], "cc": d["cc"],
-            "nota": "Quedará como borrador en Outlook; lo envía una persona."}
+            "nota": "El usuario ve el correo en el chat y decide: Enviar, dejar en Outlook o Descartar."}
 
 
 def _analizar(ctx: Ctx, operacion: str = "describir", columna: str = "", valor: str = "", hoja: str = "") -> dict:

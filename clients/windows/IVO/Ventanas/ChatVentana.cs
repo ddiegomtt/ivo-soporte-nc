@@ -468,6 +468,8 @@ public sealed class ChatVentana : Window
             foreach (var a in j.A("acciones"))
                 if (a.S("herramienta") == "importar_inventario" && a?["resultado"]?["id"] != null) TarjetaImportacion(a!["resultado"]!);
             foreach (var a in j.A("acciones"))
+                if (a?["resultado"]?["borrador_id"] is JsonNode bid) _ = TarjetaCorreo(bid.ToString());
+            foreach (var a in j.A("acciones"))
                 if (a.S("herramienta") == "exportar_inventario" && a?["resultado"]?["ruta"] is JsonNode ruta)
                     Agregar(Chip("Descargar inventario en Excel", "\uE896", () => _ = DescargarExcel(ruta.ToString())));
             historial.Add(new JsonObject { ["role"] = "user", ["content"] = t });
@@ -526,6 +528,34 @@ public sealed class ChatVentana : Window
         }
         fila.Children.Add(Chip("Aplicar los cambios", "\uE73E", () => _ = Decidir("aplicar")));
         fila.Children.Add(Chip("Descartar", "\uE711", () => _ = Decidir("rechazar")));
+        Agregar(fila);
+    }
+
+    /// <summary>Correo para revisar en el chat (Diego 14/12): se envía, queda en Outlook o se descarta.</summary>
+    async Task TarjetaCorreo(string id)
+    {
+        JsonNode? v;
+        try { v = await api.Get($"/v1/borradores/{id}"); } catch { return; }
+        if (v == null || v.S("estado") != "revision") return;
+        string Lista(string k) => string.Join(", ", (v![k] as JsonArray ?? new JsonArray()).Select(x => x?.ToString()));
+        var cc = Lista("cc");
+        Mensaje($"**{v.S("asunto")}**\nPara: {Lista("para")}{(cc.Length > 0 ? "\nCC: " + cc : "")}{(v.B("hilo") ? "\n(respuesta en el hilo)" : "")}\n\n{v.S("texto")}", false);
+        var fila = new StackPanel { HorizontalAlignment = HorizontalAlignment.Right };
+        async Task Decidir(string acc)
+        {
+            foreach (Button b in fila.Children) b.IsEnabled = false;
+            try
+            {
+                await api.Post($"/v1/borradores/{id}/{acc}");
+                log.Children.Remove(fila);
+                Mensaje(acc == "enviar" ? "Listo, tu Outlook lo envía ahora." : acc == "outlook" ? "Quedó como borrador en tu Outlook." : "Correo descartado.", false);
+                Sonidos.Tocar("ok");
+            }
+            catch (Exception ex) { foreach (Button b in fila.Children) b.IsEnabled = true; Mensaje("No pude: " + ex.Message, false); }
+        }
+        fila.Children.Add(Chip("Enviar", "\uE724", () => _ = Decidir("enviar")));
+        fila.Children.Add(Chip("Dejar en Outlook", "\uE715", () => _ = Decidir("outlook")));
+        fila.Children.Add(Chip("Descartar", "\uE711", () => _ = Decidir("descartar")));
         Agregar(fila);
     }
 

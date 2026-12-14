@@ -25,8 +25,11 @@ def agente_activo(usuario: str, segundos: int = 120) -> bool:
 
 
 def create(con: sqlite3.Connection, usuario: str, plantilla: str, datos: dict, solicitud_id: str | None = None,
-           enviar: bool = False) -> str:
+           enviar: bool = False, revision: bool = False) -> str:
+    """revision=True: el correo se muestra en el chat y espera que el usuario elija Enviar, Outlook o Descartar."""
     out = render(plantilla, datos)          # lanza TemplateError si faltan datos o hay RUT/clave
+    if revision:
+        out["revision"] = True
     if enviar:
         if plantilla == "datos_gd":             # Diego, 14/12: el formulario de GD tras el «Autorizado»
             if len(out["para"]) != 1 or not out["hilo_asunto"]:
@@ -57,8 +60,43 @@ def pending_for(con: sqlite3.Connection, usuario: str) -> list[dict]:
     import time
     _ULTIMO_POLL[usuario] = time.monotonic()
     rows = con.execute("SELECT id, plantilla, payload_json FROM borradores WHERE usuario=? AND estado='pending' "
-                       "ORDER BY creado_en", (usuario,)).fetchall()
+                       "AND coalesce(json_extract(payload_json, '$.revision'), 0) = 0 ORDER BY creado_en",
+                       (usuario,)).fetchall()
     return [{"id": r["id"], "plantilla": r["plantilla"], **json.loads(r["payload_json"])} for r in rows]
+
+
+def vista(con: sqlite3.Connection, usuario: str, bid: str) -> dict | None:
+    """Lo que el chat muestra del correo: destinatarios, asunto y el texto (sin HTML)."""
+    import html
+    import re
+    r = get(con, bid)
+    if not r or r["usuario"] != usuario:
+        return None
+    p = r["payload_json"]
+    texto = html.unescape(re.sub(r"<[^>]+>", " ", re.sub(r"</(p|tr|div)>|<br\s*/?>", "\n", p.get("cuerpo_html", ""))))
+    texto = "\n".join(" ".join(l.split()) for l in texto.splitlines() if l.strip())
+    return {"id": bid, "para": p.get("para", []), "cc": p.get("cc", []), "asunto": p.get("asunto", ""),
+            "texto": texto[:1500], "hilo": bool(p.get("responder_en_hilo") and p.get("hilo_asunto")),
+            "estado": "revision" if p.get("revision") and r["estado"] == "pending" else r["estado"]}
+
+
+def decidir(con: sqlite3.Connection, usuario: str, bid: str, accion: str) -> bool:
+    """Enviar (el usuario lo aprobó en el chat), dejar en Outlook como borrador o descartar."""
+    r = con.execute("SELECT payload_json FROM borradores WHERE id=? AND usuario=? AND estado='pending'",
+                    (bid, usuario)).fetchone()
+    p = json.loads(r["payload_json"]) if r else {}
+    if not p.get("revision") or accion not in ("enviar", "outlook", "descartar"):
+        return False
+    p.pop("revision")
+    if accion == "descartar":
+        con.execute("UPDATE borradores SET estado='error', detalle='descartado en el chat', "
+                    "actualizado_en=datetime('now') WHERE id=?", (bid,))
+    else:
+        if accion == "enviar":
+            p["enviar"] = p["aprobado"] = True
+        con.execute("UPDATE borradores SET payload_json=? WHERE id=?", (json.dumps(p, ensure_ascii=False), bid))
+    db.audit(con, usuario, f"borrador_{accion}", None, bid)
+    return True
 
 
 def ack(con: sqlite3.Connection, usuario: str, bid: str, ok: bool, detalle: str = "") -> bool:
@@ -67,6 +105,20 @@ def ack(con: sqlite3.Connection, usuario: str, bid: str, ok: bool, detalle: str 
     if not r:
         return False
     p = json.loads(r["payload_json"] or "{}")
+    if p.get("aprobado"):                        # enviado con el botón del chat
+        from app import notify
+        if ok:
+            con.execute("UPDATE borradores SET estado='created', detalle=?, actualizado_en=datetime('now') WHERE id=?",
+                        (detalle[:500], bid))
+        else:                                    # no salió (agente antiguo, hilo no encontrado…): queda en Outlook
+            p.pop("enviar"), p.pop("aprobado")
+            con.execute("UPDATE borradores SET payload_json=?, detalle=? WHERE id=?",
+                        (json.dumps(p, ensure_ascii=False), detalle[:500], bid))
+        db.audit(con, usuario, "correo_enviado_chat" if ok else "correo_chat_a_borrador", None, bid)
+        notify.publicar(con, "Correo enviado" if ok else "El correo quedó como borrador",
+                        p.get("asunto", "")[:120] if ok else f"No lo envié: {detalle[:120]}. Queda en Outlook.",
+                        usuario=usuario, push_titulo="Aviso de IVO", tipo="flujo")
+        return True
     if p.get("enviar") and r["plantilla"] == "datos_gd":
         if ok:
             con.execute("UPDATE borradores SET estado='created', detalle=?, actualizado_en=datetime('now') WHERE id=?",

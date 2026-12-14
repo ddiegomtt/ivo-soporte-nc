@@ -671,6 +671,7 @@ async function send(){const t=$('msg').value.trim(); if(!t&&!att) return; const 
     ESPERANDO--; if(!r.ok){setState('error');sonido('error');return bubbleMsg('Error: '+(j.detail||r.status),'a')}
     if(!j.comando) for(const a of j.acciones||[]) bubbleMsg(resumen(a),'t'); bubbleMsg(j.respuesta||'(sin respuesta)','a'); sonido('recibe');
     for(const a of j.acciones||[]) if(a.herramienta==='importar_inventario'&&a.resultado?.id) tarjetaImport(a.resultado);
+    for(const a of j.acciones||[]) if(a.resultado?.borrador_id) tarjetaCorreo(a.resultado.borrador_id);
     for(const a of j.acciones||[]) if(a.herramienta==='exportar_inventario'&&a.resultado?.ruta) descargaExcel(a.resultado.ruta);
     hist.push({role:'user',content:texto},{role:'assistant',content:j.respuesta||''}); hist=hist.slice(-10);
     sessionStorage.h=JSON.stringify(hist); if(j.archivo_id){fileId=j.archivo_id;sessionStorage.f=fileId}
@@ -694,6 +695,16 @@ function tarjetaImport(r){ bubbleMsg(`**Actualizar base de equipos**: ${r.nuevos
       sonido('ok') }
     catch(e){ for(const x of f.children) x.disabled=false; bubbleMsg('No se aplicó: '+e.message,'a') } },fl);
   f.append(bt('Aplicar los cambios','aplicar','M5 12.5l4.5 4.5L19 7.5'),bt('Descartar','rechazar','M7 7l10 10M17 7 7 17')); $('log').append(f); $('log').scrollTop=1e9 }
+// Correo para revisar en el chat (Diego 14/12): Enviar / Dejar en Outlook / Descartar
+async function tarjetaCorreo(id){ let v; try{ v=await api(`/v1/borradores/${id}`) }catch(e){ return } if(v.estado!=='revision') return;
+  bubbleMsg(`**${v.asunto}**\nPara: ${v.para.join(', ')}${v.cc.length?'\nCC: '+v.cc.join(', '):''}${v.hilo?'\n(respuesta en el hilo)':''}\n\n${v.texto}`,'a',false);
+  const f=document.createElement('div'); f.className='ops';
+  const bt=(t,acc,fl)=>opcion(t,async()=>{ for(const x of f.children) x.disabled=true;
+    try{ await api(`/v1/borradores/${id}/${acc}`,{method:'POST',body:'{}'}); f.remove();
+      bubbleMsg(acc==='enviar'?'Listo, tu Outlook lo envía ahora.':acc==='outlook'?'Quedó como borrador en tu Outlook.':'Correo descartado.','a'); sonido('ok') }
+    catch(e){ for(const x of f.children) x.disabled=false; bubbleMsg('No pude: '+e.message,'a') } },fl);
+  f.append(bt('Enviar','enviar','M4 12l16-8-6 16-3-7z'),bt('Dejar en Outlook','outlook','M4 6h16v12H4zM4 6l8 7 8-7'),bt('Descartar','descartar','M7 7l10 10M17 7 7 17'));
+  $('log').append(f); $('log').scrollTop=1e9 }
 // ---------- comandos: «/» muestra la lista y autocompleta ----------
 let CMDS=[], sugSel=0;
 async function cargarCmds(){ if(CMDS.length||!localStorage.k) return; try{ CMDS=await api('/v1/comandos') }catch(e){} }
