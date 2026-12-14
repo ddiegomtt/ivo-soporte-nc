@@ -45,7 +45,7 @@ except ImportError:       # pruebas en Linux
 
 SERVER = os.getenv("JARVIS_URL", "https://ivo.lan")
 VERIFY = os.getenv("JARVIS_CA", True)
-POLL = int(os.getenv("OUTLOOK_POLL_SECONDS", "30"))
+POLL = int(os.getenv("OUTLOOK_POLL_SECONDS", "2"))     # borradores al instante (antes 30 s)
 OL_MAIL, OL_INBOX, OL_MAILITEM_CLASS = 0, 6, 43
 PR_INTERNET_MESSAGE_ID = "http://schemas.microsoft.com/mapi/proptag/0x1035001F"
 STATE = Path(os.getenv("LOCALAPPDATA", ".")) / "IVO" / "outlook_state.json"
