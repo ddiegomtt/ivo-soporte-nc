@@ -88,7 +88,7 @@ export default function Ajustes() {
         <Fila titulo="Cambiar contraseña" flecha onPress={cambiarClave} />
       </Grupo>
 
-      <Grupo titulo="Conexión" pie="Fuera de la oficina, el celular llega a IVO por Tailscale.">
+      <Grupo titulo="Conexión" pie="Fuera de la oficina se usa la dirección pública de IVO con el token de acceso.">
         <Fila titulo="Servidor" derecha={valor(sesion?.servidor.replace(/^https?:\/\//, '') ?? '')} />
         <Fila titulo="Versión de la app" derecha={valor(Constants.expoConfig?.version ?? '')} />
       </Grupo>
