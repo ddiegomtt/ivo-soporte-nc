@@ -1054,11 +1054,12 @@ class BusquedaRes(BaseModel):
     resultados: list[dict] = []
     error: str = ""
     resumen: dict | None = None          # revisión larga: solo conteos y destacados, armados en el PC
+    parcial: bool = False                # búsqueda corta cortada por tiempo en el PC
 
 
 @app.post("/agent/busquedas/{bid}")
 def busqueda_resultado(bid: str, r: BusquedaRes, user: Lector):
-    if not buzon.responder(con, user, bid, r.resultados, r.error, r.resumen):
+    if not buzon.responder(con, user, bid, r.resultados, r.error, r.resumen, r.parcial):
         raise HTTPException(404, "búsqueda no existe")
     return {"ok": True}
 

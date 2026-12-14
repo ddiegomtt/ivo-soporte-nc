@@ -134,11 +134,13 @@ def _limpiar(con) -> None:
 def pendientes(con, usuario: str) -> list[dict]:
     """Para el agente Outlook del PC del usuario; las toma (pasan a «en_curso»)."""
     _VISTO[usuario] = time.time()
-    filas = con.execute("SELECT id, consulta FROM busquedas_correo WHERE usuario=? AND estado='pendiente' "
-                        "AND creado_en >= datetime('now','-2 minutes') ORDER BY creado_en", (usuario,)).fetchall()
-    for f in filas:
-        con.execute("UPDATE busquedas_correo SET estado='en_curso' WHERE id=?", (f["id"],))
-    return [{"id": f["id"], **json.loads(f["consulta"])} for f in filas]
+    filas = con.execute("SELECT id, consulta FROM busquedas_correo WHERE usuario=? AND estado='pendiente' AND (creado_en "
+                        ">= datetime('now','-2 minutes') OR consulta LIKE '%\"modo\": \"barrido\"%') ORDER BY creado_en",
+                        (usuario,)).fetchall()
+    for f in filas:                                  # una revisión larga espera al PC aunque tarde (apagado, sin sesión)
+        con.execute("UPDATE busquedas_correo SET estado='en_curso', resultado=json_set(coalesce(resultado,'{}'), '$.ts', ?) "
+                    "WHERE id=?", (time.time(), f["id"]))
+    return [{"id": f["id"], **json.loads(f["consulta"])} for f in filas] + _reofrecer(con, usuario)
 
 
 def _limpio(r: dict) -> dict:
@@ -158,13 +160,14 @@ def _tipo(r: dict) -> dict:
             "ticket": t[:20] if t.isdigit() else None}
 
 
-def responder(con, usuario: str, bid: str, resultados: list[dict], error: str = "", resumen: dict | None = None) -> bool:
+def responder(con, usuario: str, bid: str, resultados: list[dict], error: str = "", resumen: dict | None = None,
+              parcial: bool = False) -> bool:
     f = con.execute("SELECT usuario, consulta FROM busquedas_correo WHERE id=?", (bid,)).fetchone()
     if not f or f["usuario"] != usuario:
         return False
     if json.loads(f["consulta"]).get("modo") == "barrido":
         return _terminar_revision(con, usuario, bid, error, resumen)
-    datos = {"error": error[:300]} if error else {"resultados": [_limpio(r) for r in resultados[:MAX_RESUMEN]]}
+    datos = {"error": error[:300]} if error else {"resultados": [_limpio(r) for r in resultados[:MAX_RESUMEN]], "parcial": parcial}
     con.execute("UPDATE busquedas_correo SET estado='lista', resultado=? WHERE id=?", (json.dumps(datos, ensure_ascii=False), bid))
     return True
 
@@ -214,6 +217,8 @@ def buscar(con, usuario: str, texto: str = "", cuando: str = "", carpeta: str = 
     if r.get("error"):
         return {"error": "Outlook: " + r["error"], "periodo": periodo}
     res = r.get("resultados", [])
+    if r.get("parcial"):                 # el PC cortó por tiempo para no dejar al chat esperando
+        periodo += f" (solo los {len(res)} más recientes: el PC cortó la lectura por tiempo; para todo, pídeme las gestiones pendientes y lo reviso en segundo plano)"
     return {"periodo": periodo, "busqueda": texto or "(todo)", "carpeta": carpeta, "total": len(res), "correos": res}
 
 
@@ -260,11 +265,25 @@ def texto_resumen(res: dict, destacados: int = 3) -> str:
     return "\n".join(out)
 
 
-# --- Revisión de períodos largos (meses o un año) en segundo plano --------------------
-# El PC recorre mes a mes y clasifica con reglas; al servidor llegan solo conteos y hasta 15 destacados (asunto,
-# remitente, fecha). El resumen queda 24 h para «¿cómo va la revisión?» y luego se borra. Ningún cuerpo de correo.
-LARGO_DIAS = 45               # más que esto no cabe en la búsqueda que el chat espera (500 correos, ~2 min)
-REVISION_SIN_AVANCE = 600     # s sin avance del PC → se da por detenida (PC apagado, agente reiniciado)
+# --- Revisión de períodos largos en segundo plano, por lotes semanales ------------------
+# El chat responde al instante. El PC lee semana a semana (lotes) y manda cada lote al servidor, que lo guarda: si el
+# agente o el PC se caen, la revisión se retoma donde quedó (el servidor se la vuelve a ofrecer con los lotes hechos) y
+# un lote que falla dos veces queda anotado sin tumbar el resto. Al servidor llegan conteos, asunto/remitente/fecha de
+# las gestiones y el ID del hilo; ningún cuerpo de correo. El resultado queda 24 h para «¿cómo va la revisión?».
+LARGO_DIAS = 14               # más que esto va en segundo plano: leer cuerpos de un mes por COM tarda minutos
+REVISION_SIN_AVANCE = 600     # s sin avance del PC → se informa detenida (se retoma sola si el PC vuelve)
+REANUDAR_SEG = 180            # s sin latido del PC → el servidor vuelve a ofrecer la revisión (agente reiniciado)
+DIAS_PENDIENTES = 30          # «gestiones pendientes» sin período: el último mes
+GESTIONES = ("asignacion", "devolucion", "cambio", "prestamo", "baja", "cuenta")
+# Un mensaje del hilo (sin la parte citada) que dice esto cierra la gestión. Va en la consulta: se ajusta sin reinstalar.
+CIERRE = (r"\b(fue|ha sido|queda|quedo|qued[oa]n?) (entregad|devuelt|recibid|asignad|habilitad|desbloquead|resuelt|realizad|"
+          r"cambiad)\w*|\bse (entrego|hizo entrega|realizo|efectuo|recibio|cambio|asigno|cierra|cerro)\b|\b(recibid[oa]|"
+          r"recepcion|entregad[oa]) conforme\b|\bacta (de entrega )?firmada\b|\b(caso|ticket|solicitud|gestion) "
+          r"(cerrad|resuelt|realizad|finalizad|lista)\w*|\bya (esta|quedo) (list|habilitad|desbloquead|resuelt|entregad)\w*|"
+          r"\b(entrega|devolucion|asignacion|cambio) (realizad|efectuad|completad|lista)\w*")
+_PIDE_PENDIENTES = re.compile(r"(?i)\b(gesti[oó]n(es)?|no\s+(hech|realizad|cerrad|resuelt|atendid|gestionad)\w*|sin\s+(hacer|"
+                              r"cerrar|resolver|gestionar|atender)|(asignaciones|devoluciones|cambios|pr[eé]stamos|"
+                              r"solicitudes|tareas)\s+pendientes|pendientes\s+(de\s+)?(hacer|gestionar|resolver|cerrar))\b")
 _MES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"]
 
 
@@ -272,15 +291,24 @@ def es_largo(desde: date | None, hasta: date | None) -> bool:
     return bool(desde) and ((hasta or fechas.ahora().date()) - desde).days > LARGO_DIAS
 
 
+def pide_pendientes(texto: str) -> bool:
+    """«lista de gestiones no hechas / pendientes / sin cerrar» en un pedido de correos: siempre en segundo plano."""
+    return bool(_PIDE_PENDIENTES.search(texto or ""))
+
+
 def _periodo(c: dict) -> str:
     d, h = date.fromisoformat(c["desde"]), date.fromisoformat(c["hasta"])
     return f"{d:%d/%m/%Y} al {h:%d/%m/%Y}"
 
 
+def _ultima(con, usuario: str):
+    return con.execute("SELECT id, consulta, estado, resultado FROM busquedas_correo WHERE usuario=? AND consulta LIKE "
+                       "'%\"modo\": \"barrido\"%' ORDER BY creado_en DESC, rowid DESC LIMIT 1", (usuario,)).fetchone()
+
+
 def estado_revision(con, usuario: str) -> dict:
     """Última revisión larga del usuario: pendiente, en_curso (con avance), lista, detenida o ninguna."""
-    f = con.execute("SELECT id, consulta, estado, resultado FROM busquedas_correo WHERE usuario=? AND consulta LIKE "
-                    "'%\"modo\": \"barrido\"%' ORDER BY creado_en DESC, rowid DESC LIMIT 1", (usuario,)).fetchone()
+    f = _ultima(con, usuario)
     if not f:
         return {"estado": "ninguna"}
     c, r = json.loads(f["consulta"]), json.loads(f["resultado"] or "{}")
@@ -295,34 +323,100 @@ def estado_revision(con, usuario: str) -> dict:
 
 
 def iniciar_revision(con, usuario: str, texto: str, desde: date, hasta: date | None, carpeta: str = "todos") -> dict:
-    """Deja la revisión en cola para el agente del PC y vuelve al instante; si ya hay una corriendo, informa esa."""
+    """Deja la revisión en cola para el agente del PC y vuelve al instante. Si ya hay una corriendo, informa esa;
+    si la misma quedó detenida, la retoma desde el último lote guardado."""
+    hasta = hasta or fechas.ahora().date()
+    carpeta = carpeta if carpeta in ("entrada", "enviados", "todos") else "todos"
+    texto = (texto or "").strip()[:200]
     actual = estado_revision(con, usuario)
     if actual["estado"] in ("pendiente", "en_curso"):
         return actual | {"ya_en_curso": True}
+    if actual["estado"] == "detenida":
+        c = json.loads(_ultima(con, usuario)["consulta"])
+        if (c["desde"], c["hasta"], c["texto"], c["carpeta"]) == (desde.isoformat(), hasta.isoformat(), texto, carpeta):
+            con.execute("UPDATE busquedas_correo SET resultado=json_set(resultado, '$.ts', 0) WHERE id=?", (actual["id"],))
+            return actual | {"estado": "en_curso", "retomada": True}     # el agente la toma en su próxima consulta
     _limpiar(con)
     con.execute("DELETE FROM busquedas_correo WHERE usuario=? AND estado != 'lista' AND consulta LIKE '%\"modo\": \"barrido\"%'",
                 (usuario,))
     from app.classifier import reglas_para_agente
-    hasta = hasta or fechas.ahora().date()
-    consulta = {"modo": "barrido", "texto": (texto or "").strip()[:200], "desde": desde.isoformat(),
-                "hasta": hasta.isoformat(), "carpeta": carpeta if carpeta in ("entrada", "enviados", "todos") else "todos",
-                "reglas": reglas_para_agente()}
+    consulta = {"modo": "barrido", "texto": texto, "desde": desde.isoformat(), "hasta": hasta.isoformat(),
+                "carpeta": carpeta, "reglas": reglas_para_agente(), "cierre": CIERRE}
     bid = uuid.uuid4().hex[:12]
     con.execute("INSERT INTO busquedas_correo(id, usuario, consulta, estado, resultado) VALUES (?,?,?, 'pendiente', ?)",
                 (bid, usuario, json.dumps(consulta), json.dumps({"ts": time.time()})))
     return {"id": bid, "estado": "pendiente", "periodo": _periodo(consulta)}
 
 
+def _reofrecer(con, usuario: str) -> list[dict]:
+    """Revisiones en curso sin latido del PC (agente reiniciado, PC que volvió): se ofrecen de nuevo con los lotes
+    ya guardados, para seguir donde quedaron."""
+    out = []
+    for f in con.execute("SELECT id, consulta, resultado FROM busquedas_correo WHERE usuario=? AND estado='en_curso' AND "
+                         "consulta LIKE '%\"modo\": \"barrido\"%'", (usuario,)).fetchall():
+        r = json.loads(f["resultado"] or "{}")
+        if time.time() - r.get("ts", 0) > REANUDAR_SEG:
+            con.execute("UPDATE busquedas_correo SET resultado=? WHERE id=?", (json.dumps(r | {"ts": time.time()}), f["id"]))
+            out.append({"id": f["id"], **json.loads(f["consulta"]), "hechos": sorted(r.get("lotes", {}))})
+    return out
+
+
 def progreso(con, usuario: str, bid: str, avance: dict) -> bool:
-    f = con.execute("SELECT usuario FROM busquedas_correo WHERE id=? AND estado='en_curso'", (bid,)).fetchone()
+    """Latido, avance y (agente nuevo) un lote: se suma a lo guardado. Un lote repetido no se cuenta dos veces."""
+    f = con.execute("SELECT usuario, resultado FROM busquedas_correo WHERE id=? AND estado='en_curso'", (bid,)).fetchone()
     if not f or f["usuario"] != usuario:
         return False
-    a = {k: int(avance.get(k) or 0) for k in ("meses_listos", "meses", "correos")} | {"mes": str(avance.get("mes", ""))[:7]}
-    con.execute("UPDATE busquedas_correo SET resultado=? WHERE id=?", (json.dumps({"ts": time.time(), "avance": a}), bid))
+    r = json.loads(f["resultado"] or "{}")
+    if "avance" in avance or "lote" in avance:                      # agente v0.23.3+
+        if a := avance.get("avance"):                               # un latido sin avance no borra el que hay
+            r["avance"] = {k: int(a.get(k) or 0) for k in ("lotes_listos", "lotes", "correos")} | {"lote": str(a.get("lote", ""))[:10]}
+        if isinstance(avance.get("lote"), dict):
+            _sumar_lote(r, avance["lote"])
+    else:                                                           # agente v0.20.5: mes a mes, sin lotes
+        r["avance"] = {k: int(avance.get(k) or 0) for k in ("meses_listos", "meses", "correos")} | {"mes": str(avance.get("mes", ""))[:7]}
+    con.execute("UPDATE busquedas_correo SET resultado=? WHERE id=?", (json.dumps(r | {"ts": time.time()}, ensure_ascii=False), bid))
     return True
 
 
+def _txt(v, n: int) -> str:
+    return redact_secrets(str(v or ""))[:n]
+
+
+def _sumar_lote(r: dict, lote: dict) -> None:
+    from app.classifier import TIPOS
+    clave = str(lote.get("clave", ""))[:10]
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", clave):
+        return
+    if lote.get("error"):
+        r.setdefault("fallidos", {})[clave] = _txt(lote["error"], 160)
+        return
+    if clave in r.get("lotes", {}):
+        return
+    r.setdefault("fallidos", {}).pop(clave, None)
+    r.setdefault("lotes", {})[clave] = {"total": int(lote.get("total") or 0), "urgentes": int(lote.get("urgentes") or 0),
+                                        "omitidos": int(lote.get("omitidos") or 0),
+                                        "tipos": {t: int(n) for t, n in (lote.get("tipos") or {}).items() if t in TIPOS}}
+    rem = r.setdefault("remitentes", {})
+    for d, n in list((lote.get("remitentes") or {}).items())[:30]:
+        rem[str(d)[:120]] = rem.get(str(d)[:120], 0) + int(n)
+    r["remitentes"] = dict(sorted(rem.items(), key=lambda kv: -kv[1])[:60])
+    dest = r.get("destacados", []) + [{"fecha": _txt(d.get("fecha"), 16), "de": _txt(d.get("de"), 120),
+                                       "asunto": _txt(d.get("asunto"), 150), **_tipo(d)}
+                                      for d in (lote.get("destacados") or [])[:15] if isinstance(d, dict)]
+    r["destacados"] = sorted(dest, key=lambda d: (d.get("prioridad") == "urgente", d["fecha"]), reverse=True)[:15]
+    ges = r.setdefault("gestiones", {})
+    for g in (lote.get("gestiones") or [])[:400]:
+        conv = str(g.get("conv", ""))[:200] if isinstance(g, dict) else ""
+        if not conv or g.get("tipo") not in GESTIONES or len(ges) >= 1500:
+            continue
+        nueva = {"fecha": _txt(g.get("fecha"), 16), "de": _txt(g.get("de"), 120), "asunto": _txt(g.get("asunto"), 150), **_tipo(g)}
+        if conv not in ges or nueva["fecha"] < ges[conv]["fecha"]:      # el pedido es el primer correo del hilo
+            ges[conv] = nueva
+    r["cierres"] = sorted(set(r.get("cierres", [])) | {str(c)[:200] for c in (lote.get("cierres") or [])[:2000]})[:8000]
+
+
 def _limpiar_revision(r: dict) -> dict:
+    """Formato del agente v0.20.5 (resumen final mes a mes, sin gestiones)."""
     from app.classifier import TIPOS
     meses = {}
     for k, v in list((r.get("meses") or {}).items())[:40]:
@@ -337,11 +431,42 @@ def _limpiar_revision(r: dict) -> dict:
                            for d in (r.get("destacados") or [])[:15] if isinstance(d, dict)]}
 
 
+def _armar_revision(con, r: dict, segundos: int) -> dict:
+    """Junta los lotes guardados: totales por mes y gestiones cuyo hilo no tiene cierre ni un caso hecho en IVO."""
+    meses: dict[str, dict] = {}
+    for clave, l in r.get("lotes", {}).items():
+        m = meses.setdefault(clave[:7], {"total": 0, "urgentes": 0, "tipos": {}})
+        m["total"] += l["total"]
+        m["urgentes"] += l["urgentes"]
+        for t, n in l["tipos"].items():
+            m["tipos"][t] = m["tipos"].get(t, 0) + n
+    cerrados = set(r.get("cierres", []))
+    pend = []
+    for conv, g in r.get("gestiones", {}).items():
+        if conv in cerrados:
+            continue
+        caso = con.execute("SELECT id, estado FROM casos WHERE conversacion=? ORDER BY creado_en DESC LIMIT 1", (conv,)).fetchone()
+        if caso and caso["estado"] in ("hecho", "descartado"):
+            continue
+        pend.append(g | ({"caso": caso["id"], "caso_estado": caso["estado"]} if caso else {}))
+    pend.sort(key=lambda g: g["fecha"])
+    return {"meses": meses, "total": sum(m["total"] for m in meses.values()),
+            "omitidos": sum(l["omitidos"] for l in r.get("lotes", {}).values()), "segundos": int(segundos or 0),
+            "remitentes": sorted(r.get("remitentes", {}).items(), key=lambda kv: -kv[1])[:8],
+            "destacados": r.get("destacados", []), "pendientes": pend, "fallidos": sorted(r.get("fallidos", {}))}
+
+
 def _terminar_revision(con, usuario: str, bid: str, error: str, resumen: dict | None) -> bool:
     from app import notify
+    guardado = json.loads(con.execute("SELECT resultado FROM busquedas_correo WHERE id=?", (bid,)).fetchone()["resultado"] or "{}")
     if not error and not resumen:
         error = "el agente de Outlook de tu PC es una versión antigua: actualiza IVO en ese PC (botón Actualizar)"
-    datos = {"error": error[:300]} if error else {"revision": _limpiar_revision(resumen)}
+    if error:
+        datos = {"error": error[:300]}
+    elif "lotes" in guardado or "fallidos" in guardado:
+        datos = {"revision": _armar_revision(con, guardado, (resumen or {}).get("segundos", 0))}
+    else:
+        datos = {"revision": _limpiar_revision(resumen)}
     con.execute("UPDATE busquedas_correo SET estado='lista', resultado=? WHERE id=?",
                 (json.dumps(datos | {"ts": time.time()}, ensure_ascii=False), bid))
     est = estado_revision(con, usuario)
@@ -350,13 +475,34 @@ def _terminar_revision(con, usuario: str, bid: str, error: str, resumen: dict | 
     return True
 
 
+def texto_pendientes(pend: list[dict], por_tipo: int = 30) -> list[str]:
+    if not pend:
+        return ["Gestiones sin cerrar: ninguna (todos los hilos de asignación, devolución, cambio, préstamo, baja o "
+                "cuenta tienen un mensaje de cierre o su caso está hecho en IVO)."]
+    out = [f"Gestiones sin cerrar: {len(pend)} (hilos sin un «entregado / realizado / quedó listo» ni caso hecho en IVO)"]
+    for t, nombre in GRUPOS:
+        g = [p for p in pend if p.get("tipo") == t]
+        if not g:
+            continue
+        out.append(f"{nombre} ({len(g)}):")
+        for p in g[:por_tipo]:
+            de = (p.get("de") or "").split("<")[0].strip()
+            caso = f" · caso #{p['caso']} {p.get('caso_estado', '')}" if p.get("caso") else ""
+            out.append(f"  • {p['fecha'][8:10]}/{p['fecha'][5:7]} · {de[:35]} · {p['asunto'][:90]}{caso}"
+                       + (" (urgente)" if p.get("prioridad") == "urgente" else ""))
+        if len(g) > por_tipo:
+            out.append(f"  … y {len(g) - por_tipo} más")
+    return out
+
+
 def texto_revision(est: dict) -> str:
-    """Texto para el chat y el aviso: avance, o resumen global y por mes (lo arma el código, no el modelo)."""
+    """Texto para el chat y el aviso: avance, o gestiones sin cerrar y resumen por mes (lo arma el código, no el modelo)."""
     e = est.get("estado")
     if e == "ninguna":
-        return "No hay ninguna revisión de correos en curso. Pídeme, por ejemplo, «revisa mis correos del último año»."
+        return "No hay ninguna revisión de correos en curso. Pídeme, por ejemplo, «revisa mis correos del último mes»."
     if e == "detenida":
-        return f"La revisión de correos del {est['periodo']} se detuvo. {est.get('causa', '')} Pídemela de nuevo y la retomo."
+        return (f"La revisión de correos del {est['periodo']} se detuvo. {est.get('causa', '')} Lo leído quedó guardado: "
+                "sigue sola cuando tu PC vuelva a conectarse, o pídemela de nuevo.")
     if e == "pendiente":
         return (f"Revisión de correos del {est['periodo']} en cola: tu PC la empieza en segundos "
                 "(necesita Outlook clásico abierto).")
@@ -364,6 +510,9 @@ def texto_revision(est: dict) -> str:
         a = est.get("avance") or {}
         if not a:
             return f"Tu PC está empezando a revisar los correos del {est['periodo']}."
+        if "lotes" in a:
+            return (f"Voy en {a['lotes_listos']} de {a['lotes']} semanas del {est['periodo']} "
+                    f"({a['correos']:,} correos revisados).".replace(",", "."))
         return (f"Voy en {a['meses_listos']} de {a['meses']} meses del {est['periodo']} "
                 f"({a['correos']:,} correos revisados, último mes listo: {a['mes']}).".replace(",", "."))
     if est.get("error"):
@@ -378,6 +527,11 @@ def texto_revision(est: dict) -> str:
     mins = max(1, round(r["segundos"] / 60))
     out = [f"Revisé {r['total']:,} correos del {est['periodo']} (~{mins} min en tu PC)".replace(",", ".")
            + (f" · {urg} urgente(s)" if urg else "") + (f" · {r['omitidos']} no se pudieron leer" if r["omitidos"] else "") + "."]
+    if r.get("fallidos"):
+        out.append("Semanas que no pude leer (Outlook falló dos veces): "
+                   + ", ".join(f"{k[8:10]}/{k[5:7]}" for k in r["fallidos"]) + ". Pídemela de nuevo para reintentarlas.")
+    if "pendientes" in r:
+        out += texto_pendientes(r["pendientes"])
     if tot:
         out.append("Por tipo: " + " · ".join(f"{nombres.get(t, t)} {tot[t]}" for t, _ in GRUPOS if tot.get(t)))
     out.append("Por mes:")
@@ -385,10 +539,10 @@ def texto_revision(est: dict) -> str:
         m = r["meses"][k]
         detalle = ", ".join(f"{nombres.get(t, t).split()[0].lower()} {n}" for t, n in
                             sorted(m["tipos"].items(), key=lambda kv: -kv[1]) if t != "otro" and n)[:120]
-        out.append(f"  {_MES[int(k[5:]) - 1]} {k[:4]}: {m['total']}" + (f" ({detalle})" if detalle else ""))
+        out.append(f"  {_MES[int(k[5:7]) - 1]} {k[:4]}: {m['total']}" + (f" ({detalle})" if detalle else ""))
     if r["remitentes"]:
         out.append("Quién más escribe: " + ", ".join(f"{d} ({n})" for d, n in r["remitentes"][:5]))
-    if r["destacados"]:
+    if r["destacados"] and "pendientes" not in r:
         out.append("Destacados:")
         for c in r["destacados"][:8]:
             de = (c.get("de") or "").split("<")[0].strip()
@@ -398,11 +552,14 @@ def texto_revision(est: dict) -> str:
 
 
 def texto_inicio(est: dict) -> str:
+    if est.get("retomada"):
+        return f"Retomo la revisión de correos del {est['periodo']} desde donde quedó. Te aviso al terminar."
     if est.get("ya_en_curso"):
         return "Ya tengo una revisión de correos corriendo. " + texto_revision(est)
-    return (f"Listo, empecé a revisar tus correos del {est['periodo']}. Lo hace tu PC mes a mes, sin copiar correos al "
-            "servidor; según el tamaño del buzón tarda de 5 a 30 minutos por año. Te aviso al terminar. Mientras tanto "
-            "deja el PC encendido con Outlook clásico abierto, y pregúntame «¿cómo va la revisión?» cuando quieras.")
+    return (f"Listo, empecé a revisar tus correos del {est['periodo']}, con el cuerpo de cada uno. Lo hace tu PC por "
+            "semanas, sin copiar correos al servidor: un mes tarda unos minutos y un año de 5 a 30. Te aviso al terminar "
+            "con las gestiones sin cerrar por tipo (asignaciones, devoluciones, cambios, préstamos…). Deja el PC encendido "
+            "con Outlook clásico abierto; si se corta, sigue donde quedó. Pregúntame «¿cómo va la revisión?» cuando quieras.")
 
 
 # --- Apps de Microsoft 365 del PC -------------------------------------------------

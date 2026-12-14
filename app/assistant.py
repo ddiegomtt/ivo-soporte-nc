@@ -8,10 +8,11 @@ import logging
 import os
 import sqlite3
 import time
+from datetime import timedelta
 
 import httpx
 
-from app import approvals, buzon, casos, drafts, estilo, files, ia_externa, intenciones, prefs
+from app import approvals, buzon, casos, drafts, estilo, fechas, files, ia_externa, intenciones, prefs
 from app import sistema as maquina
 from app.config import settings
 from app.mail_templates import PLANTILLAS
@@ -458,9 +459,12 @@ def _consulta_directa(ctx: Ctx, mensaje: str, acciones: list) -> str:
         est = buzon.estado_revision(ctx.con, ctx.user)
         acciones.append({"herramienta": "revision_correos", "resultado": est, "_texto": buzon.texto_revision(est)})
         return acciones[-1]["_texto"]
-    if _PIDE_CORREOS.search(m) and _VERBO_CORREO.search(m) and not ctx.archivo_id:
+    if _PIDE_CORREOS.search(m) and (_VERBO_CORREO.search(m) or buzon.pide_pendientes(m)) and not ctx.archivo_id:
         desde, hasta = buzon.rango(m)
-        if buzon.es_largo(desde, hasta):           # meses o un año: lo recorre el PC en segundo plano y avisa
+        if buzon.pide_pendientes(m) and not desde:  # «gestiones no hechas» sin período: el último mes
+            desde, hasta = fechas.ahora().date() - timedelta(days=buzon.DIAS_PENDIENTES), None
+        # más de 2 semanas o «gestiones pendientes»: lo lee el PC por lotes en segundo plano y avisa (el chat no espera)
+        if buzon.es_largo(desde, hasta) or (desde and buzon.pide_pendientes(m)):
             carpeta = "enviados" if __import__("re").search(r"(?i)\b(envi[eé]|mand[eé]|enviados)\b", m) else "todos"
             est = buzon.iniciar_revision(ctx.con, ctx.user, buzon.terminos(m), desde, hasta, carpeta)
             acciones.append({"herramienta": "revision_correos", "resultado": est, "_texto": buzon.texto_inicio(est)})
