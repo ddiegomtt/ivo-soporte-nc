@@ -584,8 +584,17 @@ public partial class App : Application
             var exe = Path.Combine(AppContext.BaseDirectory, "agentes", "ivo-agentes.exe");
             if (!File.Exists(exe)) return;   // desarrollo: sin agentes
             var clave = Cfg.Clave;
-            var huella = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Api.Base + "|" + clave + "|" + exe + "|" + Api.Version)));
-            if (huella == Cfg.AgentesHuella) return;
+            // si después se instala RSAT, cambia la huella y se registra la tarea de AD
+            var rsat = Directory.Exists(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\Modules\ActiveDirectory"));
+            var huella = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Api.Base + "|" + clave + "|" + exe + "|" + Api.Version + "|" + rsat)));
+            if (huella == Cfg.AgentesHuella)
+            {
+                // ya registrados: si un agente murió, la tarea no lo relanza hasta el próximo inicio de sesión.
+                // /Run sobre una tarea que ya corre no abre otra instancia; si la de AD no existe, falla sin efecto.
+                foreach (var t in new[] { "Outlook", "AD" })
+                    Process.Start(new ProcessStartInfo("schtasks.exe", "/Run /TN \\IVO\\" + t) { CreateNoWindow = true, UseShellExecute = false })?.Dispose();
+                return;
+            }
             var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "IVO");
             Directory.CreateDirectory(dir);
             var cfg = new JsonObject { ["JARVIS_URL"] = Api.Base, ["JARVIS_KEY"] = clave };

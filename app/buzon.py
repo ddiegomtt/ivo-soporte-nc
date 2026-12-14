@@ -12,12 +12,18 @@ import json
 import re
 import time
 import uuid
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 from app import fechas
 from app.security import redact_secrets
 
-ESPERA_SEG = 60
+ESPERA_SEG = 60          # para que el agente tome la búsqueda (la revisa cada 2 s)
+ESPERA_TRABAJO = 150     # si ya la tomó, cuánto más espera a que termine (500 correos por COM tardan; la app corta a los 4 min)
+DIAG_PS = ("Get-ScheduledTask -TaskPath '\\IVO\\' | Get-ScheduledTaskInfo | Format-Table TaskName,LastRunTime,LastTaskResult; "
+           "Get-Process ivo-agentes,OUTLOOK,olk -ErrorAction SilentlyContinue | Format-Table Name,Id,StartTime; "
+           "Get-Content \"$env:LOCALAPPDATA\\IVO\\agente-outlook.log\" -Tail 25")
+# shortcut: última conexión del agente en memoria (un solo proceso uvicorn); se pierde al reiniciar el servidor.
+_VISTO: dict[str, float] = {}
 MAX_RESULTADOS = 15
 MAX_RESUMEN = 500
 DIAS_DEFECTO = 120
@@ -110,6 +116,7 @@ def encolar(con, usuario: str, texto: str = "", desde: date | None = None, hasta
 
 def pendientes(con, usuario: str) -> list[dict]:
     """Para el agente Outlook del PC del usuario; las toma (pasan a «en_curso»)."""
+    _VISTO[usuario] = time.time()
     filas = con.execute("SELECT id, consulta FROM busquedas_correo WHERE usuario=? AND estado='pendiente' "
                         "AND creado_en >= datetime('now','-2 minutes') ORDER BY creado_en", (usuario,)).fetchall()
     for f in filas:
@@ -143,16 +150,38 @@ def responder(con, usuario: str, bid: str, resultados: list[dict], error: str = 
     return True
 
 
-def esperar(con, bid: str, segundos: float = ESPERA_SEG, paso: float = 0.5) -> dict | None:
-    fin = time.monotonic() + segundos
+def esperar(con, bid: str, segundos: float = ESPERA_SEG, paso: float = 0.5, trabajo: float = ESPERA_TRABAJO) -> dict:
+    """Resultado del agente. Si el agente ya tomó la búsqueda («en_curso») se le da `trabajo` s más.
+    Si no llegó: {"sin_respuesta": "pendiente"} (nunca la tomó) o {"sin_respuesta": "en_curso"} (no terminó)."""
+    fin, extendido, estado = time.monotonic() + segundos, False, "pendiente"
     while time.monotonic() < fin:
         f = con.execute("SELECT estado, resultado FROM busquedas_correo WHERE id=?", (bid,)).fetchone()
         if f and f["estado"] == "lista":
             con.execute("DELETE FROM busquedas_correo WHERE id=?", (bid,))   # se lee una vez: el correo no queda guardado
             return json.loads(f["resultado"] or "{}")
+        if f and f["estado"] == "en_curso" and not extendido:
+            fin, extendido, estado = time.monotonic() + trabajo, True, "en_curso"
         time.sleep(paso)
     con.execute("DELETE FROM busquedas_correo WHERE id=?", (bid,))
-    return None
+    return {"sin_respuesta": estado}
+
+
+def sin_respuesta(usuario: str, estado: str, trabajo: float = ESPERA_TRABAJO) -> str:
+    """Causa concreta de que el agente no contestara, con el comando de diagnóstico para el PC."""
+    if estado == "en_curso":
+        return (f"El agente de Outlook recibió la búsqueda pero no terminó en {int(trabajo)} s (demasiados correos u "
+                "Outlook ocupado). Prueba con un período más corto, p. ej. «correos de ayer».")
+    visto = _VISTO.get(usuario)
+    if visto and time.time() - visto < 30:
+        causa = "El agente de Outlook está conectado pero no tomó la búsqueda (puede estar ocupado con Outlook)."
+    elif visto:
+        causa = (f"El agente de Outlook de tu PC no se conecta desde las {datetime.fromtimestamp(visto, fechas.TZ):%H:%M}: "
+                 "el PC está apagado, sin sesión de Windows o el proceso ivo-agentes se detuvo.")
+    else:
+        causa = ("El agente de Outlook de tu PC no se ha conectado al servidor: la tarea IVO\\Outlook no está corriendo, "
+                 "su clave no es válida o el PC no llega al servidor.")
+    return (causa + " Para reiniciarlo: Start-ScheduledTask -TaskPath '\\IVO\\' -TaskName 'Outlook'. "
+            "Diagnóstico en PowerShell: " + DIAG_PS)
 
 
 def buscar(con, usuario: str, texto: str = "", cuando: str = "", carpeta: str = "todos", espera: float = ESPERA_SEG,
@@ -161,9 +190,8 @@ def buscar(con, usuario: str, texto: str = "", cuando: str = "", carpeta: str = 
     bid = encolar(con, usuario, texto, desde, hasta, carpeta, maximo, clasificar)
     r = esperar(con, bid, espera)
     periodo = (f"{desde:%d/%m}" + (f" al {hasta:%d/%m}" if hasta and hasta != desde else "")) if desde else f"últimos {DIAS_DEFECTO} días"
-    if r is None:
-        return {"error": "El agente de Outlook de tu PC no respondió. Revisa que el PC esté encendido con Outlook "
-                         "abierto y la sesión de Windows iniciada (tarea IVO\\Outlook).", "periodo": periodo}
+    if "sin_respuesta" in r:
+        return {"error": sin_respuesta(usuario, r["sin_respuesta"]), "periodo": periodo}
     if r.get("error"):
         return {"error": "Outlook: " + r["error"], "periodo": periodo}
     res = r.get("resultados", [])

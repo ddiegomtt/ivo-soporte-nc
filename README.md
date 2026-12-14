@@ -249,6 +249,27 @@ python deploy\windows\teams_agent.py        # chat consigo mismo en Teams
 - Endpoints: `GET/PUT/DELETE /v1/admin/ia-externa`, `POST /v1/admin/ia-externa/probar`, `GET /v1/ia-externa`.
   La VM necesita salida HTTPS (443) a `generativelanguage.googleapis.com`, `api.openai.com` o `integrate.api.nvidia.com`.
 
+## 5g. Si el agente de Outlook no responde (v0.20.4)
+
+El chat dice la causa: el agente nunca se conectó, dejó de conectarse (con la hora), tomó la búsqueda y no terminó
+(se le dan 150 s más) u Outlook clásico no abre (el Outlook nuevo, `olk.exe`, no tiene COM). Diagnóstico en el PC:
+
+```powershell
+Get-ScheduledTask -TaskPath '\IVO\' | Get-ScheduledTaskInfo | Format-Table TaskName,LastRunTime,LastTaskResult
+Get-Process ivo-agentes,OUTLOOK,olk -ErrorAction SilentlyContinue | Format-Table Name,Id,StartTime
+Get-Content "$env:LOCALAPPDATA\IVO\agente-outlook.log" -Tail 25
+Start-ScheduledTask -TaskPath '\IVO\' -TaskName 'Outlook'
+```
+
+Al abrirse, la app relanza las tareas `\IVO\Outlook` y `\IVO\AD` (si el agente moría, no volvía hasta el próximo
+inicio de sesión). Las primeras líneas de cada registro (`agente-outlook.log`, `agente-ad.log`) dicen URL, IP resuelta,
+TCP y HTTPS con tiempos. Para probar solo la conexión, con el mismo exe:
+
+```powershell
+& "$env:LOCALAPPDATA\Programs\IVO\agentes\ivo-agentes.exe" diagnostico
+Get-Content "$env:LOCALAPPDATA\IVO\agente-diagnostico.log" -Tail 8
+```
+
 ## 6. Supuestos y pendientes
 
 | # | Supuesto / pendiente | Impacto |

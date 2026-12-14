@@ -14,6 +14,8 @@ import uuid
 from app.security import redact_secrets
 
 ESPERA_SEG = 30
+# shortcut: última conexión del agente AD en memoria (un solo proceso uvicorn); se pierde al reiniciar el servidor.
+_VISTO: dict[str, float] = {}
 TIPOS = ("usuario", "buscar", "grupos", "miembros", "equipo", "bloqueados")
 MAX_LISTA = 60
 _IDENT = re.compile(r"^[\w.@' \-áéíóúüñÁÉÍÓÚÜÑ$]{1,100}$")
@@ -48,6 +50,7 @@ def encolar(con, usuario: str, tipo: str, q: str = "") -> str:
 
 def pendientes(con, usuario: str) -> list[dict]:
     """Para el agente AD del PC del usuario; las toma (pasan a «en_curso»)."""
+    _VISTO[usuario] = time.time()
     filas = con.execute("SELECT id, consulta FROM consultas_ad WHERE usuario=? AND estado='pendiente' "
                         "AND creado_en >= datetime('now','-2 minutes') ORDER BY creado_en", (usuario,)).fetchall()
     for f in filas:
@@ -115,6 +118,18 @@ def esperar(con, cid: str, segundos: float = ESPERA_SEG, paso: float = 0.4) -> d
     return None
 
 
+def sin_respuesta(usuario: str) -> str:
+    visto = _VISTO.get(usuario)
+    if visto:
+        return (f"El agente de Active Directory de tu PC no responde (última conexión hace {int((time.time() - visto) // 60)} min). "
+                "Reinícialo: Start-ScheduledTask -TaskPath '\\IVO\\' -TaskName 'AD'. Registro: "
+                "Get-Content \"$env:LOCALAPPDATA\\IVO\\agente-ad.log\" -Tail 20")
+    return ("Tu PC no tiene el agente de Active Directory: IVO solo crea la tarea IVO\\AD si el PC está en el dominio y "
+            "tiene RSAT (módulo ActiveDirectory). Compruébalo en PowerShell: (Get-CimInstance Win32_ComputerSystem).PartOfDomain; "
+            "Get-Module -ListAvailable ActiveDirectory. Si falta RSAT (como administrador): "
+            "Add-WindowsCapability -Online -Name Rsat.ActiveDirectory.DS-LDS.Tools~~~~0.0.1.0, y vuelve a abrir IVO.")
+
+
 def consultar(con, usuario: str, tipo: str = "usuario", q: str = "", espera: float = ESPERA_SEG) -> dict:
     try:
         tipo, q = normalizar(tipo, q)
@@ -123,8 +138,7 @@ def consultar(con, usuario: str, tipo: str = "usuario", q: str = "", espera: flo
         return {"error": str(e)}
     r = esperar(con, cid, espera)
     if r is None:
-        return {"error": "El agente de Active Directory de tu PC no respondió. Revisa que el PC esté encendido, con la "
-                         "sesión de Windows iniciada en el dominio y la tarea IVO\\AD activa (se crea al abrir IVO 0.18 o superior)."}
+        return {"error": sin_respuesta(usuario)}
     return {"tipo": tipo, "consulta": q, **r}
 
 

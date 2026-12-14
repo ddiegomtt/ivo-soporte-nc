@@ -319,7 +319,7 @@ def _run() -> None:
                 print("servidor no disponible:", e)
             inbox_items = ns.GetDefaultFolder(OL_INBOX).Items          # mantener la referencia viva
             events = win32com.client.DispatchWithEvents(inbox_items, InboxEvents)
-        next_poll = next_busq = 0.0
+        next_poll = next_busq = next_aviso = 0.0
         while True:
             pythoncom.PumpWaitingMessages()                             # entrega los eventos ItemAdd
             while InboxEvents.queue:
@@ -338,8 +338,10 @@ def _run() -> None:
             if inbox_on and time.monotonic() >= next_busq:
                 try:
                     atender_busquedas(client, ns)                       # el chat espera: se revisa cada 2 s
-                except httpx.HTTPError:
-                    pass
+                except httpx.HTTPError as e:
+                    if time.monotonic() >= next_aviso:                  # 401/403 o servidor caído: queda en el registro
+                        print("búsquedas: servidor no disponible o clave rechazada:", e)
+                        next_aviso = time.monotonic() + 300
                 next_busq = time.monotonic() + 2
             if time.monotonic() >= next_poll:
                 try:
@@ -356,6 +358,25 @@ def _run() -> None:
         del events
 
 
+def _motivo_sin_outlook(e: Exception) -> str:
+    return ("no pude abrir Outlook clásico en este PC (" + f"{type(e).__name__}: {e}"[:160] + "). Abre Outlook clásico; "
+            "el Outlook nuevo (olk.exe) no permite que otros programas lean el correo.")
+
+
+def esperar_sin_outlook(segundos: float, motivo: str) -> None:
+    """Mientras Outlook no responde, el chat no queda esperando: cada búsqueda se contesta con la causa."""
+    fin = time.monotonic() + segundos
+    try:
+        with httpx.Client(base_url=SERVER, headers={"X-API-Key": os.environ["JARVIS_KEY"]}, verify=VERIFY, timeout=15) as c:
+            while time.monotonic() < fin:
+                for q in c.get("/agent/busquedas").raise_for_status().json():
+                    c.post(f"/agent/busquedas/{q['id']}", json={"resultados": [], "error": motivo})
+                time.sleep(2)
+    except (httpx.HTTPError, KeyError) as e:
+        print("sin servidor mientras Outlook no responde:", e)
+        time.sleep(max(0.0, fin - time.monotonic()))
+
+
 def main() -> None:
     """Siempre vivo: si Outlook se cierra, se reinicia o COM se desconecta, vuelve a conectarse solo.
     (Dispatch abre Outlook en segundo plano si no está abierto.) La tarea programada lo relanza si el
@@ -369,8 +390,8 @@ def main() -> None:
         except KeyboardInterrupt:
             return
         except Exception as e:  # noqa: BLE001  (pywintypes.com_error, Outlook cerrado, etc.)
-            print(f"conexión con Outlook perdida ({type(e).__name__}); reintento en {espera} s")
-            time.sleep(espera)
+            print(f"conexión con Outlook perdida ({type(e).__name__}: {e}); reintento en {espera} s")
+            esperar_sin_outlook(espera, _motivo_sin_outlook(e))
             espera = min(espera * 2, 300)
         else:
             espera = 10
