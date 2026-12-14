@@ -1091,6 +1091,21 @@ def push_suscribir(sub: dict, user: Chat):
     return {"ok": True}
 
 
+class ExpoTokenIn(BaseModel):
+    token: str
+    plataforma: str = ""
+
+
+@app.post("/v1/push/expo")
+def push_expo(t: ExpoTokenIn, user: Chat):
+    """App nativa iPhone/Android: registra el token de push de este celular."""
+    try:
+        notify.registrar_expo(con, user, t.token, t.plataforma)
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+    return {"ok": True}
+
+
 # --- Agente Windows (Excel) --------------------------------------------------
 @app.get("/agent/excel-ops")
 def excel_ops(_: Agente):
