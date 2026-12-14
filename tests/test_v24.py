@@ -77,8 +77,6 @@ def test_resumen_cuenta_requerimientos_y_consultas(monkeypatch):
 
 
 def test_modo_para_razonar(con):  # noqa: F811
-    assert ia_externa.pide_razonar("¿Por qué se atrasan las devoluciones? analiza los casos")
-    assert not ia_externa.pide_razonar("quién tiene la COM089181010074")
     ia_externa.guardar(con, F, YO, "gemini", "analisis", "AIzaPRUEBA")
     assert ia_externa.debe_usar(con, "analisis") and ia_externa.debe_usar(con, "respaldo")
     assert not ia_externa.debe_usar(con, "siempre")
@@ -86,16 +84,23 @@ def test_modo_para_razonar(con):  # noqa: F811
     assert not ia_externa.debe_usar(con, "analisis")
 
 
-def test_razonar_va_a_la_externa_y_lo_simple_no(con, monkeypatch):  # noqa: F811
+def test_con_externa_ella_interpreta_las_instrucciones(con, monkeypatch):  # noqa: F811
     from app import assistant
+    from app.evaluacion import LISTA_PEGADA
     from tests.test_v20 import _ctx, _ollama_caido
-    import httpx
     ia_externa.guardar(con, F, YO, "gemini", "analisis", "AIzaPRUEBA")
     monkeypatch.setattr(ia_externa, "conversar", lambda *a, **k: {"respuesta": "Ext", "acciones": [], "motor": "G"})
-    assert assistant.chat(_ctx(con), "compara reparar vs cambiar un notebook lento, qué conviene",
-                          client=_ollama_caido())["respuesta"] == "Ext"
-    ok = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200, json={"message": {"content": "Local"}})))
-    assert assistant.chat(_ctx(con), "cómo reparo el perfil de Outlook", client=ok)["respuesta"].startswith("Local")
+    # instrucción (antes la tomaban las reglas): la interpreta la externa
+    assert assistant.chat(_ctx(con), LISTA_PEGADA, client=_ollama_caido())["respuesta"] == "Ext"
+    assert assistant.chat(_ctx(con), "cómo reparo el perfil de Outlook", client=_ollama_caido())["respuesta"] == "Ext"
+    # consulta de datos simple: reglas locales, sin gastar la externa
+    assert assistant.chat(_ctx(con), "cuántos equipos hay", client=_ollama_caido())["intencion"] == "inventario_resumen"
+
+    def falla(*a, **k):
+        raise ia_externa.IaError("sin red")
+    monkeypatch.setattr(ia_externa, "conversar", falla)       # si la externa falla, las reglas responden
+    assert assistant.chat(_ctx(con), "cuál es el proceso de baja por daño",
+                          client=_ollama_caido())["intencion"] == "procedimiento"
 
 
 def test_externa_habla_como_ivo_y_conoce_la_guia(con, monkeypatch):  # noqa: F811

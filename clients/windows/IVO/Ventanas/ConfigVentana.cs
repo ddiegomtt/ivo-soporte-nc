@@ -770,7 +770,7 @@ public sealed class ConfigVentana : Window
         {
             "manual" => "Solo cuando alguien escribe «/ia pregunta». El resto lo responde el modelo local.",
             "respaldo" => "«/ia» y además cuando el modelo local falla o no logra responder (sin haber ejecutado acciones).",
-            "analisis" => "Respaldo y además las preguntas que piden razonar (analiza, compara, por qué, qué conviene). Lo rutinario sigue local.",
+            "analisis" => "La IA externa interpreta toda instrucción y razona. Las consultas de datos simples (inventario, una COM, pendientes) siguen locales.",
             "siempre" => "Toda consulta de trabajo va a la IA externa. La charla, Active Directory y el resumen de correos siguen locales.",
             _ => "Nada sale del servidor.",
         };
