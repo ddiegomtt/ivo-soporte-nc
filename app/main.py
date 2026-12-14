@@ -797,6 +797,23 @@ def crear_borrador(b: BorradorIn, user: Redactor):
     return drafts.get(con, bid)
 
 
+@app.get("/v1/borradores/{bid}")
+def ver_borrador(bid: str, user: Redactor):
+    v = drafts.vista(con, user, bid)
+    if not v:
+        raise HTTPException(404, "Borrador no encontrado")
+    return v
+
+
+@app.post("/v1/borradores/{bid}/{accion}")
+def decidir_borrador(bid: str, accion: Literal["enviar", "outlook", "descartar"], user: Redactor):
+    """El usuario revisó el correo en el chat: lo envía su Outlook, lo deja como borrador o lo descarta."""
+    with db.tx(con):
+        if not drafts.decidir(con, user, bid, accion):
+            raise HTTPException(409, "Este correo ya se envió, se dejó en Outlook o se descartó")
+    return drafts.vista(con, user, bid)
+
+
 @app.get("/agent/borradores")
 def borradores_pendientes(user: Redactor):
     """El agente Outlook de cada PC usa la clave de su usuario: solo ve sus borradores."""

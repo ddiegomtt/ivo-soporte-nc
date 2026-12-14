@@ -111,7 +111,8 @@ def iniciar_asignacion(con: sqlite3.Connection, usuario: str, propuesta: Propues
                       origen="chat", usuario=usuario, avisar=False)
     con.execute("UPDATE casos SET asignado_a=? WHERE id=?", (usuario, cid))
     bid = drafts.create(con, usuario, "autorizacion_entrega",
-                        {"colaborador": c.nombre, "cargo": c.cargo or "[COMPLETAR CARGO]", "nota_revision": nota})
+                        {"colaborador": c.nombre, "cargo": c.cargo or "[COMPLETAR CARGO]", "nota_revision": nota},
+                        revision=True)
     datos["hilo_asunto"] = drafts.get(con, bid)["payload_json"]["asunto"]
     datos["hilo"] = clave_hilo(datos["hilo_asunto"])
     _guardar(con, cid, "autorizacion", datos)

@@ -143,3 +143,26 @@ def test_ivo_aprende_procedimientos_con_aprobacion(con):  # noqa: F811
     assert "Avisar a Seguridad" in t
     assert "Reseteo de token MFA" in assistant.run_tool(ctx, "consultar_procedimiento", {"tema": "lista"})["aprendidos"]
     assert "Guía" in assistant.run_tool(ctx, "consultar_procedimiento", {"tema": "devolucion"})["texto"]
+
+
+def test_correo_revisado_en_el_chat(con):  # noqa: F811
+    """Diego 14/12: ver el correo en el chat y autorizar el envío; el agente no lo toca hasta que decide."""
+    from app import drafts
+    U = "diego.morales@aiep.cl"
+    datos = {"colaborador": "Raul Lagos", "equipo": "HP 840 G8", "motivo": "ingreso"}
+    bid = drafts.create(con, U, "autorizacion", datos, revision=True)
+    assert drafts.pending_for(con, U) == []
+    v = drafts.vista(con, U, bid)
+    assert v["estado"] == "revision" and "Raul Lagos" in v["texto"] and "<" not in v["texto"]
+    assert drafts.vista(con, "otro@aiep.cl", bid) is None
+    assert not drafts.decidir(con, "otro@aiep.cl", bid, "enviar")
+    assert drafts.decidir(con, U, bid, "enviar") and not drafts.decidir(con, U, bid, "descartar")
+    p = drafts.pending_for(con, U)[0]
+    assert p["enviar"] and p["aprobado"]
+    drafts.ack(con, U, bid, False, "agente antiguo")             # no salió: queda como borrador normal
+    p = drafts.pending_for(con, U)[0]
+    assert not p.get("enviar") and not p.get("aprobado")
+    drafts.ack(con, U, bid, True, "borrador guardado")
+    assert drafts.vista(con, U, bid)["estado"] == "created"
+    b2 = drafts.create(con, U, "autorizacion", datos, revision=True)
+    assert drafts.decidir(con, U, b2, "descartar") and drafts.vista(con, U, b2)["estado"] == "error"

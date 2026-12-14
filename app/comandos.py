@@ -121,7 +121,7 @@ def _asignar(ctx, arg):
     except flujos.drafts.TemplateError as e:
         return f"No pude armar el borrador: {e}"
     txt = (f"Caso {res['caso_id'][:6]} · asignación de {res['equipo']} a {res['colaborador']}.\n"
-           "1/4 Dejé en tu Outlook el borrador «Autorización entrega de equipo». Revísalo y envíalo.")
+           "1/4 Abajo está el correo «Autorización entrega de equipo»: revísalo y envíalo desde aquí.")
     if res["faltan"]:
         txt += f"\nFalta: {', '.join(res['faltan'])} (va marcado en el borrador)."
     txt += "".join(f"\nOjo: {a}" for a in res["avisos"])

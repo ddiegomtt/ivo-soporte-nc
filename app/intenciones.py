@@ -289,10 +289,10 @@ def _asignar_lote(ctx, filas: list[dict]) -> dict:
     nombres = ", ".join(f["nombre"] for f in filas)
     cid = casos.crear(ctx.con, tipo="asignacion", titulo=f"Asignación de equipo a {len(filas)} colaborador(es)",
                       detalle=nombres, origen="chat", usuario=ctx.user, avisar=False)
-    bid = drafts.create(ctx.con, ctx.user, "autorizacion_lote", {"filas": filas, "nota_revision": ""})
+    bid = drafts.create(ctx.con, ctx.user, "autorizacion_lote", {"filas": filas, "nota_revision": ""}, revision=True)
     txt = (f"Listo, partí la asignación de **{len(filas)} colaborador(es)** (caso {cid[:6]}).\n"
-           "1/4 Dejé en tu Outlook el borrador «Autorización entrega de equipos» a Michael Arce con la tabla nombre | "
-           "cargo. Revísalo y envíalo.\n"
+           "1/4 Abajo está el correo «Autorización entrega de equipos» a Michael Arce con la tabla nombre | cargo. "
+           "Revísalo y envíalo desde aquí.\n"
            "Cuando responda «Autorizado», dime el COM de cada uno («/asignar COM123 a <nombre>») y sigo con la GD.\n"
            "Si lo que necesitas son **cuentas** (correo o usuario) y no equipos, dímelo y lo cambio.")
     return _out(txt, "asignacion_lote", [{"herramienta": "asignacion_lote", "resultado": {"caso_id": cid,
