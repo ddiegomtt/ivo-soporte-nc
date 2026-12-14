@@ -42,6 +42,12 @@ public sealed class Api
         var k = cfg.Clave;
         if (!string.IsNullOrEmpty(k)) r.Headers.Add("X-API-Key", k);
         if (!string.IsNullOrEmpty(otp)) r.Headers.Add("X-IVO-2FA", otp);
+        var acceso = cfg.Acceso.Split(':', 2);   // Cloudflare Access: token de servicio (la app no puede hacer el login web)
+        if (acceso.Length == 2 && acceso[0].Length > 0 && acceso[1].Length > 0)
+        {
+            r.Headers.Add("CF-Access-Client-Id", acceso[0]);
+            r.Headers.Add("CF-Access-Client-Secret", acceso[1]);
+        }
         return r;
     }
 
@@ -131,8 +137,6 @@ public sealed class Api
             espera = Math.Min(espera * 2, 30000);
         }
     }
-
-    public async Task<byte[]> Descargar(string url, CancellationToken ct = default) => await http.GetByteArrayAsync(url, ct);
 
     /// <summary>Archivo del servidor con la sesión del usuario (p. ej. el inventario en Excel).</summary>
     public async Task<byte[]> Bytes(string ruta, CancellationToken ct = default)

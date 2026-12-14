@@ -21,6 +21,7 @@ from pathlib import Path
 
 import httpx
 import msal
+from acceso import cabeceras
 
 GRAPH = "https://graph.microsoft.com/v1.0"
 SCOPES = ["Chat.ReadWrite", "ChatMessage.Send", "User.Read"]
@@ -124,7 +125,7 @@ def handle(g: httpx.Client, core: httpx.Client, st: dict, msg: dict) -> None:
 
 def main() -> None:
     st = load_state()
-    core = httpx.Client(base_url=API, headers={"X-API-Key": API_KEY}, verify=VERIFY, timeout=120)
+    core = httpx.Client(base_url=API, headers=cabeceras(API_KEY), verify=VERIFY, timeout=120)
     if st["since"] is None:  # primer arranque: no procesar el historial del chat
         st["since"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         save_state(st)

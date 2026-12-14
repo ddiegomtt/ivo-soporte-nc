@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 
 os.environ.setdefault("JARVIS_API_KEY", "k")
+sys.path.insert(0, str(Path(__file__).parents[1] / "deploy/windows"))   # acceso.py
 spec = importlib.util.spec_from_file_location("teams_agent", Path(__file__).parents[1] / "deploy/windows/teams_agent.py")
 ta = importlib.util.module_from_spec(spec); spec.loader.exec_module(ta)
 

@@ -26,6 +26,7 @@ export default function Entrar() {
   const { entrar } = useSesion();
   const [modo, setModo] = useState<Modo>('clave');
   const [servidor, setServidor] = useState('https://ivo.lan');
+  const [acceso, setAcceso] = useState('');
   const [correo, setCorreo] = useState('');
   const [password, setPassword] = useState('');
   const [codigo, setCodigo] = useState('');
@@ -46,13 +47,13 @@ export default function Entrar() {
               password,
               otp: otp.replace(/\s/g, ''),
               etiqueta: ETIQUETA,
-            })
+            }, acceso)
           : await sinSesion(srv, 'POST', '/v1/vincular', {
               codigo: codigo.trim(),
               otp: otp.replace(/\s/g, ''),
               etiqueta: ETIQUETA,
-            });
-      await entrar({ servidor: srv, clave: r.clave, usuario: r.usuario });
+            }, acceso);
+      await entrar({ servidor: srv, clave: r.clave, usuario: r.usuario, acceso: acceso.trim() });
     } catch (e) {
       if (e instanceof ApiError && e.message === '2fa_requerido') {
         if (pideOtp && otp) setError('El código de la app autenticadora no es válido.');
@@ -104,6 +105,18 @@ export default function Entrar() {
           autoCapitalize="none"
           autoCorrect={false}
           keyboardType="url"
+          style={campo}
+        />
+
+        <Text style={[e.etq, { color: c.nota }]}>Token de acceso (solo fuera de la red local)</Text>
+        <TextInput
+          value={acceso}
+          onChangeText={setAcceso}
+          placeholder="id:secreto de Cloudflare, si soporte te lo dio"
+          placeholderTextColor={c.nota}
+          autoCapitalize="none"
+          autoCorrect={false}
+          secureTextEntry
           style={campo}
         />
 
@@ -177,8 +190,8 @@ export default function Entrar() {
         </Pressable>
 
         <Text style={[e.pie, { color: c.nota }]}>
-          Fuera de la oficina necesitas Tailscale activo. La primera vez, instala el certificado de IVO desde{' '}
-          {normalizarServidor(servidor) || 'https://ivo.lan'}/ca.crt.
+          Con https://ivo.lan (red local), la primera vez instala el certificado de IVO desde{' '}
+          {normalizarServidor(servidor) || 'https://ivo.lan'}/ca.crt. Con la dirección pública no hace falta.
         </Text>
       </ScrollView>
     </KeyboardAvoidingView>

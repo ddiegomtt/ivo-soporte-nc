@@ -20,6 +20,7 @@ public sealed class LoginVentana : Window
     readonly TextBox otp = new() { Margin = new Thickness(0, 4, 0, 12), MaxLength = 12 };
     readonly StackPanel filaOtp = new() { Visibility = Visibility.Collapsed };
     readonly TextBox servidor = new() { Margin = new Thickness(0, 4, 0, 0) };
+    readonly PasswordBox acceso = new() { Margin = new Thickness(0, 4, 0, 0) };
     readonly TextBlock mensaje = Ui.Texto("", 13, null, "Mal");
     readonly Button entrar;
     readonly ContentControl cuerpo = new();
@@ -35,7 +36,7 @@ public sealed class LoginVentana : Window
         Title = "IVO · Iniciar sesión"; Width = 400; SizeToContent = SizeToContent.Height; ResizeMode = ResizeMode.CanMinimize;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Icon = BitmapFrame.Create(new Uri("pack://application:,,,/Recursos/ivo.ico"));
-        correo.Text = app.Cfg.Usuario; servidor.Text = app.Cfg.Servidor;
+        correo.Text = app.Cfg.Usuario; servidor.Text = app.Cfg.Servidor; acceso.Password = app.Cfg.Acceso;
         entrar = Ui.Boton("Entrar", () => _ = Entrar(), true);
         entrar.IsDefault = true; entrar.HorizontalAlignment = HorizontalAlignment.Stretch; entrar.Margin = new Thickness(0, 4, 0, 0);
         formulario = Formulario();
@@ -68,6 +69,8 @@ public sealed class LoginVentana : Window
         op.Children.Add(Ui.Boton("Tengo el enlace de acceso del correo", () => _ = Invitacion(), false, "\uE71B"));
         op.Children.Add(Ui.Texto("Servidor", 13)); op.Children.Add(servidor);
         op.Children.Add(Ui.Nota("Normalmente https://ivo.lan. Solo cámbialo si soporte te lo indica."));
+        op.Children.Add(Ui.Texto("Token de acceso (solo fuera de la red local)", 13)); op.Children.Add(acceso);
+        op.Children.Add(Ui.Nota("Si soporte te dio un token «id:secreto» de Cloudflare, pégalo aquí."));
         otras.Content = op;
         sp.Children.Add(otras);
         return sp;
@@ -83,10 +86,12 @@ public sealed class LoginVentana : Window
         if (s.Length == 0) s = "https://ivo.lan";
         if (!s.StartsWith("http")) s = "https://" + s;
         app.Cfg.Servidor = s; servidor.Text = s;
+        app.Cfg.Acceso = acceso.Password.Trim();
     }
 
     static string Explicar(Exception ex) => ex switch
     {
+        ApiError { Estado: 403, Message: "403" } => "Cloudflare bloqueó la conexión: revisa el token de acceso en «Otras formas de entrar».",
         ApiError a => a.Message,
         System.Net.Http.HttpRequestException h when h.InnerException is System.Security.Authentication.AuthenticationException =>
             "El certificado del servidor no es de confianza en este PC. Reinstala IVO o ejecuta recursos\\configurar.ps1.",
@@ -147,7 +152,7 @@ public sealed class LoginVentana : Window
         try
         {
             var u = new Uri(url.Trim());
-            if (u.Scheme == "https") { app.Cfg.Servidor = u.GetLeftPart(UriPartial.Authority); servidor.Text = app.Cfg.Servidor; }
+            if (u.Scheme == "https") { app.Cfg.Servidor = u.GetLeftPart(UriPartial.Authority); servidor.Text = app.Cfg.Servidor; app.Cfg.Acceso = acceso.Password.Trim(); }
         }
         catch { FijarServidor(); }
         try

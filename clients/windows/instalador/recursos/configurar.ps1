@@ -17,6 +17,13 @@ if (-not $ServidorIP) { $ServidorIP = $cfg.ip }
 $hosts = "$env:SystemRoot\System32\drivers\etc\hosts"
 $destCA = Join-Path $env:ProgramData "IVO\root.crt"
 
+# La app usa una dirección pública (Cloudflare Tunnel): no hace falta hosts ni CA interna.
+$cliente = Join-Path $env:APPDATA "IVO\cliente.json"
+try {
+  $srv = (Get-Content $cliente -Raw -ErrorAction Stop | ConvertFrom-Json).Servidor
+  if ($srv -and (@($nombre) + @($cfg.alias)) -notcontains ([Uri]$srv).Host) { Log "servidor público $srv`: nada que configurar"; exit 0 }
+} catch { }
+
 function Resuelve { try { ([Net.Dns]::GetHostAddresses($nombre) | ForEach-Object { $_.IPAddressToString }) -contains $ServidorIP } catch { $false } }
 function Confiable {
   try { $r = Invoke-WebRequest -UseBasicParsing -TimeoutSec 8 -Uri "https://$nombre/health"; $r.StatusCode -eq 200 } catch { $false }

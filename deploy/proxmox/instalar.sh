@@ -26,7 +26,8 @@ d["dns"] = sys.argv[1].split()
 json.dump(d, open(p, "w"), indent=2)
 PY
 systemctl restart docker
-systemctl enable --now docker qemu-guest-agent
+systemctl enable --now docker
+systemctl enable --now qemu-guest-agent 2>/dev/null || true   # solo existe dentro de una VM
 systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target
 if [ -n "${REPO:-}" ] && [ ! -d "$DIR/.git" ]; then git clone "$REPO" "$DIR"; fi
 cd "$DIR"

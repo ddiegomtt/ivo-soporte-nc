@@ -10,6 +10,7 @@ import json
 import os
 import sys
 from pathlib import Path
+from urllib.parse import urlsplit
 
 AGENTES = {"outlook": "outlook_agent", "teams": "teams_agent", "excel": "excel_agent", "ad": "ad_agent",
            "aranda": "aranda_agent"}
@@ -27,7 +28,8 @@ def configurar() -> None:
     if "JARVIS_KEY" in os.environ:
         os.environ.setdefault("JARVIS_API_KEY", os.environ["JARVIS_KEY"])   # nombre que usa el agente de Teams
     ca = Path(os.getenv("PROGRAMDATA", r"C:\ProgramData")) / "IVO" / "root.crt"
-    if ca.exists():
+    # la CA interna solo sirve para ivo.lan; una URL pública (Cloudflare) usa los certificados normales
+    if ca.exists() and (urlsplit(os.getenv("JARVIS_URL", "https://ivo.lan")).hostname or "").endswith(".lan"):
         os.environ.setdefault("JARVIS_CA", str(ca))
 
 
@@ -45,15 +47,17 @@ def diagnostico(cual: str) -> str:
     """Primeras líneas del registro (y modo «diagnostico»): URL, IP resuelta, TCP y HTTPS con tiempos, sin mostrar la clave."""
     import socket
     import time
-    from urllib.parse import urlsplit
 
     import httpx
+
+    from acceso import cabeceras
     url = os.getenv("JARVIS_URL", "https://ivo.lan").rstrip("/")
     u = urlsplit(url)
     puerto = u.port or (443 if u.scheme == "https" else 80)
     proxy = {k: v for k, v in os.environ.items() if k.upper() in ("HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY")}
     out = [f"agente {cual}: URL {url} · clave {'sí' if os.getenv('JARVIS_KEY') else 'NO (abre IVO e inicia sesión)'} · "
-           f"CA {os.getenv('JARVIS_CA', 'la de Windows')} · proxy {proxy or 'ninguno'}"]
+           f"CA {os.getenv('JARVIS_CA', 'la de Windows')} · Cloudflare Access {'sí' if os.getenv('JARVIS_ACCESS') else 'no'} · "
+           f"proxy {proxy or 'ninguno'}"]
     try:
         ips = sorted({a[4][0] for a in socket.getaddrinfo(u.hostname, puerto, type=socket.SOCK_STREAM)})
         out.append(f"  DNS {u.hostname} → {', '.join(ips)}")
@@ -72,7 +76,7 @@ def diagnostico(cual: str) -> str:
         t = time.monotonic()
         try:
             r = httpx.get(url + ruta, verify=os.getenv("JARVIS_CA", True), timeout=10,
-                          headers={"X-API-Key": os.getenv("JARVIS_KEY", "")} if clave else None)
+                          headers=cabeceras(os.getenv("JARVIS_KEY", "") if clave else None))
             res = f"HTTP {r.status_code}" + (" (clave rechazada)" if r.status_code in (401, 403) else "")
         except httpx.HTTPError as e:
             res = f"FALLA {type(e).__name__} {e}"

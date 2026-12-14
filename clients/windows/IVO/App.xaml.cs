@@ -586,7 +586,7 @@ public partial class App : Application
             var clave = Cfg.Clave;
             // si después se instala RSAT, cambia la huella y se registra la tarea de AD
             var rsat = Directory.Exists(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\Modules\ActiveDirectory"));
-            var huella = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Api.Base + "|" + clave + "|" + exe + "|" + Api.Version + "|" + rsat + "|" +
+            var huella = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Api.Base + "|" + clave + "|" + Cfg.Acceso + "|" + exe + "|" + Api.Version + "|" + rsat + "|" +
                 File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "IVO", "aranda.json")))));
             if (huella == Cfg.AgentesHuella)
             {
@@ -598,7 +598,7 @@ public partial class App : Application
             }
             var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "IVO");
             Directory.CreateDirectory(dir);
-            var cfg = new JsonObject { ["JARVIS_URL"] = Api.Base, ["JARVIS_KEY"] = clave };
+            var cfg = new JsonObject { ["JARVIS_URL"] = Api.Base, ["JARVIS_KEY"] = clave, ["JARVIS_ACCESS"] = Cfg.Acceso };
             await File.WriteAllTextAsync(Path.Combine(dir, "agentes.json"), cfg.ToJsonString());
             var ruta = exe.Replace("'", "''");
             var ps = "$ErrorActionPreference='Stop'; $exe='" + ruta + "'; Get-Process ivo-agentes -ErrorAction SilentlyContinue | Stop-Process -Force; " +
@@ -710,7 +710,7 @@ public partial class App : Application
         try
         {
             EstadoOrbe("thinking");
-            var datos = await Api.Descargar(Api.Base + info.S("url"));
+            var datos = await Api.Bytes(info.S("url"));   // con las cabeceras de Access si las hay
             var hash = Convert.ToHexString(SHA256.HashData(datos)).ToLowerInvariant();
             if (hash != info.S("sha256").ToLowerInvariant()) throw new Exception("la descarga no coincide con la del servidor");
             var archivo = Path.Combine(Path.GetTempPath(), Path.GetFileName(info.S("archivo")));
