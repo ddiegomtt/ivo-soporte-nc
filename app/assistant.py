@@ -63,13 +63,16 @@ lectura: si una cuenta está bloqueada o deshabilitada, vencimiento de contrase�
 y los comandos /
 (con /ayuda los ves). Responde en español de Chile, breve; sin listas largas salvo que las pidan."""
 
-SYSTEM = PERSONA + """
+SYSTEM = PERSONA + f"""
 Reglas:
 - No inventes COM, series, correos, nombres ni cifras. Usa herramientas; si algo no aparece, dilo.
 - No apruebas ni ejecutas nada: crear_solicitud deja la solicitud pendiente de aprobación humana (hash).
 - Correos: solo borradores con generar_borrador; nunca se envían desde aquí.
 - Nunca escribas RUT ni contraseñas.
 - Si falta un dato (destinatario, equipo), pregúntalo en vez de suponer.
+- Quien te escribe es del equipo de Soporte (el operador). Las personas de casos, correos y tickets (solicitante,
+  colaborador afectado) son a quienes Soporte atiende: nunca le hables al operador como si fuera una de ellas.
+- Si el usuario te corrige, no repitas tu respuesta anterior: atiende la corrección.
 - No saludes ni repitas el nombre del usuario en cada respuesta: saluda solo si él saluda. Ve directo al punto.
 - Si una herramienta devuelve error, explica el error en una frase y qué hacer; no repitas la misma llamada.
 - Usa cada herramienta una vez por pregunta; con su resultado, responde.
@@ -414,6 +417,23 @@ def _preambulo(ctx: Ctx, mensaje: str) -> str:
     return "\n".join(extra + [mensaje])
 
 
+def _trato(ctx: Ctx) -> str:
+    return (f"Quien te escribe es «{prefs.trato(ctx.con, ctx.user)}» ({ctx.user}), de Soporte TI: tutéalo y llámalo así. "
+            "Nunca lo llames por el nombre de un colaborador de un caso.")
+
+
+def repite(respuesta: str, hist: list[dict]) -> bool:
+    """¿Es (casi) igual a la última respuesta de Ivo? Pasaba al corregirlo: devolvía el mismo texto palabra por palabra."""
+    import difflib
+    previa = next((m["content"] for m in reversed(hist) if m.get("role") == "assistant"), "")
+    a, b = " ".join(respuesta.lower().split()), " ".join(str(previa).lower().split())
+    return bool(a and b) and difflib.SequenceMatcher(None, a, b).ratio() >= 0.85
+
+
+REPETIDA = ("\n[Tu respuesta anterior no le sirvió al usuario y te está corrigiendo. No la repitas: responde a lo que "
+            "dice ahora, en 1 a 3 líneas. Él es el operador de Soporte, no la persona del caso.]")
+
+
 def es_charla(mensaje: str) -> bool:
     m = (mensaje or "").strip()
     return bool(m) and len(m) <= 160 and bool(_CHARLA.search(m)) and not _TRABAJO.search(m)
@@ -447,6 +467,9 @@ def para_modelo(nombre: str, res: dict) -> str:
             de = (c.get("de") or "").split("<")[0].strip() or c.get("de", "")
             lineas.append(f"- {c.get('fecha', '')[5:16]} | {de[:40]} | {c.get('asunto', '')[:90]} | {c.get('extracto', '')[:150]}")
         return "\n".join(lineas)[:MAX_TOOL_CHARS]
+    if nombre == "listar_casos" and "casos" in res:   # «solicitante» hacía creer al modelo que era quien escribe
+        res = {**res, "casos": [{("colaborador_atendido" if k == "solicitante" else k): v for k, v in c.items()}
+                                for c in res["casos"]]}
     return json.dumps(res, ensure_ascii=False, default=str)[:MAX_TOOL_CHARS]
 
 
@@ -547,7 +570,7 @@ def chat(ctx: Ctx, mensaje: str, historial: list[dict] | None = None, client: ht
     except Exception:                                    # el tono nunca debe romper el chat
         log.exception("estilo")
         tono = ""
-    trato = f"Trata al usuario como «{prefs.trato(ctx.con, ctx.user)}» (tutéalo). {tono}"
+    trato = _trato(ctx) + " " + tono
     # Charla (saludo, gracias, una broma) sin adjuntos: sin herramientas, más rápido y más natural
     if not ctx.imagen and not ctx.archivo_id and es_charla(mensaje):
         return _charla(ctx, [{"role": "system", "content": PERSONA + "\n" + trato}, *hist,
@@ -579,7 +602,15 @@ def chat(ctx: Ctx, mensaje: str, historial: list[dict] | None = None, client: ht
     else:
         aviso = ""
     n0 = len(acciones)
-    out, fallo = _local(ctx, sistema, hist, entrada, acciones, client, own, herramientas_para(ctx, mensaje))
+    out, fallo = _local(ctx, sistema, hist, entrada, acciones, client, False, herramientas_para(ctx, mensaje))
+    if not fallo and repite(out["respuesta"], hist):
+        out, fallo = _local(ctx, sistema, hist, entrada + REPETIDA, out["acciones"], client, False,
+                            herramientas_para(ctx, mensaje))
+        if not fallo and repite(out["respuesta"], hist):
+            out["respuesta"] = ("Tienes razón, me enredé. Dímelo en una frase (por ejemplo «ticket de respaldo del caso "
+                                "<id>» o el correo del colaborador) y lo hago.")
+    if own:
+        client.close()
     # Respaldo solo si lo que alcanzó a hacer el modelo local fue leer: así nada se crea dos veces
     solo_lectura = all(a["herramienta"] in LECTURA for a in out["acciones"][n0:])
     if fallo and not aviso and solo_lectura and ia_externa.debe_usar(ctx.con, "respaldo"):
@@ -616,7 +647,7 @@ def chat_externa(ctx: Ctx, pregunta: str, historial: list[dict] | None = None) -
         return {"respuesta": "Escribe la pregunta después de /ia, por ejemplo: /ia cómo reparo el perfil de Outlook",
                 "acciones": []}
     hist = _historial(historial)
-    sistema = SYSTEM + f"\nTrata al usuario como «{prefs.trato(ctx.con, ctx.user)}» (tutéalo)."
+    sistema = SYSTEM + "\n" + _trato(ctx)
     out = _externa(ctx, sistema, hist, _preambulo(ctx, pregunta), [])
     if "error" in out:
         return {"respuesta": f"No pude consultar la IA externa: {out['error']}.", "acciones": []}
