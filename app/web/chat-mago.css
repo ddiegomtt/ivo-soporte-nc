@@ -1,8 +1,8 @@
 /* IVO · chat con la estética de «Mago»: hoja clara, mosaicos índigo en la cabecera,
    burbuja celeste para el usuario con la hora debajo, respuestas de IVO en texto plano con negritas,
    opciones como chips con flecha y barra de escritura en cápsula con botón índigo. Va después de ios27.css. */
-[data-modo=claro]{--m-hoja:#ffffff;--m-tile:#E9EEFC;--m-ico:#3D4FD8;--m-burbuja:#E9EEFC;--m-nota:#5A5F7A;--m-chip:#ffffff;--m-chipb:#D9DCEA;--m-btn:#3D4FD8}
-[data-modo=oscuro]{--m-hoja:#1c1c1e;--m-tile:#262A3A;--m-ico:#8C9BFF;--m-burbuja:#262B3D;--m-nota:#9A9FB5;--m-chip:#1c1c1e;--m-chipb:#3A3D4A;--m-btn:#5B6BFF}
+[data-modo=claro]{--m-hoja:#ffffff;--m-tile:#E9EEFC;--m-ico:#3D4FD8;--m-burbuja:#E9EEFC;--m-nota:#5A5F7A;--m-chip:#ffffff;--m-chipb:#D9DCEA;--m-campob:#8E93A8;--m-btn:#3D4FD8}
+[data-modo=oscuro]{--m-hoja:#1c1c1e;--m-tile:#262A3A;--m-ico:#8C9BFF;--m-burbuja:#262B3D;--m-nota:#9A9FB5;--m-chip:#1c1c1e;--m-chipb:#3A3D4A;--m-campob:#6E7385;--m-btn:#5B6BFF}
 
 /* hoja clara de borde a borde, sin franja arriba */
 body:not(.alerta):not(.mac){background:var(--m-hoja)}
@@ -46,10 +46,22 @@ body:not(.tray) #app>header #minimizar{visibility:hidden}
 
 /* barra de escritura: pill apenas más alta que el texto, con [+] texto [cámara] (↑) */
 #tab-chat #bar{min-height:40px;padding:3px 4px 3px 4px;border-radius:21px;background:var(--m-chip);border:0;
- box-shadow:0 0 0 1px var(--m-chipb),0 6px 18px -12px rgba(0,0,0,.3)}
+ box-shadow:0 0 0 1px var(--m-campob),0 6px 18px -12px rgba(0,0,0,.3)}   /* borde del campo ≥ 3:1 (WCAG 1.4.11) */
 #tab-chat #bar label{color:var(--txt);width:32px;height:32px}
 #tab-chat #bar label .i{width:17px;height:17px}
 #tab-chat #bar textarea{font-size:15px;padding:6px 4px;line-height:1.3}
 #tab-chat #bar textarea::placeholder{color:var(--m-nota)}
 #bar #send{width:32px;height:32px;border-radius:50%;background:var(--m-btn);color:#fff;border:0;flex:none}
 #bar #send .i{width:17px;height:17px}
+
+/* Celular (dedo): objetivos táctiles ≥ 44 pt (HIG) sin agrandar lo que se ve; campo a 16 px para que iOS no haga zoom */
+@media (pointer:coarse){
+ #app>header{grid-template-columns:44px 1fr 44px}
+ #app>header #minimizar,#app>header #menuBtn{width:44px;height:44px}
+ #menuHdr{top:50px}#menuHdr button{min-height:44px}
+ nav button{min-height:44px;min-width:44px}
+ #tab-chat #bar{min-height:44px;border-radius:22px}
+ #tab-chat #bar label,#bar #send{position:relative}
+ #tab-chat #bar label::after,#bar #send::after{content:"";position:absolute;inset:-6px}
+ #tab-chat #bar textarea{font-size:16px}
+}

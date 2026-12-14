@@ -143,7 +143,7 @@ public sealed class ChatVentana : Window
         Button? menu = null;
         menu = Mosaico("\uE700", "Opciones: nueva conversación, Panel y configuración", () => { opciones.PlacementTarget = menu; opciones.IsOpen = true; });
         menu.Width = 40; menu.Height = 40;
-        marcaInsignia.SetResourceReference(Border.BackgroundProperty, "Mal");
+        marcaInsignia.SetResourceReference(Border.BackgroundProperty, "Insignia");   // blanco sobre #D70015 = 5,4:1
         marcaInsignia.Child = insignia;
         marcaInsignia.Margin = new Thickness(0, -5, -5, 0);
         var g = new Grid(); g.Children.Add(menu); g.Children.Add(marcaInsignia);
@@ -226,7 +226,7 @@ public sealed class ChatVentana : Window
         sp.Children.Add(chipAdjunto);
         // barra estilo Mago: ( +  ¿Qué hago por ti?        [cámara] (↑) )
         var capsula = new Border { CornerRadius = new CornerRadius(20), BorderThickness = new Thickness(1), Padding = new Thickness(3, 2, 3, 2), MinHeight = 38 };
-        capsula.SetResourceReference(Border.BorderBrushProperty, "ChatChipBorde");
+        capsula.SetResourceReference(Border.BorderBrushProperty, "ChatCampoBorde");   // borde del campo ≥ 3:1
         capsula.SetResourceReference(Border.BackgroundProperty, "ChatChip");
         var cg = new Grid();
         cg.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); cg.ColumnDefinitions.Add(new ColumnDefinition());

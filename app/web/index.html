@@ -14,7 +14,7 @@
 [data-modo=oscuro]{--bg:#1a1b1d;--glass:#222326;--card:#28292c;--card2:#303135;--line:#36373b;--txt:#e7e7e4;--sub:#9c9da1;
  --ink:#e7e7e4;--on-ink:#1a1b1d;--u:#3b3c41;--sel:#46474c;--ok:#5fc48f;--warn:#e0b25c;--bad:#e5735f;--globo:rgba(34,35,38,.9);--gtxt:#ededeb;color-scheme:dark}
 [data-modo=claro]{--bg:#ebebea;--glass:#f6f6f5;--card:#ffffff;--card2:#f1f1f0;--line:#d5d5d3;--txt:#1e1f22;--sub:#5e5f63;
- --ink:#26272a;--on-ink:#ffffff;--u:#2f3034;--sel:#c9c9c7;--ok:#2f8a5c;--warn:#9a6a12;--bad:#b4442f;--globo:rgba(250,250,249,.92);--gtxt:#1e1f22;color-scheme:light}
+ --ink:#26272a;--on-ink:#ffffff;--u:#2f3034;--sel:#c9c9c7;--ok:#2a7d53;--warn:#9a6a12;--bad:#b4442f;--globo:rgba(250,250,249,.92);--gtxt:#1e1f22;color-scheme:light}
 *{box-sizing:border-box}
 body{margin:0;font:15px/1.45 "Segoe UI Variable Text","Segoe UI Variable","Segoe UI",-apple-system,"SF Pro Text",system-ui,sans-serif;color:var(--txt);
  background:var(--bg);min-height:100vh;-webkit-font-smoothing:antialiased}
@@ -677,6 +677,7 @@ async function send(){const t=$('msg').value.trim(); if(!t&&!att) return; const 
     setAtt(null); $('file').value=''; $('cam').value=''; setState('ok'); setTimeout(()=>setState('idle'),3000); cargarPend(); cargarCasos(); cargarProx();
   }catch(e){ESPERANDO=Math.max(0,ESPERANDO-1);wait.remove();setState('error');bubbleMsg('Sin conexión con el servidor.','a')}}
 $('send').onclick=send;
+$('bar').addEventListener('click',e=>{ if(e.target===$('bar')) $('msg').focus() });   // toda la cápsula enfoca el campo (objetivo táctil ≥ 44)
 // Importación de inventario: tarjeta con Aplicar / Descartar (pide 2FA si corresponde)
 function tarjetaImport(r){ bubbleMsg(`**Actualizar base de equipos**: ${r.nuevos} nuevos, ${r.cambios} cambios y ${r.sin_cambios} iguales. No se escribe nada hasta que apruebes.`,'a');
   const f=document.createElement('div'); f.className='ops';

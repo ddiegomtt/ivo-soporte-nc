@@ -308,7 +308,7 @@ public sealed class Orbe : Viewbox
             bool antes = pendientes > 0;
             pendientes = value;
             insigniaTexto.Text = value > 9 ? "9+" : value.ToString();
-            insignia.Background = new SolidColorBrush(Rojo(EsClaro));
+            insignia.Background = new SolidColorBrush(C("#D70015"));   // blanco sobre rojo del sistema da 3,5:1; #D70015 da 5,4:1
             if (value > 0 && !antes)
             {
                 insignia.Visibility = Visibility.Visible;
@@ -358,7 +358,7 @@ public sealed class Orbe : Viewbox
         var b = new SolidColorBrush(ojo);
         ojoIp.Fill = ojoDp.Fill = b; felizI.Stroke = felizD.Stroke = b;
         foreach (Ellipse p in puntos.Children) p.Fill = b;
-        if (pendientes > 0) insignia.Background = new SolidColorBrush(Rojo(claro));
+        if (pendientes > 0) insignia.Background = new SolidColorBrush(C("#D70015"));
 
         // borde: el color del estado vive aquí (se ve de reojo); en reposo, el filo de vidrio de siempre
         if (Contraste) { borde.Stroke = SystemColors.WindowTextBrush; borde.StrokeThickness = 2; borde.Opacity = 1; }
