@@ -138,6 +138,11 @@ CREATE TABLE IF NOT EXISTS push_subs (
     creado_en TEXT DEFAULT (datetime('now'))
 );
 
+-- App nativa iPhone/Android: token de push de Expo (APNs/FCM) por celular
+CREATE TABLE IF NOT EXISTS expo_tokens (
+    token TEXT PRIMARY KEY, usuario TEXT NOT NULL, plataforma TEXT, creado_en TEXT DEFAULT (datetime('now'))
+);
+
 CREATE TABLE IF NOT EXISTS preferencias (
     usuario TEXT PRIMARY KEY, datos TEXT NOT NULL, actualizado_en TEXT DEFAULT (datetime('now'))
 );
