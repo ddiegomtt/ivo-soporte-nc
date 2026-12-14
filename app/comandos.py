@@ -40,6 +40,8 @@ COMANDOS = [
      "último inicio, grupos y equipos", "/ad juan.perez"),
     ("ia", "/ia <pregunta>", "Pregunta a la IA externa (ChatGPT, Gemini…) si el administrador la activó; usa las "
      "mismas herramientas y aprobaciones de Ivo", "/ia cómo reparo un perfil de Outlook dañado"),
+    ("procedimientos", "/procedimientos [aprobar|descartar <id>]", "Procedimientos que Ivo aprendió y los que esperan "
+     "tu aprobación", "/procedimientos aprobar a1b2c3"),
     ("inventario", "/inventario", "Resumen de la base de equipos (total, asignados, por estado y sede)", "/inventario"),
 ]
 ALIAS = {"asigna": "asignar", "asignacion": "asignar", "asignación": "asignar", "externa": "ia", "gpt": "ia", "chatgpt": "ia", "gemini": "ia", "devolución": "devolucion", "préstamo": "prestamo", "help": "ayuda", "?": "ayuda", "pendiente": "pendientes",
@@ -370,6 +372,25 @@ def _inventario(ctx):
     sedes = ", ".join(f"{x['valor']}: {x['n']}" for x in r["por_sede"][:5]) or "sin datos"
     return (f"Base de equipos: {r['total']} equipos ({r['asignados']} asignados, {r['sin_asignar']} sin asignar).\n"
             f"Por estado: {estados}.\nPor sede: {sedes}.")
+
+
+def _procedimientos(ctx, arg):
+    from app import conocimiento
+    acc, _, pid = arg.partition(" ")
+    if acc in ("aprobar", "descartar"):
+        if not conocimiento.decidir(ctx.con, pid.strip(), ctx.user, acc == "aprobar"):
+            return f"No hay un procedimiento propuesto con id {pid.strip() or '?'}."
+        return f"Procedimiento {pid.strip()} {'aprobado: Ivo ya lo usa' if acc == 'aprobar' else 'descartado'}."
+    out = []
+    for p in conocimiento.aprendidos(ctx.con, "propuesto"):
+        out.append(f"**Por aprobar {p['id']}: {p['titulo']}**\n- Cuándo: {p['cuando']}\n{p['pasos']}")
+    ok = conocimiento.aprendidos(ctx.con)
+    if ok:
+        out.append("Aprendidos: " + ", ".join(p["titulo"] for p in ok))
+    return "\n\n".join(out) or "No hay procedimientos aprendidos ni por aprobar."
+
+
+HANDLERS["procedimientos"] = _procedimientos
 
 
 def ejecutar(ctx: Ctx, mensaje: str) -> dict:

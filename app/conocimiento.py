@@ -105,3 +105,41 @@ def texto(clave: str) -> str:
     return (f"**{t}** (Guía de procedimientos de Soporte NC)\n"
             f"- Cuándo: {disp}.\n- Asunto: {asunto}.\n- Para / CC: {para}.\n- Qué va: {formato}.\n"
             f"- Se cierra cuando: {cierre}.\n{REGLAS}")
+
+
+# --- Procedimientos que Ivo aprende (los propone la IA externa; valen cuando un humano los aprueba) -------------
+def proponer(con, usuario: str, titulo: str, cuando: str, pasos: list[str] | str) -> str:
+    import uuid
+    pasos = "\n".join(pasos) if isinstance(pasos, list) else str(pasos or "")
+    if not (titulo or "").strip() or not pasos.strip():
+        raise ValueError("Falta título o pasos")
+    pid = uuid.uuid4().hex[:6]
+    con.execute("INSERT INTO procedimientos(id, titulo, cuando, pasos, propuesto_por) VALUES (?,?,?,?,?)",
+                (pid, titulo.strip()[:120], (cuando or "")[:300], pasos[:3000], usuario))
+    return pid
+
+
+def decidir(con, pid: str, usuario: str, aprobar: bool) -> bool:
+    cur = con.execute("UPDATE procedimientos SET estado=?, aprobado_por=? WHERE id=? AND estado='propuesto'",
+                      ("aprobado" if aprobar else "descartado", usuario, pid))
+    return cur.rowcount == 1
+
+
+def aprendidos(con, estado: str = "aprobado") -> list[dict]:
+    return [dict(r) for r in con.execute("SELECT * FROM procedimientos WHERE estado=? ORDER BY creado_en", (estado,))]
+
+
+def consultar(con, tema: str) -> dict:
+    """Para la IA externa: Guía oficial, luego lo aprobado; «lista» devuelve todos los temas."""
+    if tema in PROCEDIMIENTOS:
+        return {"texto": texto(tema)}
+    propios = aprendidos(con)
+    if _norm(tema) in ("lista", "todos", ""):
+        return {"guia": {k: v[0] for k, v in PROCEDIMIENTOS.items()}, "aprendidos": [p["titulo"] for p in propios]}
+    palabras = set(_norm(tema).split())
+    for p in propios:
+        if palabras and palabras <= set(_norm(p["titulo"]).split()) | set(_norm(p["cuando"] or "").split()):
+            return {"texto": f"**{p['titulo']}** (procedimiento de Ivo, aprobado por {p['aprobado_por']})\n"
+                             f"- Cuándo: {p['cuando']}\n{p['pasos']}\n{REGLAS}"}
+    return {"no_existe": True, "nota": "No hay procedimiento. Resuelve con las herramientas y propón uno con "
+                                       "proponer_procedimiento para que quede como estándar."}
