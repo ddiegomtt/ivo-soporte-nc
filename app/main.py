@@ -398,7 +398,7 @@ def admin_correo_guardar(c: SmtpIn, admin: Admin, clave: Clave = "", otp: Otp = 
 
 class IaExternaIn(BaseModel):
     proveedor: Literal["openai", "gemini", "nvidia", "compatible"]
-    modo: Literal["apagado", "manual", "respaldo", "siempre"] = "manual"
+    modo: Literal["apagado", "manual", "respaldo", "analisis", "siempre"] = "manual"
     clave: str | None = None        # vacío = conservar la guardada
     modelo: str = ""
     base_url: str = ""

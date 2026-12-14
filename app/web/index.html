@@ -372,7 +372,7 @@ body.mac::before,body.mac::after{display:none}
   <select id="iaProv" aria-label="Proveedor"><option value="gemini">Gemini (Google)</option><option value="openai">ChatGPT (OpenAI)</option><option value="nvidia">Nemotron 3 Ultra (NVIDIA)</option><option value="compatible">Otra compatible con OpenAI (Azure OpenAI, etc.)</option></select>
   <input id="iaClave" type="password" placeholder="Clave de API" autocomplete="new-password" aria-label="Clave de API">
   <div class="fila" style="gap:6px"><input id="iaModelo" placeholder="Modelo" autocomplete="off" aria-label="Modelo"><input id="iaBase" placeholder="https://…/v1" autocomplete="off" aria-label="URL base" hidden></div>
-  <div class="seg" id="iaModo" style="margin:6px 0"><button type="button" data-v="apagado" class="on">Apagada</button><button type="button" data-v="manual">Solo con /ia</button><button type="button" data-v="respaldo">Respaldo</button><button type="button" data-v="siempre">Siempre</button></div>
+  <div class="seg" id="iaModo" style="margin:6px 0"><button type="button" data-v="apagado" class="on">Apagada</button><button type="button" data-v="manual">Solo con /ia</button><button type="button" data-v="respaldo">Respaldo</button><button type="button" data-v="analisis">Para razonar</button><button type="button" data-v="siempre">Siempre</button></div>
   <p class="nota" id="iaModoN" style="margin:0 0 6px"></p>
   <label class="nota"><input type="checkbox" id="iaAnon" style="width:auto;margin-right:6px" checked>Ocultar correos, RUT y teléfonos antes de enviar</label>
   <div class="fila" style="gap:6px;justify-content:flex-start"><span class="nota">Tope diario de consultas</span><input id="iaTope" type="number" min="1" max="5000" value="200" style="width:90px" aria-label="Tope diario"></div>
@@ -670,7 +670,6 @@ async function send(){const t=$('msg').value.trim(); if(!t&&!att) return; const 
   try{const r=await fetch('/v1/chat',{method:'POST',headers:H(),body:fd}); const j=await r.json(); wait.remove();
     ESPERANDO--; if(!r.ok){setState('error');sonido('error');return bubbleMsg('Error: '+(j.detail||r.status),'a')}
     if(!j.comando) for(const a of j.acciones||[]) bubbleMsg(resumen(a),'t'); bubbleMsg(j.respuesta||'(sin respuesta)','a'); sonido('recibe');
-    if(j.motor) $('log').append(Object.assign(document.createElement('div'),{className:'motor-ia',textContent:`Respondió ${j.motor} (IA externa)`}));
     for(const a of j.acciones||[]) if(a.herramienta==='importar_inventario'&&a.resultado?.id) tarjetaImport(a.resultado);
     for(const a of j.acciones||[]) if(a.herramienta==='exportar_inventario'&&a.resultado?.ruta) descargaExcel(a.resultado.ruta);
     hist.push({role:'user',content:texto},{role:'assistant',content:j.respuesta||''}); hist=hist.slice(-10);
@@ -933,6 +932,7 @@ $('smQuitar').onclick=async()=>{ if(!confirm('¿Quitar la casilla? Los correos d
 // IA externa complementaria (solo admin)
 const IA_MODO={apagado:'Nada sale del servidor.',manual:'Solo cuando alguien escribe «/ia pregunta». El resto, modelo local.',
   respaldo:'«/ia» y además cuando el modelo local falla o no logra responder (sin haber ejecutado acciones).',
+  analisis:'Respaldo y además las preguntas que piden razonar (analiza, compara, por qué, qué conviene). Lo rutinario sigue local.',
   siempre:'Toda consulta de trabajo va a la IA externa. La charla, Active Directory y el resumen de correos siguen locales.'};
 let IAMODO='apagado', IAPROV=[];
 function modoIa(m){ IAMODO=m; for(const b of $('iaModo').children) b.classList.toggle('on',b.dataset.v===m); $('iaModoN').textContent=IA_MODO[m] }
@@ -945,7 +945,7 @@ async function pintarIa(){ try{ const c=await api('/v1/admin/ia-externa'); IAPRO
     if(c.proveedor){ $('iaProv').value=c.proveedor; $('iaModelo').value=c.modelo||''; $('iaBase').value=c.proveedor==='compatible'?c.base_url:'' }
     $('iaAnon').checked=c.anonimizar; $('iaTope').value=c.limite_diario; modoIa(c.modo); provIa();
     if(c.con_clave) $('iaClave').placeholder='Guardada (déjala vacía para conservarla)';
-    $('iaEst').textContent=c.activa?`Activa con ${c.proveedor_nombre} (${c.modelo}) · modo ${({manual:'solo /ia',respaldo:'respaldo',siempre:'siempre'})[c.modo]} · ${c.usadas_hoy} de ${c.limite_diario} consultas hoy.`
+    $('iaEst').textContent=c.activa?`Activa con ${c.proveedor_nombre} (${c.modelo}) · modo ${({manual:'solo /ia',respaldo:'respaldo',analisis:'para razonar',siempre:'siempre'})[c.modo]} · ${c.usadas_hoy} de ${c.limite_diario} consultas hoy.`
       :'Apagada: Ivo responde solo con el modelo local y nada sale del servidor.';
     $('iaQuitar').hidden=!c.con_clave; $('iaProbar').hidden=!c.con_clave }
   catch(e){} }

@@ -155,12 +155,13 @@ def _limpio(r: dict) -> dict:
 
 
 def _tipo(r: dict) -> dict:
-    from app.classifier import TIPOS
+    from app.classifier import NATURALEZAS, TIPOS
     if r.get("tipo") not in TIPOS:
         return {}
     t = str(r.get("ticket") or "")
     return {"tipo": r["tipo"], "prioridad": r.get("prioridad") if r.get("prioridad") in ("baja", "normal", "alta", "urgente") else "normal",
-            "ticket": t[:20] if t.isdigit() else None}
+            "ticket": t[:20] if t.isdigit() else None,
+            **({"naturaleza": r["naturaleza"]} if r.get("naturaleza") in NATURALEZAS else {})}
 
 
 def responder(con, usuario: str, bid: str, resultados: list[dict], error: str = "", resumen: dict | None = None,
@@ -266,7 +267,7 @@ def resumen(con, usuario: str, texto: str = "", cuando: str = "", carpeta: str =
             espera: float = ESPERA_SEG, maximo: int = MAX_RESUMEN) -> dict:
     """Hasta 500 correos agrupados por tipo de solicitud con las mismas reglas que crean los casos. Los clasifica el
     agente del PC (cuerpo completo, la carga queda en el PC); si el agente es antiguo, el servidor con el extracto."""
-    from app.classifier import por_reglas
+    from app.classifier import NATURALEZAS, naturaleza, por_reglas
     r = buscar(con, usuario, texto, cuando, carpeta, espera, maximo, clasificar=True)
     if r.get("error"):
         return r
@@ -275,11 +276,23 @@ def resumen(con, usuario: str, texto: str = "", cuando: str = "", carpeta: str =
     for c in r["correos"]:
         if not c.get("tipo"):
             cl = por_reglas(c.get("asunto", ""), c.get("extracto", ""))
-            c = {**c, "tipo": cl.tipo, "prioridad": cl.prioridad, "ticket": cl.ticket_ref}
+            c = {**c, "tipo": cl.tipo, "prioridad": cl.prioridad, "ticket": cl.ticket_ref, "naturaleza": cl.naturaleza}
+        elif not c.get("naturaleza"):                    # agente anterior a v0.24: con el extracto
+            c = {**c, "naturaleza": naturaleza(c.get("asunto", ""), c.get("extracto", ""), c["tipo"])}
         grupos[c["tipo"] if c["tipo"] in grupos else "otro"].append(c)
+    # Lo que pide acción primero dentro de cada grupo: requerimiento, seguimiento, consulta…
+    orden = {"requerimiento": 0, "seguimiento": 1, "consulta": 2, "resuelto": 3, "informativo": 4}
+    for g in grupos.values():
+        g.sort(key=lambda c: orden[c["naturaleza"]])
+    todos = [c for g in grupos.values() for c in g]
     return {**{k: v for k, v in r.items() if k != "correos"}, "clasifico": quien,
             "grupos": [{"tipo": k, "nombre": n, "total": len(grupos[k]), "correos": grupos[k]} for k, n in GRUPOS if grupos[k]],
-            "urgentes": sum(1 for g in grupos.values() for c in g if c["prioridad"] == "urgente")}
+            "urgentes": sum(1 for c in todos if c["prioridad"] == "urgente"),
+            "naturalezas": {n: k for n in NATURALEZAS if (k := sum(1 for c in todos if c["naturaleza"] == n))}}
+
+
+NOMBRE_NAT = {"requerimiento": "requerimientos reales", "consulta": "consultas", "seguimiento": "seguimientos",
+              "resuelto": "ya resueltos", "informativo": "informativos"}
 
 
 def texto_resumen(res: dict, destacados: int = 3) -> str:
@@ -289,13 +302,16 @@ def texto_resumen(res: dict, destacados: int = 3) -> str:
     if not res.get("grupos"):
         return f"No encontré correos ({res.get('periodo', '')})."
     out = [f"{res['total']} correo(s) · {res.get('periodo')}" + (f" · {res['urgentes']} urgente(s)" if res.get("urgentes") else "")]
+    if nat := res.get("naturalezas"):
+        out.append("Qué piden: " + " · ".join(f"{NOMBRE_NAT[n]}: {k}" for n, k in nat.items()))
     for g in res["grupos"]:
         out.append(f"{g['nombre']}: {g['total']}")
         if g["tipo"] == "otro":
             continue
         for c in g["correos"][:destacados]:
             de = (c.get("de") or "").split("<")[0].strip()
-            out.append(f"  • {c.get('fecha', '')[5:16]} · {de[:40]} · {c.get('asunto', '')[:80]}")
+            marca = f" [{c['naturaleza']}]" if c.get("naturaleza") not in (None, "requerimiento") else ""
+            out.append(f"  • {c.get('fecha', '')[5:16]} · {de[:40]} · {c.get('asunto', '')[:80]}{marca}")
     return "\n".join(out)
 
 

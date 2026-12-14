@@ -9,6 +9,10 @@ from __future__ import annotations
 # (pregunta, historial previo, intención esperada; "" = va al modelo, herramientas que debe recibir el modelo)
 PREVIO_INV = [{"role": "user", "content": "cuántos equipos hay"},
               {"role": "assistant", "content": "Hay **1514 equipos** en la base: 0 asignados y 1514 sin asignar."}]
+# Captura de Diego (14/12): Ivo confundió al operador con Kerry, la colaboradora del caso, y no armó el ticket de respaldo
+PREVIO_KERRY = [{"role": "assistant", "content": "Hay una baja pendiente para tu cuenta (Kerry Carrillo). Te lo asigno a "
+                                                 "mí para que la resuelva. ¿Qué opinas?"},
+                {"role": "user", "content": "Que? Es para generar un ticket de respaldo"}]
 PREGUNTAS: list[tuple[str, list, str, tuple]] = [
     # inventario
     ("y que inventarios tienes?", [], "inventario_resumen", ()),
@@ -34,6 +38,11 @@ PREGUNTAS: list[tuple[str, list, str, tuple]] = [
     ("cómo se hace la guía de despacho", [], "procedimiento", ()),
     ("qué asunto lleva el informe de baja por daño", [], "procedimiento", ()),
     ("cómo es el proceso de traspaso desde región", [], "procedimiento", ()),
+    # ticket de respaldo: con el caso de la conversación, sin preguntar el estado
+    ("Que? Es para generar un ticket de respaldo", PREVIO_KERRY[:1], "ticket_respaldo", ()),
+    ("genera el ticket de respaldo del caso de Kerry Carrillo", [], "ticket_respaldo", ()),
+    ("Yo no soy Kerry xd es la persona a quien le resolví el ticket", PREVIO_KERRY, "ticket_respaldo", ()),
+    ("respalda el caso en aranda", [], "ticket_respaldo", ()),
     # al modelo, con pocas herramientas
     ("asigna la COM133582010003 a raul.lagos@aiep.cl", [], "", ("crear_solicitud", "buscar_equipo")),
     ("presta el notebook COM777 a jean.soto@aiep.cl hasta el viernes", [], "", ("crear_solicitud",)),

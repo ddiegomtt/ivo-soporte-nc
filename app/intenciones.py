@@ -37,6 +37,10 @@ CAPACIDADES = re.compile(r"(\bque (puedes|sabes) hacer\b|\ben que (me )?(puedes 
 OTRA_COSA = re.compile(r"\b(correos?|mails?|outlook|bandeja|recuerd\w*|recordatorio|agend\w*|tickets?|casos?|"
                        r"borrador|redact\w*|cambio|prestamo|devolucion|asignacion|aranda|ad|active directory)\b")
 CORREO = re.compile(r"\b(correos?|mails?|outlook|bandeja)\b")   # «gestiones pendientes en mis correos»: revisión del buzón
+# «ticket de respaldo»: registrar en Aranda un soporte ya hecho. Se arma con el caso que ya está en la conversación
+RESPALDO = re.compile(r"\btickets? (de )?respaldo\b|\brespald(a|ar|alo|emos)\b.{0,30}\b(caso|ticket|aranda|soporte)\b")
+COMO = re.compile(r"^\W*(como|que es|para que|cuando|por que)\b")
+NO_SOY = re.compile(r"\b(no soy|yo no soy|no es mi cuenta|no es para mi)\b")
 SEGUIMIENTO = re.compile(r"^\W*(y|e|ok y|y que tal|y los|y las|y el|y la|solo|ahora)\b")
 
 CAPACIDADES_TXT = (
@@ -126,6 +130,12 @@ def clasificar(con, mensaje: str, hist: list[dict] | None = None) -> tuple[str, 
         return "", {}
     if CAPACIDADES.search(m):
         return "capacidades", {}
+    if RESPALDO.search(m) and not COMO.search(m):
+        return "ticket_respaldo", {}
+    # «yo no soy Kerry»: corrige a quién va el ticket que se venía pidiendo; se retoma el respaldo
+    if NO_SOY.search(m) and any(RESPALDO.search(_n(str(h.get("content", "")))) for h in (hist or [])[-4:]
+                                if h.get("role") == "user"):
+        return "ticket_respaldo", {}
     if (clave := conocimiento.buscar(mensaje)) and not COM.search(m):
         return "procedimiento", {"clave": clave}
     if PENDIENTES.search(m) and not INV.search(m) and not ACCION.search(m) and not CORREO.search(m):
@@ -157,6 +167,8 @@ def resolver(ctx, mensaje: str, hist: list[dict] | None = None) -> dict | None:
         return _out(CAPACIDADES_TXT, intencion)
     if intencion == "procedimiento":
         return _out(conocimiento.texto(d["clave"]), intencion)
+    if intencion == "ticket_respaldo":
+        return _respaldo(ctx, mensaje, hist or [])
     if intencion == "pendientes":
         from app import comandos
         return _out(comandos._pendientes(ctx, ""), intencion)
@@ -178,3 +190,76 @@ def resolver(ctx, mensaje: str, hist: list[dict] | None = None) -> dict | None:
                     "Tócalo abajo para descargarlo y abrirlo.", intencion,
                     [{"herramienta": "exportar_inventario", "resultado": {"total": total, "ruta": "/v1/equipos/exportar"}}])
     return None
+
+
+def _tokens_persona(correo: str) -> list[str]:
+    """kerry.carrillo2@aiep.cl → ["kerry", "carrillo"]."""
+    return [t for t in re.split(r"[._\-]+", re.sub(r"\d", "", _n(correo).split("@")[0])) if len(t) >= 3]
+
+
+def casos_mencionados(con, textos: list[str]) -> list[dict]:
+    """Casos que nombra el texto (id corto o nombre/correo del colaborador), del texto más reciente al más antiguo."""
+    cands = [dict(r) for r in con.execute("SELECT id, tipo, titulo, solicitante, estado, solicitud_id FROM casos "
+                                          "WHERE estado != 'descartado' ORDER BY actualizado_en DESC LIMIT 300")]
+    for texto in textos:
+        t = _n(texto)
+        palabras = set(re.findall(r"[a-z0-9]+", t))
+        hits = [c for c in cands if any(c["id"].startswith(i) for i in re.findall(r"\b[0-9a-f]{6,10}\b", t))]
+        if not hits:
+            for c in cands:
+                tk = _tokens_persona(c["solicitante"] or "")
+                if (c["solicitante"] and _n(c["solicitante"]) in t) or (len(tk) >= 2 and set(tk) <= palabras) or \
+                        (len(tk) == 1 and len(tk[0]) >= 5 and tk[0] in palabras):
+                    hits.append(c)
+        if hits:
+            return hits
+    return []
+
+
+def _nombre(con, correo: str) -> str:
+    r = con.execute("SELECT nombre FROM colaboradores WHERE lower(correo)=?", (correo.lower(),)).fetchone()
+    return r[0] if r else " ".join(t.title() for t in _tokens_persona(correo)) or correo
+
+
+def _respaldo(ctx, mensaje: str, hist: list[dict]) -> dict:
+    """Ticket de respaldo del caso de la conversación: queda por aprobar con /aprobar. Nunca pregunta el estado del
+    caso (el respaldo es justamente de un soporte ya hecho) y nunca confunde al colaborador con quien escribe."""
+    from app import casos
+    from app.assistant import run_tool
+    textos = [mensaje] + [str(h.get("content", "")) for h in reversed(hist[-6:])]
+    hits = casos_mencionados(ctx.con, textos)
+    sin_ticket = [c for c in hits if not c["solicitud_id"]]
+    if len(sin_ticket) > 1 or (not sin_ticket and len(hits) > 1):
+        hits = sin_ticket or hits
+        return _out("¿De cuál caso hago el ticket de respaldo?\n" + "\n".join(
+            f"• /ticket {c['id'][:6]} · {casos.ETIQUETA[c['tipo']]} · {c['titulo'][:50]} · {c['solicitante'] or '—'}"
+            for c in hits[:6]), "ticket_respaldo")
+    if not hits:
+        recientes = ctx.con.execute("SELECT id, tipo, titulo, solicitante FROM casos WHERE solicitud_id IS NULL "
+                                    "AND estado != 'descartado' ORDER BY actualizado_en DESC LIMIT 5").fetchall()
+        lineas = [f"• /ticket {c['id'][:6]} · {casos.ETIQUETA[c['tipo']]} · {c['titulo'][:50]} · {c['solicitante'] or '—'}"
+                  for c in recientes]
+        return _out("¿De qué caso es el ticket de respaldo? Dime el nombre o correo del colaborador, o usa:\n"
+                    + "\n".join(lineas) if lineas else
+                    "No encontré el caso para el ticket de respaldo. Dime el correo del colaborador atendido "
+                    "o el id del caso (/pendientes los muestra).", "ticket_respaldo")
+    c = sin_ticket[0] if sin_ticket else hits[0]
+    if c["solicitud_id"]:
+        s = ctx.con.execute("SELECT id, estado, payload_hash FROM solicitudes WHERE id=?", (c["solicitud_id"],)).fetchone()
+        if s and s["estado"] == "pending_approval":
+            return _out(f"El ticket de respaldo del caso {c['id'][:6]} ya está listo y espera aprobación.\n"
+                        f"Para subirlo: /aprobar {s['id'][:8]} {s['payload_hash'][:8]}", "ticket_respaldo")
+    res = run_tool(ctx, "ticket_respaldo", {"caso_id": c["id"]})
+    if "error" in res:
+        return _out(res["error"], "ticket_respaldo")
+    if res["estado"] == "needs_clarification":
+        return _out(f"Para el ticket de respaldo del caso {c['id'][:6]} ({c['titulo'][:50]}) me falta:\n"
+                    + "\n".join(f"• {p}" for p in res["preguntas"]), "ticket_respaldo",
+                    [{"herramienta": "ticket_respaldo", "resultado": res}])
+    afectado = (c["solicitante"] or "").lower()
+    eq = ctx.con.execute("SELECT af, serie FROM equipos WHERE lower(correo)=? ORDER BY af LIMIT 1", (afectado,)).fetchone()
+    af = f"AF/serie {eq[0] or eq[1]}" if eq and (eq[0] or eq[1]) else "sin equipo asignado en la base (AF queda en blanco)"
+    return _out(f"Listo, ticket de respaldo a nombre de **{_nombre(ctx.con, afectado)}** ({afectado}), atendido por ti.\n"
+                f"Caso {c['id'][:6]} · {casos.ETIQUETA[c['tipo']]} · {c['titulo'][:60]} · {af}.\n"
+                f"Para subirlo a Aranda: /aprobar {res['id'][:8]} {res['hash8']}", "ticket_respaldo",
+                [{"herramienta": "ticket_respaldo", "resultado": res}])

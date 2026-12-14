@@ -257,7 +257,9 @@ _COLUMNAS = {"usuarios": {"totp_secreto": "TEXT", "totp_activo": "INTEGER NOT NU
                           "totp_ultimo": "INTEGER NOT NULL DEFAULT 0", "pass_hash": "TEXT",
                           "pass_cambiada": "TEXT", "telefono": "TEXT"},
              # procedimiento de punta a punta (app/flujos.py): qué flujo, en qué paso y sus datos (sin RUT)
-             "casos": {"flujo": "TEXT", "paso": "TEXT", "flujo_datos": "TEXT"}}
+             "casos": {"flujo": "TEXT", "paso": "TEXT", "flujo_datos": "TEXT",
+                       # requerimiento | consulta | seguimiento (app/classifier.NATURALEZAS); NULL = antes de v0.24
+                       "naturaleza": "TEXT"}}
 
 
 def _migrar(con: sqlite3.Connection) -> None:
