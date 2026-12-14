@@ -125,8 +125,15 @@ def test_lista_pegada_inicia_asignacion_y_no_baja(con):  # noqa: F811
     ctx = assistant.Ctx(con, YO, frozenset({"chat", "crear", "borradores"}), "windows")
     r = intenciones.resolver(ctx, LISTA_PEGADA)
     assert "3 colaborador" in r["respuesta"] and "baja" not in r["respuesta"].lower()
-    b = con.execute("SELECT payload_json FROM borradores").fetchone()["payload_json"]
-    assert "Guiselle Alejandra Olivares Rosales" in b and "Community Manager" in b
+    b = [r["payload_json"] for r in con.execute("SELECT payload_json FROM borradores ORDER BY rowid")]
+    assert len(b) == 3 and "Guiselle Alejandra Olivares Rosales" in b[1] and "Community Manager" in b[0]
+    assert "Autorización entrega de equipo Daniela Muñoz" in b[0]
+    # misma jefatura → un solo correo con «Nombre Apellido/Nombre Apellido» (Diego 14/12)
+    con.execute("DELETE FROM borradores")
+    intenciones.resolver(ctx, "Ana Maria Rojas Diaz | Analista | Jefa Uno\nLuis Soto | Técnico | jefa uno\n"
+                              "Pedro Lara | Analista | Otro Jefe\nasignar equipos")
+    asuntos = sorted(r["a"] for r in con.execute("SELECT json_extract(payload_json,'$.asunto') a FROM borradores"))
+    assert asuntos == ["Autorización entrega de equipo Ana Rojas/Luis Soto", "Autorización entrega de equipo Pedro Lara"]
 
 
 def test_ivo_aprende_procedimientos_con_aprobacion(con):  # noqa: F811
