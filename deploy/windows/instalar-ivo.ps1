@@ -65,7 +65,9 @@ function Tarea($nombre, $script, $trigger) {
   Write-Host "  ✓ IVO\$nombre"
 }
 $alIniciar = New-ScheduledTaskTrigger -AtLogOn -User $yo
-Tarea "Outlook" "outlook_agent.py" $alIniciar
+# vigía: cada 5 min intenta partir; con IgnoreNew no duplica y si el agente murió lo relanza
+$vigia = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 5)
+Tarea "Outlook" "outlook_agent.py" @($alIniciar, $vigia)
 if (Get-Module -ListAvailable ActiveDirectory) { Tarea "AD" "ad_agent.py" $alIniciar }   # consultas AD (RSAT)
 if (Test-Path "$env:APPDATA\IVO\aranda.json") { Tarea "Aranda" "aranda_agent.py" $alIniciar }   # tickets al portal de Aranda
 if ($env:GRAPH_CLIENT_ID -or [Environment]::GetEnvironmentVariable("GRAPH_CLIENT_ID","User")) { Tarea "Teams" "teams_agent.py" $alIniciar }

@@ -286,6 +286,10 @@ clasifica con las mismas reglas de los casos y avisa al terminar (burbuja y celu
 - Al servidor llegan conteos, el asunto/remitente/fecha de las gestiones y el ID del hilo; ningún cuerpo. Queda 24 h.
 - Búsqueda corta (≤ 14 días): el agente corta a los 75 s y a los 500 correos en total (antes eran 500 por carpeta y sin
   tope de tiempo: leía minutos sin atender al servidor y el chat decía que el agente no estaba conectado).
+- Agente siempre vivo (v0.23.3): la tarea \IVO\Outlook tiene un vigía cada 5 min (IgnoreNew: no duplica, relanza si
+  murió); tras 5 min sin servidor el agente relee `agentes.json` y reconecta (IP o URL nuevas). Cada consulta lleva su
+  latido (`X-IVO-Agente`): «¿está conectado el agente de Outlook?» responde en el chat. Prueba de punta a punta en el PC:
+  `powershell -ExecutionPolicy Bypass -File deploy\windows\probar-agente-outlook.ps1 [-Matar]` (usa `GET /agent/outlook/prueba`).
 - Requisitos: PC encendido con Outlook clásico (el nuevo no tiene COM). Tiempo: ~20-50 ms por correo: un mes, unos
   minutos; un año, 5-30 min. Correos no descargados por el modo caché no se ven: «Correo para mantener sin conexión» a «Todo».
 - Endpoints: `GET /v1/correos/revision`, `POST /agent/busquedas/{id}/progreso`.

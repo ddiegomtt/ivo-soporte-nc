@@ -24,6 +24,7 @@ DIAG_PS = ("Get-ScheduledTask -TaskPath '\\IVO\\' | Get-ScheduledTaskInfo | Form
            "Get-Content \"$env:LOCALAPPDATA\\IVO\\agente-outlook.log\" -Tail 25")
 # shortcut: última conexión del agente en memoria (un solo proceso uvicorn); se pierde al reiniciar el servidor.
 _VISTO: dict[str, float] = {}
+_AGENTE: dict[str, str] = {}     # cabecera X-IVO-Agente del último latido: «PC=… outlook=ok|error: …»
 MAX_RESULTADOS = 15
 MAX_RESUMEN = 500
 DIAS_DEFECTO = 120
@@ -131,9 +132,11 @@ def _limpiar(con) -> None:
                 "(creado_en < datetime('now','-1 hour') AND consulta NOT LIKE '%\"modo\": \"barrido\"%')")
 
 
-def pendientes(con, usuario: str) -> list[dict]:
-    """Para el agente Outlook del PC del usuario; las toma (pasan a «en_curso»)."""
+def pendientes(con, usuario: str, agente: str = "") -> list[dict]:
+    """Para el agente Outlook del PC del usuario; las toma (pasan a «en_curso»). Cada consulta es su latido."""
     _VISTO[usuario] = time.time()
+    if agente:
+        _AGENTE[usuario] = agente[:200]
     filas = con.execute("SELECT id, consulta FROM busquedas_correo WHERE usuario=? AND estado='pendiente' AND (creado_en "
                         ">= datetime('now','-2 minutes') OR consulta LIKE '%\"modo\": \"barrido\"%') ORDER BY creado_en",
                         (usuario,)).fetchall()
@@ -204,6 +207,37 @@ def sin_respuesta(usuario: str, estado: str, trabajo: float = ESPERA_TRABAJO) ->
                  "su clave no es válida o el PC no llega al servidor.")
     return (causa + " Para reiniciarlo: Start-ScheduledTask -TaskPath '\\IVO\\' -TaskName 'Outlook'. "
             "Diagnóstico en PowerShell: " + DIAG_PS)
+
+
+def estado_agente(usuario: str) -> dict:
+    """Latido del agente de Outlook: conectado (consulta cada 2 s), con Outlook o no, y desde cuándo no se ve."""
+    visto = _VISTO.get(usuario)
+    if not visto:
+        return {"estado": "nunca"}
+    hace = time.time() - visto
+    info = dict(p.split("=", 1) for p in _AGENTE.get(usuario, "").split(";") if "=" in p)
+    est = "conectado" if hace < 30 else "caido"
+    if est == "conectado" and info.get("outlook", "ok") != "ok":
+        est = "sin_outlook"
+    return {"estado": est, "hace_seg": int(hace), "pc": info.get("pc", ""), "outlook": info.get("outlook", ""),
+            "desde": f"{datetime.fromtimestamp(visto, fechas.TZ):%H:%M:%S}"}
+
+
+def texto_agente(est: dict) -> str:
+    e = est["estado"]
+    reiniciar = (" Para relanzarlo en tu PC (PowerShell): Start-ScheduledTask -TaskPath '\\IVO\\' -TaskName 'Outlook'. "
+                 "Igual se relanza solo cada 5 minutos.")
+    if e == "conectado":
+        return (f"El agente de Outlook está conectado{' en ' + est['pc'] if est['pc'] else ''}: "
+                f"su último latido fue hace {est['hace_seg']} s y Outlook clásico responde.")
+    if e == "sin_outlook":
+        return (f"El agente está conectado{' en ' + est['pc'] if est['pc'] else ''}, pero no puede abrir Outlook clásico "
+                f"({est['outlook'][:120]}). Abre Outlook clásico (el nuevo, olk.exe, no deja leer el correo).")
+    if e == "caido":
+        return (f"El agente de Outlook no se conecta desde las {est['desde']}"
+                f"{' (' + est['pc'] + ')' if est['pc'] else ''}: PC apagado, sin sesión o el proceso se detuvo." + reiniciar)
+    return ("El agente de Outlook no se ha conectado desde que el servidor se reinició: la tarea IVO\\Outlook no corre, "
+            "su clave no es válida o el PC no llega al servidor (revisa que ivo.lan apunte a la IP nueva)." + reiniciar)
 
 
 def buscar(con, usuario: str, texto: str = "", cuando: str = "", carpeta: str = "todos", espera: float = ESPERA_SEG,

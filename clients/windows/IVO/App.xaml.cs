@@ -603,7 +603,10 @@ public partial class App : Application
             var ruta = exe.Replace("'", "''");
             var ps = "$ErrorActionPreference='Stop'; $exe='" + ruta + "'; Get-Process ivo-agentes -ErrorAction SilentlyContinue | Stop-Process -Force; " +
                      "$t=New-ScheduledTaskTrigger -AtLogOn -User \"$env:USERDOMAIN\\$env:USERNAME\"; " +
-                     "$s=New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -RestartCount 9999 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero); " +
+                     // vigía: cada 5 min la tarea intenta partir; si el agente ya corre, IgnoreNew no abre otro, y si murió lo relanza
+                     // (RestartCount solo actúa si la tarea falla al iniciar, no si el proceso muere después)
+                     "$w=New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 5); " +
+                     "$s=New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -MultipleInstances IgnoreNew -RestartCount 9999 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero); " +
                      "$p=New-ScheduledTaskPrincipal -UserId \"$env:USERDOMAIN\\$env:USERNAME\" -LogonType Interactive -RunLevel Limited; " +
                      // Outlook siempre; AD solo si el PC tiene RSAT (módulo ActiveDirectory) y está en un dominio
                      "$tareas=@('Outlook'); if ((Get-Module -ListAvailable ActiveDirectory) -and (Get-CimInstance Win32_ComputerSystem).PartOfDomain) { $tareas+='AD' } " +
@@ -611,7 +614,7 @@ public partial class App : Application
                      // Aranda solo cuando el usuario dejó %APPDATA%\IVO\aranda.json (selectores del portal de clientes)
                      "if (Test-Path \"$env:APPDATA\\IVO\\aranda.json\") { $tareas+='Aranda' }; " +
                      "foreach ($n in $tareas) { $a=New-ScheduledTaskAction -Execute $exe -Argument $n.ToLower() -WorkingDirectory (Split-Path $exe); " +
-                     "Register-ScheduledTask -TaskPath '\\IVO\\' -TaskName $n -Action $a -Trigger $t -Settings $s -Principal $p -Force | Out-Null; " +
+                     "Register-ScheduledTask -TaskPath '\\IVO\\' -TaskName $n -Action $a -Trigger @($t,$w) -Settings $s -Principal $p -Force | Out-Null; " +
                      "Start-ScheduledTask -TaskPath '\\IVO\\' -TaskName $n }";
             var codigo = await Task.Run(() =>
             {

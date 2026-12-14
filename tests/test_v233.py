@@ -188,3 +188,34 @@ def test_agente_envia_lotes_reintenta_y_no_duplica():
     lotes = [b["lote"]["clave"] for p, b in enviados if p.endswith("/progreso") and "lote" in b]
     assert lotes == ["2026-12-07", "2026-12-01"]                 # el que falló por red se reenvió, sin duplicar
     assert enviados[-1][0] == "/agent/busquedas/r1" and "segundos" in enviados[-1][1]["resumen"]
+
+
+def test_latido_del_agente_visible_en_el_chat(con):  # noqa: F811
+    buzon._VISTO.pop(YO, None)
+    ctx = assistant.Ctx(con, YO, frozenset({"chat"}), "windows")
+    r = assistant.chat(ctx, "¿está conectado el agente de Outlook?", [], client=object())
+    assert r["acciones"][0]["herramienta"] == "estado_agente" and "no se ha conectado" in r["respuesta"]
+    buzon.pendientes(con, YO, "pc=PC-DIEGO;outlook=ok")
+    r = assistant.chat(ctx, "el agente de outlook funciona?", [], client=object())
+    assert "está conectado en PC-DIEGO" in r["respuesta"]
+    buzon.pendientes(con, YO, "pc=PC-DIEGO;outlook=no pude abrir Outlook clasico")
+    assert buzon.estado_agente(YO)["estado"] == "sin_outlook"
+    buzon._VISTO[YO] -= 120
+    assert "no se conecta desde" in buzon.texto_agente(buzon.estado_agente(YO))
+    # «¿cómo va la revisión de correos?» sigue yendo al avance, no al latido
+    assert assistant.chat(ctx, "¿cómo va la revisión de correos?", [], client=object())["acciones"][0]["herramienta"] == "revision_correos"
+
+
+def test_agente_relee_servidor_nuevo_y_cabecera_ascii(tmp_path, monkeypatch):
+    ag = _load_outlook_agent()
+    (tmp_path / "IVO").mkdir()
+    (tmp_path / "IVO" / "agentes.json").write_text(json.dumps({"JARVIS_URL": "https://10.45.36.61", "JARVIS_KEY": "k2"}))
+    monkeypatch.setenv("APPDATA", str(tmp_path))
+    monkeypatch.setenv("JARVIS_KEY", "k1")
+    monkeypatch.setenv("COMPUTERNAME", "PC-DIEGO")
+    ag.recargar_config()
+    assert ag.SERVER == "https://10.45.36.61" and ag.os.environ["JARVIS_KEY"] == "k2"
+    h = ag.latido("no pude abrir Outlook clásico; reinténtalo\n")["X-IVO-Agente"]
+    assert h.isascii() and h.startswith("pc=PC-DIEGO;outlook=no pude abrir Outlook clsico, reintntalo") and "\n" not in h
+    with ag._cliente() as c:
+        assert c.headers["X-IVO-Agente"] == "pc=PC-DIEGO;outlook=ok" and c.headers["X-API-Key"] == "k2"

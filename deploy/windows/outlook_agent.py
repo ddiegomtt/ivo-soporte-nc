@@ -509,17 +509,53 @@ def run_once(client: httpx.Client, outlook) -> int:
     return len(pend)
 
 
+SIN_SERVIDOR_SEG = 300            # tanto sin poder hablar con el servidor → se rehace la conexión desde cero
+
+
+class ServidorPerdido(Exception):
+    """Muchos minutos sin servidor: se relee agentes.json (URL o clave nuevas) y se abre una conexión limpia."""
+
+
+def recargar_config() -> None:
+    """La app de IVO reescribe %APPDATA%\\IVO\\agentes.json al cambiar de servidor o de clave: se lee en cada
+    reconexión para no quedar pegado a un servidor viejo (migración a otra IP, otra URL)."""
+    global SERVER
+    f = Path(os.getenv("APPDATA", "")) / "IVO" / "agentes.json"
+    try:
+        datos = json.loads(f.read_text("utf-8"))
+    except (OSError, ValueError):
+        return
+    for k in ("JARVIS_URL", "JARVIS_KEY", "JARVIS_ACCESS"):
+        if isinstance(datos.get(k), str):
+            os.environ[k] = datos[k]
+    SERVER = os.environ.get("JARVIS_URL", SERVER)
+
+
+def latido(outlook: str = "ok") -> dict[str, str]:
+    """Cabecera que el servidor guarda con cada consulta: el chat responde «¿está conectado el agente de Outlook?»."""
+    v = f"pc={os.getenv('COMPUTERNAME', '?')};outlook={outlook.replace(';', ',')}"
+    return {"X-IVO-Agente": " ".join(v.encode("ascii", "ignore").decode().split())[:200]}   # cabecera: solo ASCII
+
+
+def _cliente(outlook: str = "ok", timeout: float = 30) -> httpx.Client:
+    return httpx.Client(base_url=SERVER, headers=cabeceras(os.environ["JARVIS_KEY"]) | latido(outlook), verify=VERIFY,
+                        timeout=httpx.Timeout(timeout, connect=10))
+
+
 def _run() -> None:
     import pythoncom
     import win32com.client
 
+    recargar_config()
     pythoncom.CoInitialize()
     outlook = win32com.client.Dispatch("Outlook.Application")
     ns = outlook.GetNamespace("MAPI")
+    ns.GetDefaultFolder(OL_INBOX)                                       # falla aquí si Outlook no responde
     inbox_on = "--no-inbox" not in sys.argv
     st = _load_state()
-    with httpx.Client(base_url=SERVER, headers=cabeceras(os.environ["JARVIS_KEY"]),
-                      verify=VERIFY, timeout=30) as client:
+    ultimo_ok = time.monotonic()
+    print(f"conectado a {SERVER} y a Outlook")
+    with _cliente() as client:
         events = None
         if inbox_on:
             desde = max(datetime.fromisoformat(st["ultimo"]) - timedelta(minutes=10) if st.get("ultimo") else datetime.now() - timedelta(hours=8),
@@ -548,11 +584,14 @@ def _run() -> None:
                     print("correo omitido:", e)
             if inbox_on and time.monotonic() >= next_busq:
                 try:
-                    atender_busquedas(client, ns)                       # el chat espera: se revisa cada 2 s
+                    atender_busquedas(client, ns)                       # el chat espera: se revisa cada 2 s (y es el latido)
+                    ultimo_ok = time.monotonic()
                 except httpx.HTTPError as e:
                     if time.monotonic() >= next_aviso:                  # 401/403 o servidor caído: queda en el registro
                         print("búsquedas: servidor no disponible o clave rechazada:", e)
                         next_aviso = time.monotonic() + 300
+                    if time.monotonic() - ultimo_ok > SIN_SERVIDOR_SEG:
+                        raise ServidorPerdido(f"{int(SIN_SERVIDOR_SEG / 60)} min sin servidor ({e})") from e
                 next_busq = time.monotonic() + 2
             if BARRIDOS:
                 avanzar_barrido(client)                                 # por tramos de 1 s: el resto sigue respondiendo
@@ -581,7 +620,8 @@ def esperar_sin_outlook(segundos: float, motivo: str) -> None:
     """Mientras Outlook no responde, el chat no queda esperando: cada búsqueda se contesta con la causa."""
     fin = time.monotonic() + segundos
     try:
-        with httpx.Client(base_url=SERVER, headers=cabeceras(os.environ["JARVIS_KEY"]), verify=VERIFY, timeout=15) as c:
+        recargar_config()
+        with _cliente(motivo[:150], 15) as c:
             while time.monotonic() < fin:
                 for q in c.get("/agent/busquedas").raise_for_status().json():
                     c.post(f"/agent/busquedas/{q['id']}", json={"resultados": [], "error": motivo})
@@ -603,6 +643,9 @@ def main() -> None:
                 return
         except KeyboardInterrupt:
             return
+        except ServidorPerdido as e:                 # Outlook está bien: solo se reconecta (DNS, IP o clave nuevas)
+            print(f"{e}; reconecto en 10 s")
+            time.sleep(10)
         except Exception as e:  # noqa: BLE001  (pywintypes.com_error, Outlook cerrado, etc.)
             print(f"conexión con Outlook perdida ({type(e).__name__}: {e}); reintento en {espera} s")
             esperar_sin_outlook(espera, _motivo_sin_outlook(e))
