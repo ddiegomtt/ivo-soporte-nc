@@ -9,7 +9,7 @@ la VM y la app se actualizan solas.
 ## 1. Arquitectura
 
 ```
- Teams (chat 1:1/grupal)      IVO para Windows (WPF nativo)    App móvil (PWA iPhone/Android)
+ Teams (chat 1:1/grupal)      IVO para Windows (WPF nativo)    App iPhone/Android (Expo)     
         │  Graph polling saliente       │  HTTPS 443 LAN/VPN            │  HTTPS 443 vía Tailscale
         ▼                               ▼                               ▼
 ┌──────────────────────── VM Ubuntu 24.04 en Proxmox (docker compose) ────────────────────────┐

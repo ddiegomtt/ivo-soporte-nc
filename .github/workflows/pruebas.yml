@@ -15,3 +15,20 @@ jobs:
       - run: python -m pytest -q
         env:
           RECORDATORIOS: "0"
+  movil:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: clients/movil
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: clients/movil/package-lock.json
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npx expo export -p web --output-dir /tmp/web
+        env:
+          EXPO_OFFLINE: "1"
