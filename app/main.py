@@ -763,6 +763,19 @@ def buscar(q: str, user: User):
     return [dict(r) for r in rows]
 
 
+@app.get("/v1/equipos/exportar")
+def exportar_equipos(user: Chat):
+    """Inventario completo en Excel (lo pide el chat: «descarga el inventario»)."""
+    from datetime import date
+
+    from fastapi.responses import Response
+
+    from app import inventario
+    nombre = f"Inventario_IVO_{date.today():%Y%m%d}.xlsx"
+    return Response(inventario.exportar_xlsx(con), headers={"Content-Disposition": f'attachment; filename="{nombre}"'},
+                    media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+
 # --- Borradores de correo (Outlook del usuario, nunca se envían) -------------
 @app.get("/v1/plantillas")
 def plantillas(user: User):

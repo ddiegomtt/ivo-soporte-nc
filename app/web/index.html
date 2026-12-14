@@ -658,7 +658,7 @@ setAtt(null); $('file').onchange=e=>setAtt(e.target.files[0]||null); $('cam').on
 function resumen(a){const r=a.resultado||{}; if(r.error) return `${a.herramienta} falló: ${r.error}`;
   switch(a.herramienta){case 'crear_solicitud':case 'ticket_respaldo': return `Solicitud ${r.id}, ${r.estado}, hash ${r.hash8}`;
    case 'generar_borrador': return `Borrador: ${r.asunto}, para ${(r.para||[]).join(', ')}`;
-   case 'buscar_equipo': return `Inventario: ${r.total} resultado(s)`; case 'listar_casos': return `Casos: ${r.total}`;
+   case 'buscar_equipo': return `Inventario: ${r.total} resultado(s)`; case 'listar_equipos': return `Inventario: ${r.total} equipo(s)`; case 'exportar_inventario': return `Inventario listo para descargar (${r.total})`; case 'listar_casos': return `Casos: ${r.total}`;
    case 'gestionar_caso': return `Caso ${r.id}: ${r.estado}`;
    case 'recordar': return `Recordatorio: ${r.legible}`; case 'agendar': return `Agendado ${r.fecha}${r.hora?' '+r.hora:''}. Avisos: ${(r.recordatorios||[]).join(', ')||'—'}`; default: return `${a.herramienta}: hecho`}}
 async function send(){const t=$('msg').value.trim(); if(!t&&!att) return; const texto=t||'¿Qué ves en el adjunto?';
@@ -672,12 +672,19 @@ async function send(){const t=$('msg').value.trim(); if(!t&&!att) return; const 
     if(!j.comando) for(const a of j.acciones||[]) bubbleMsg(resumen(a),'t'); bubbleMsg(j.respuesta||'(sin respuesta)','a'); sonido('recibe');
     if(j.motor) $('log').append(Object.assign(document.createElement('div'),{className:'motor-ia',textContent:`Respondió ${j.motor} (IA externa)`}));
     for(const a of j.acciones||[]) if(a.herramienta==='importar_inventario'&&a.resultado?.id) tarjetaImport(a.resultado);
+    for(const a of j.acciones||[]) if(a.herramienta==='exportar_inventario'&&a.resultado?.ruta) descargaExcel(a.resultado.ruta);
     hist.push({role:'user',content:texto},{role:'assistant',content:j.respuesta||''}); hist=hist.slice(-10);
     sessionStorage.h=JSON.stringify(hist); if(j.archivo_id){fileId=j.archivo_id;sessionStorage.f=fileId}
     setAtt(null); $('file').value=''; $('cam').value=''; setState('ok'); setTimeout(()=>setState('idle'),3000); cargarPend(); cargarCasos(); cargarProx();
   }catch(e){ESPERANDO=Math.max(0,ESPERANDO-1);wait.remove();setState('error');bubbleMsg('Sin conexión con el servidor.','a')}}
 $('send').onclick=send;
 $('bar').addEventListener('click',e=>{ if(e.target===$('bar')) $('msg').focus() });   // toda la cápsula enfoca el campo (objetivo táctil ≥ 44)
+// Inventario completo en Excel (la descarga lleva la clave, por eso no es un enlace simple)
+function descargaExcel(ruta){ const f=document.createElement('div'); f.className='ops';
+  f.append(opcion('Descargar inventario en Excel',async()=>{ try{ const r=await fetch(ruta,{headers:H()}); if(!r.ok) throw new Error(r.status);
+    const u=URL.createObjectURL(await r.blob()); Object.assign(document.createElement('a'),{href:u,download:'Inventario_IVO.xlsx'}).click();
+    setTimeout(()=>URL.revokeObjectURL(u),5000) }catch(e){ bubbleMsg('No pude descargar el inventario: '+e.message,'a') } },'M12 4v11m-5-5 5 5 5-5M5 20h14'));
+  $('log').append(f); $('log').scrollTop=1e9 }
 // Importación de inventario: tarjeta con Aplicar / Descartar (pide 2FA si corresponde)
 function tarjetaImport(r){ bubbleMsg(`**Actualizar base de equipos**: ${r.nuevos} nuevos, ${r.cambios} cambios y ${r.sin_cambios} iguales. No se escribe nada hasta que apruebes.`,'a');
   const f=document.createElement('div'); f.className='ops';
