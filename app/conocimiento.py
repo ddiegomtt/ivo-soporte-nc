@@ -45,7 +45,7 @@ PROCEDIMIENTOS = {
     "regularizacion": ("Regularización de asignación", r"regulariz\w*", "AF detecta usuarios con equipo no informado",
                        "«Regularización asignación de equipos»", "Claudia a Diego/Jean",
                        "Lista: documento, nombre, cargo y sede", "Soporte envía una GD (proc. 3) por cada uno"),
-    "baja_dano": ("Informe de baja por daño", r"da[nñ]\w*|baja por|informe de baja|roto|irrecuperable",
+    "baja_dano": ("Informe de baja por daño", r"\bda[nñ](o|ad)\w*|baja por|informe de baja|roto|irrecuperable",
                   "Equipo dañado o irrecuperable", "«Informe baja equipo de X»",
                   "Jean a AF; AF pide OK a Michael Arce",
                   "COM, serie, marca, modelo, colaborador, correo, cargo, descripción del daño y concepto (ej. «Daño a colaborador»)",
@@ -76,13 +76,20 @@ _PREGUNTA = re.compile(
     r"qui[eé]n cierra)\b", re.I)
 
 
+# «inicia el proceso de asignación» pide hacerlo, no explicarlo
+_ORDEN = re.compile(r"(^|[.\n]\s*)(inicia|comienza|empieza|parte|ejecuta|haz|hace|genera|crea|prepara|envia|arma|redacta|"
+                    r"gestiona|tramita|procesa|asigna)\w*\b")
+
+
 def _norm(t: str) -> str:
     return unicodedata.normalize("NFKD", t or "").encode("ascii", "ignore").decode().lower()
 
 
 def buscar(pregunta: str) -> str | None:
     """Clave del procedimiento que pide la pregunta, o None si no pregunta por un procedimiento."""
-    if not _PREGUNTA.search(pregunta or ""):
+    # la lista pegada (nombre | cargo …) no cuenta: «Daniela» hacía match con «daño»
+    pregunta = "\n".join(l for l in (pregunta or "").splitlines() if "|" not in l)
+    if not _PREGUNTA.search(pregunta) or _ORDEN.search(_norm(pregunta)):
         return None
     p = _norm(pregunta)
     # el orden importa: lo específico (devolución múltiple, baja por daño) antes que lo general
