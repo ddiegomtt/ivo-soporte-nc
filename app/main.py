@@ -1040,13 +1040,28 @@ def busquedas_pendientes(user: Lector):
 class BusquedaRes(BaseModel):
     resultados: list[dict] = []
     error: str = ""
+    resumen: dict | None = None          # revisión larga: solo conteos y destacados, armados en el PC
 
 
 @app.post("/agent/busquedas/{bid}")
 def busqueda_resultado(bid: str, r: BusquedaRes, user: Lector):
-    if not buzon.responder(con, user, bid, r.resultados, r.error):
+    if not buzon.responder(con, user, bid, r.resultados, r.error, r.resumen):
         raise HTTPException(404, "búsqueda no existe")
     return {"ok": True}
+
+
+@app.post("/agent/busquedas/{bid}/progreso")
+def busqueda_progreso(bid: str, avance: dict, user: Lector):
+    if not buzon.progreso(con, user, bid, avance):
+        raise HTTPException(404, "revisión no existe")
+    return {"ok": True}
+
+
+@app.get("/v1/correos/revision")
+def correos_revision(user: Chat):
+    """Estado o resultado de la última revisión larga (meses o un año) de correos del usuario."""
+    est = buzon.estado_revision(con, user)
+    return est | {"texto": buzon.texto_revision(est)}
 
 
 # --- Active Directory a pedido del chat (lo consulta el agente AD del PC del usuario, con RSAT) ---

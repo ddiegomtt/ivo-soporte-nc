@@ -28,7 +28,7 @@ import os
 import re
 import sys
 import time
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import httpx
@@ -229,9 +229,111 @@ def buscar_correos(ns, q: dict) -> list[dict]:
     return [d for _, d in out[:maximo]]
 
 
+# --- Revisión de períodos largos (meses o un año) en segundo plano ------------------------
+def _meses(desde: date, hasta: date) -> list[tuple[date, date, str]]:
+    """Ventanas mensuales [ini, fin) de la más reciente a la más antigua: lo útil llega primero."""
+    out, fin = [], hasta + timedelta(days=1)
+    while fin > desde:
+        ini = max(desde, (fin - timedelta(days=1)).replace(day=1))
+        out.append((ini, fin, f"{ini:%Y-%m}"))
+        fin = ini
+    return out
+
+
+def barrido(ns, q: dict, cada: int = 200):
+    """Generador: recorre mes a mes, clasifica con las reglas del servidor y solo junta conteos y unos pocos
+    destacados (el cuerpo nunca sale del PC). Cede el control cada `cada` correos para que el agente siga
+    atendiendo borradores, búsquedas cortas y correos nuevos; cede un dict de avance al cerrar cada mes.
+    Devuelve (StopIteration.value) el resumen agregado."""
+    desde = date.fromisoformat(q["desde"])
+    hasta = date.fromisoformat(q["hasta"]) if q.get("hasta") else date.today()
+    terminos = [t for t in (q.get("texto") or "").split() if len(t) > 1][:6]
+    reglas = q.get("reglas")
+    meses = _meses(desde, hasta)
+    carpetas = list(_carpetas(ns, q.get("carpeta") or "todos"))
+    res = {"meses": {}, "total": 0, "omitidos": 0, "remitentes": {}, "destacados": []}
+    t0, n = time.monotonic(), 0
+    for i, (ini, fin, clave) in enumerate(meses):
+        mes = res["meses"].setdefault(clave, {"total": 0, "urgentes": 0, "tipos": {}})
+        for f in carpetas:
+            try:
+                items = f.Items.Restrict(f"[ReceivedTime] >= '{ini:%d/%m/%Y} 00:00' AND [ReceivedTime] < '{fin:%d/%m/%Y} 00:00'")
+                if terminos:
+                    items = items.Restrict(_dasl(terminos, True))
+            except Exception as e:  # noqa: BLE001  una carpeta rara no corta la revisión
+                print("carpeta omitida en revisión:", getattr(f, "Name", "?"), e)
+                continue
+            for it in items:
+                n += 1
+                if n % cada == 0:
+                    yield None
+                try:
+                    if getattr(it, "Class", None) != OL_MAILITEM_CLASS:
+                        continue
+                    asunto = it.Subject or ""
+                    c = clasificador_pc.clasificar(asunto, it.Body or "", reglas) if reglas else {"tipo": "otro", "prioridad": "normal"}
+                    de = _smtp(it).lower()
+                except Exception:  # noqa: BLE001  correo dañado o protegido
+                    res["omitidos"] += 1
+                    continue
+                mes["total"] += 1
+                mes["tipos"][c["tipo"]] = mes["tipos"].get(c["tipo"], 0) + 1
+                mes["urgentes"] += c["prioridad"] == "urgente"
+                res["remitentes"][de] = res["remitentes"].get(de, 0) + 1
+                if c["tipo"] != "otro" or c["prioridad"] == "urgente":
+                    res["destacados"].append({"fecha": f"{it.ReceivedTime:%Y-%m-%d %H:%M}", "de": f"{it.SenderName} <{de}>",
+                                              "asunto": asunto[:150], **c})
+                    res["destacados"] = sorted(res["destacados"], key=lambda d: (d["prioridad"] == "urgente", d["fecha"]),
+                                               reverse=True)[:15]
+        res["total"] += mes["total"]
+        yield {"mes": clave, "meses_listos": i + 1, "meses": len(meses), "correos": res["total"]}
+    res["remitentes"] = sorted(res["remitentes"].items(), key=lambda kv: kv[1], reverse=True)[:8]
+    res["segundos"] = int(time.monotonic() - t0)
+    return res
+
+
+BARRIDOS: list[dict] = []          # a lo más uno a la vez (el servidor no inicia otro mientras corre)
+
+
+def avanzar_barrido(client: httpx.Client, segundos: float = 1.0) -> None:
+    """Avanza la revisión en curso durante `segundos` y envía el avance; al terminar, el resumen."""
+    if not BARRIDOS:
+        return
+    b = BARRIDOS[0]
+    if "final" not in b:
+        fin = time.monotonic() + segundos
+        try:
+            while time.monotonic() < fin:
+                paso = next(b["gen"])
+                if paso:
+                    try:
+                        client.post(f"/agent/busquedas/{b['id']}/progreso", json=paso)
+                    except httpx.HTTPError as e:     # el avance es informativo: no detiene la revisión
+                        print("avance no enviado:", e)
+            return
+        except StopIteration as e:
+            b["final"] = {"resumen": e.value}
+        except Exception as e:  # noqa: BLE001
+            b["final"] = {"error": f"la revisión se detuvo: {e}"[:300]}
+    try:
+        client.post(f"/agent/busquedas/{b['id']}", json=b["final"]).raise_for_status()
+        BARRIDOS.pop(0)
+        print(f"revisión {b['id']} terminada")
+    except httpx.HTTPStatusError as e:
+        if e.response.status_code == 404:            # el servidor ya no la tiene (vencida): no se reintenta
+            BARRIDOS.pop(0)
+        print("resultado de la revisión rechazado:", e)
+    except httpx.HTTPError as e:
+        print("resultado de la revisión no enviado, se reintenta:", e)
+
+
 def atender_busquedas(client: httpx.Client, ns) -> int:
     pend = client.get("/agent/busquedas").raise_for_status().json()
     for q in pend:
+        if q.get("modo") == "barrido":
+            BARRIDOS[:] = [{"id": q["id"], "gen": barrido(ns, q)}]
+            print(f"revisión {q['id']}: {q.get('desde')} a {q.get('hasta') or 'hoy'}")
+            continue
         try:
             body = {"resultados": buscar_correos(ns, q)}
         except Exception as e:  # noqa: BLE001
@@ -343,6 +445,8 @@ def _run() -> None:
                         print("búsquedas: servidor no disponible o clave rechazada:", e)
                         next_aviso = time.monotonic() + 300
                 next_busq = time.monotonic() + 2
+            if BARRIDOS:
+                avanzar_barrido(client)                                 # por tramos de 1 s: el resto sigue respondiendo
             if time.monotonic() >= next_poll:
                 try:
                     run_once(client, outlook)
@@ -354,7 +458,8 @@ def _run() -> None:
                 next_poll = time.monotonic() + POLL
             if "--once" in sys.argv:
                 break
-            time.sleep(0.5)
+            if not BARRIDOS:
+                time.sleep(0.5)
         del events
 
 

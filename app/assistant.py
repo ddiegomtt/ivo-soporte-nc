@@ -33,6 +33,8 @@ _PIDE_CORREOS = __import__("re").compile(
     r"(?i)\b(correos?|mails?|outlook|bandeja|enviados)\b")
 _VERBO_CORREO = __import__("re").compile(
     r"(?i)\b(revis|busc|encontr|encuentr|le[eé]|lee|mira|mu[eé]str|resum|qu[eé]\s+(lleg|hay|me)|lleg|hay|dime|cu[aá]nt)\w*")
+_PIDE_AVANCE = __import__("re").compile(
+    r"(?i)\b(c[oó]mo\s+va|avance|progreso|terminaste|termin[oó]|est[aá]\s+lista)\b.{0,40}\b(revisi[oó]n|correos|lectura)")
 _PIDE_APPS = __import__("re").compile(r"(?i)\b(apps?|aplicaciones|programas|office|m365|microsoft\s*365|teams|word|excel|outlook)\b"
                                       r".*\b(instalad|tengo|versi[oó]n|hay|tiene)\w*|\b(instalad|versi[oó]n)\w*.*\b(office|m365|365|teams)\b")
 _PIDE_AD = __import__("re").compile(
@@ -400,8 +402,18 @@ def _consulta_directa(ctx: Ctx, mensaje: str, acciones: list) -> str:
     """El modelo local (4B) a veces no llama la herramienta y dice que no tiene acceso: si el mensaje pide revisar
     correos o las apps del PC, se consulta antes y el resultado va con la pregunta."""
     m = mensaje or ""
+    if _PIDE_AVANCE.search(m) and not ctx.archivo_id:
+        est = buzon.estado_revision(ctx.con, ctx.user)
+        acciones.append({"herramienta": "revision_correos", "resultado": est, "_texto": buzon.texto_revision(est)})
+        return acciones[-1]["_texto"]
     if _PIDE_CORREOS.search(m) and _VERBO_CORREO.search(m) and not ctx.archivo_id:
-        cuando = m if buzon.rango(m) != (None, None) else ""
+        desde, hasta = buzon.rango(m)
+        if buzon.es_largo(desde, hasta):           # meses o un año: lo recorre el PC en segundo plano y avisa
+            carpeta = "enviados" if __import__("re").search(r"(?i)\b(envi[eé]|mand[eé]|enviados)\b", m) else "todos"
+            est = buzon.iniciar_revision(ctx.con, ctx.user, buzon.terminos(m), desde, hasta, carpeta)
+            acciones.append({"herramienta": "revision_correos", "resultado": est, "_texto": buzon.texto_inicio(est)})
+            return acciones[-1]["_texto"]
+        cuando = m if (desde, hasta) != (None, None) else ""
         carpeta = "enviados" if __import__("re").search(r"(?i)\b(envi[eé]|mand[eé]|enviados)\b", m) else "todos"
         texto = buzon.terminos(m)
         res = buzon.resumen(ctx.con, ctx.user, texto, cuando, carpeta)
@@ -494,6 +506,10 @@ def chat(ctx: Ctx, mensaje: str, historial: list[dict] | None = None, client: ht
         if own:
             client.close()
         return {"respuesta": ad.texto(acciones[0]["resultado"]), "acciones": acciones}
+    if acciones and acciones[0]["herramienta"] == "revision_correos":
+        if own:
+            client.close()
+        return {"respuesta": acciones[0].pop("_texto"), "acciones": acciones}
     if acciones and acciones[0]["herramienta"] == "resumen_correos":
         return _resumir_correos(ctx, sistema, hist, mensaje, previo, acciones, client, own)
     entrada = previo + _preambulo(ctx, mensaje)
