@@ -212,17 +212,26 @@ def _dasl(terminos: list[str], todos: bool) -> str:
     return "@SQL=" + (" AND " if todos else " OR ").join(uno(t) for t in terminos)
 
 
-def buscar_correos(ns, q: dict) -> list[dict]:
-    """Busca por fecha (Jet) y palabras (DASL) sin mover ni marcar nada. Devuelve lo más reciente primero."""
+BUSQUEDA_MAX_SEG = float(os.getenv("OUTLOOK_BUSQUEDA_SEG", "75"))   # el chat espera ~3 min; lo que pase de esto va en segundo plano
+
+
+def buscar_correos(ns, q: dict, max_seg: float = BUSQUEDA_MAX_SEG) -> tuple[list[dict], bool]:
+    """Busca por fecha (Jet) y palabras (DASL) sin mover ni marcar nada. Devuelve (lo más reciente primero, parcial).
+    Tope de correos para TODAS las carpetas juntas y de tiempo: el agente no queda bloqueado minutos leyendo
+    cuerpos (mientras lee no atiende al servidor y el chat cree que se desconectó)."""
     desde = datetime.fromisoformat(q["desde"]) if q.get("desde") else datetime.now() - timedelta(days=120)
     hasta = (datetime.fromisoformat(q["hasta"]) + timedelta(days=1)) if q.get("hasta") else None
     terminos = [t for t in (q.get("texto") or "").split() if len(t) > 1][:6]
     maximo = int(q.get("max") or 15)
     reglas = q.get("reglas")                         # resumen: se clasifica aquí, con el cuerpo completo
+    limite = time.monotonic() + max_seg
     out: list[tuple] = []
+    parcial = False
     for intento in ((True, False) if len(terminos) > 1 else (True,)):
         out.clear()
         for f in _carpetas(ns, q.get("carpeta") or "todos"):
+            if len(out) >= maximo or parcial:
+                break
             try:
                 items = f.Items
                 items.Sort("[ReceivedTime]", True)
@@ -232,8 +241,12 @@ def buscar_correos(ns, q: dict) -> list[dict]:
                 items = items.Restrict(filtro)
                 if terminos:
                     items = items.Restrict(_dasl(terminos, intento))
-                n = 0
                 for it in items:
+                    if len(out) >= maximo:
+                        break
+                    if time.monotonic() > limite:
+                        parcial = True
+                        break
                     try:
                         if getattr(it, "Class", None) != OL_MAILITEM_CLASS:
                             continue
@@ -247,99 +260,161 @@ def buscar_correos(ns, q: dict) -> list[dict]:
                         out.append((str(rec)[:19], d))
                     except Exception as e:  # noqa: BLE001  un correo dañado no corta la búsqueda
                         print("correo omitido en búsqueda:", e)
-                        continue
-                    n += 1
-                    if n >= maximo:
-                        break
             except Exception as e:  # noqa: BLE001  una carpeta rara no corta la búsqueda
                 print("carpeta omitida:", getattr(f, "Name", "?"), e)
         if out:
             break
     out.sort(key=lambda x: x[0], reverse=True)
-    return [d for _, d in out[:maximo]]
+    return [d for _, d in out[:maximo]], parcial
 
 
-# --- Revisión de períodos largos (meses o un año) en segundo plano ------------------------
-def _meses(desde: date, hasta: date) -> list[tuple[date, date, str]]:
-    """Ventanas mensuales [ini, fin) de la más reciente a la más antigua: lo útil llega primero."""
+# --- Revisión de períodos largos en segundo plano, por lotes semanales -------------------
+LOTE_DIAS = 7
+GESTIONES = ("asignacion", "devolucion", "cambio", "prestamo", "baja", "cuenta")
+# Respaldo: el servidor manda el patrón completo en cada revisión (q["cierre"]).
+CIERRE = (r"\b(fue|ha sido|queda|quedo) (entregad|devuelt|recibid|asignad|habilitad|desbloquead|resuelt|realizad)\w*|"
+          r"\bse (entrego|hizo entrega|realizo|efectuo|recibio|cierra|cerro)\b|\b(recibid[oa]|recepcion|entregad[oa]) conforme\b")
+# Lo citado de mensajes anteriores no cuenta para el cierre: se corta en «De:», «-----Mensaje original», «El … escribió:»
+_CITA = re.compile(r"(?im)^\s*(de|from|enviado el|sent)\s*:\s|^\s*-{2,}\s*(mensaje original|original message)|^\s*el .{5,160} escribi[oó]:")
+
+
+def _lotes(desde: date, hasta: date, dias: int = LOTE_DIAS) -> list[tuple[date, date, str]]:
+    """Ventanas [ini, fin) de `dias` días, de la más reciente a la más antigua: lo útil llega primero."""
     out, fin = [], hasta + timedelta(days=1)
     while fin > desde:
-        ini = max(desde, (fin - timedelta(days=1)).replace(day=1))
-        out.append((ini, fin, f"{ini:%Y-%m}"))
+        ini = max(desde, fin - timedelta(days=dias))
+        out.append((ini, fin, f"{ini:%Y-%m-%d}"))
         fin = ini
     return out
 
 
-def barrido(ns, q: dict, cada: int = 200):
-    """Generador: recorre mes a mes, clasifica con las reglas del servidor y solo junta conteos y unos pocos
-    destacados (el cuerpo nunca sale del PC). Cede el control cada `cada` correos para que el agente siga
-    atendiendo borradores, búsquedas cortas y correos nuevos; cede un dict de avance al cerrar cada mes.
-    Devuelve (StopIteration.value) el resumen agregado."""
+def _sin_cita(cuerpo: str) -> str:
+    m = _CITA.search(cuerpo or "")
+    return (cuerpo[:m.start()] if m else cuerpo or "")[:1500]
+
+
+def _hilo(it, asunto: str) -> str:
+    try:
+        conv = it.ConversationID or ""
+    except Exception:  # noqa: BLE001
+        conv = ""
+    return conv or "asunto:" + clasificador_pc._n(re.sub(r"^\s*((re|rv|fw|fwd)\s*:\s*)+", "", asunto, flags=re.I))[:150]
+
+
+def _lote(carpetas, ini: date, fin: date, clave: str, terminos, reglas, cierre, cada: int, cuenta: list):
+    """Sub-generador: lee un lote (todas las carpetas), cede None cada `cada` correos y devuelve el lote armado.
+    Solo salen del PC conteos, el asunto/remitente/fecha de las gestiones y el ID del hilo."""
+    lote = {"clave": clave, "total": 0, "urgentes": 0, "omitidos": 0, "tipos": {}, "remitentes": {}, "destacados": [],
+            "gestiones": {}, "cierres": set()}
+    for f, enviado in carpetas:
+        try:
+            items = f.Items.Restrict(f"[ReceivedTime] >= '{ini:%d/%m/%Y} 00:00' AND [ReceivedTime] < '{fin:%d/%m/%Y} 00:00'")
+            if terminos:
+                items = items.Restrict(_dasl(terminos, True))
+        except Exception as e:  # noqa: BLE001  una carpeta rara (sin filtro posible) se salta; el resto del lote sigue
+            print("carpeta omitida en revisión:", getattr(f, "Name", "?"), e)
+            continue
+        for it in items:                      # si Outlook falla a mitad de la lectura, se reintenta el lote completo
+            cuenta[0] += 1
+            if cuenta[0] % cada == 0:
+                yield None
+            try:
+                if getattr(it, "Class", None) != OL_MAILITEM_CLASS:
+                    continue
+                asunto, cuerpo = it.Subject or "", it.Body or ""
+                c = clasificador_pc.clasificar(asunto, cuerpo, reglas) if reglas else {"tipo": "otro", "prioridad": "normal"}
+                de = _smtp(it).lower()
+                fecha = f"{it.ReceivedTime:%Y-%m-%d %H:%M}"
+                hilo = _hilo(it, asunto)
+                propio = clasificador_pc._n(_sin_cita(cuerpo))
+            except Exception:  # noqa: BLE001  correo dañado o protegido
+                lote["omitidos"] += 1
+                continue
+            lote["total"] += 1
+            lote["tipos"][c["tipo"]] = lote["tipos"].get(c["tipo"], 0) + 1
+            lote["urgentes"] += c["prioridad"] == "urgente"
+            lote["remitentes"][de] = lote["remitentes"].get(de, 0) + 1
+            if cierre.search(propio):
+                lote["cierres"].add(hilo)
+            d = {"fecha": fecha, "de": f"{it.SenderName} <{de}>", "asunto": asunto[:150], **c}
+            if c["tipo"] in GESTIONES and not enviado:             # el pedido llega a la Bandeja; lo enviado solo cierra
+                if hilo not in lote["gestiones"] or fecha < lote["gestiones"][hilo]["fecha"]:
+                    lote["gestiones"][hilo] = d | {"conv": hilo}
+            if c["tipo"] != "otro" or c["prioridad"] == "urgente":
+                lote["destacados"] = sorted(lote["destacados"] + [d], key=lambda x: (x["prioridad"] == "urgente", x["fecha"]),
+                                            reverse=True)[:15]
+    lote["remitentes"] = dict(sorted(lote["remitentes"].items(), key=lambda kv: -kv[1])[:30])
+    lote["gestiones"] = list(lote["gestiones"].values())[:400]
+    lote["cierres"] = sorted(lote["cierres"])[:2000]
+    return lote
+
+
+def barrido(ns, q: dict, cada: int = 200, intentos: int = 2):
+    """Generador: recorre por lotes semanales (más reciente primero), clasifica con las reglas del servidor y detecta
+    gestiones sin mensaje de cierre en su hilo. Cede None cada `cada` correos (el agente sigue atendiendo lo demás) y
+    {"avance", "lote"} al cerrar cada lote, que el servidor guarda: si el agente se reinicia, el servidor vuelve a
+    ofrecer la revisión con `hechos` y se salta lo ya guardado. Un lote que falla `intentos` veces se informa con su
+    error y la revisión sigue. Devuelve (StopIteration.value) {"segundos": n}."""
     desde = date.fromisoformat(q["desde"])
     hasta = date.fromisoformat(q["hasta"]) if q.get("hasta") else date.today()
     terminos = [t for t in (q.get("texto") or "").split() if len(t) > 1][:6]
-    reglas = q.get("reglas")
-    meses = _meses(desde, hasta)
-    carpetas = list(_carpetas(ns, q.get("carpeta") or "todos"))
-    res = {"meses": {}, "total": 0, "omitidos": 0, "remitentes": {}, "destacados": []}
-    t0, n = time.monotonic(), 0
-    for i, (ini, fin, clave) in enumerate(meses):
-        mes = res["meses"].setdefault(clave, {"total": 0, "urgentes": 0, "tipos": {}})
-        for f in carpetas:
+    reglas, cierre = q.get("reglas"), re.compile(q.get("cierre") or CIERRE)
+    lotes, hechos = _lotes(desde, hasta), set(q.get("hechos") or [])
+    cual = q.get("carpeta") or "todos"
+    carpetas = ([(f, False) for f in _carpetas(ns, "entrada")] if cual in ("todos", "entrada") else []) + \
+               ([(f, True) for f in _carpetas(ns, "enviados")] if cual in ("todos", "enviados") else [])
+    t0, cuenta, correos = time.monotonic(), [0], 0
+    for i, (ini, fin, clave) in enumerate(lotes):
+        if clave in hechos:
+            continue
+        for intento in range(intentos):
             try:
-                items = f.Items.Restrict(f"[ReceivedTime] >= '{ini:%d/%m/%Y} 00:00' AND [ReceivedTime] < '{fin:%d/%m/%Y} 00:00'")
-                if terminos:
-                    items = items.Restrict(_dasl(terminos, True))
-            except Exception as e:  # noqa: BLE001  una carpeta rara no corta la revisión
-                print("carpeta omitida en revisión:", getattr(f, "Name", "?"), e)
-                continue
-            for it in items:
-                n += 1
-                if n % cada == 0:
-                    yield None
-                try:
-                    if getattr(it, "Class", None) != OL_MAILITEM_CLASS:
-                        continue
-                    asunto = it.Subject or ""
-                    c = clasificador_pc.clasificar(asunto, it.Body or "", reglas) if reglas else {"tipo": "otro", "prioridad": "normal"}
-                    de = _smtp(it).lower()
-                except Exception:  # noqa: BLE001  correo dañado o protegido
-                    res["omitidos"] += 1
-                    continue
-                mes["total"] += 1
-                mes["tipos"][c["tipo"]] = mes["tipos"].get(c["tipo"], 0) + 1
-                mes["urgentes"] += c["prioridad"] == "urgente"
-                res["remitentes"][de] = res["remitentes"].get(de, 0) + 1
-                if c["tipo"] != "otro" or c["prioridad"] == "urgente":
-                    res["destacados"].append({"fecha": f"{it.ReceivedTime:%Y-%m-%d %H:%M}", "de": f"{it.SenderName} <{de}>",
-                                              "asunto": asunto[:150], **c})
-                    res["destacados"] = sorted(res["destacados"], key=lambda d: (d["prioridad"] == "urgente", d["fecha"]),
-                                               reverse=True)[:15]
-        res["total"] += mes["total"]
-        yield {"mes": clave, "meses_listos": i + 1, "meses": len(meses), "correos": res["total"]}
-    res["remitentes"] = sorted(res["remitentes"].items(), key=lambda kv: kv[1], reverse=True)[:8]
-    res["segundos"] = int(time.monotonic() - t0)
-    return res
+                lote = yield from _lote(carpetas, ini, fin, clave, terminos, reglas, cierre, cada, cuenta)
+                break
+            except Exception as e:  # noqa: BLE001  Outlook ocupado, carpeta que se movió, COM desconectado
+                print(f"lote {clave} falló (intento {intento + 1}):", e)
+                lote = {"clave": clave, "error": f"{type(e).__name__}: {e}"[:160]}
+        correos += lote.get("total", 0)
+        yield {"avance": {"lote": clave, "lotes_listos": i + 1, "lotes": len(lotes), "correos": correos}, "lote": lote}
+    return {"segundos": int(time.monotonic() - t0)}
 
 
 BARRIDOS: list[dict] = []          # a lo más uno a la vez (el servidor no inicia otro mientras corre)
+LATIDO_SEG = 30
 
 
 def avanzar_barrido(client: httpx.Client, segundos: float = 1.0) -> None:
-    """Avanza la revisión en curso durante `segundos` y envía el avance; al terminar, el resumen."""
+    """Avanza la revisión en curso durante `segundos`. Cada lote listo se envía al servidor (si falla la red, se
+    reintenta antes de leer más: nada se pierde) y cada 30 s va un latido para que el servidor sepa que sigue viva."""
     if not BARRIDOS:
         return
     b = BARRIDOS[0]
+    if b.get("por_enviar"):
+        try:
+            client.post(f"/agent/busquedas/{b['id']}/progreso", json=b["por_enviar"]).raise_for_status()
+            b["por_enviar"], b["latido"] = None, time.monotonic()
+        except httpx.HTTPStatusError as e:
+            if e.response.status_code == 404:            # el servidor ya no la tiene (vencida o reemplazada)
+                BARRIDOS.pop(0)
+            print("lote rechazado:", e)
+            return
+        except httpx.HTTPError as e:
+            print("lote no enviado, se reintenta:", e)
+            return
     if "final" not in b:
         fin = time.monotonic() + segundos
         try:
             while time.monotonic() < fin:
                 paso = next(b["gen"])
                 if paso:
-                    try:
-                        client.post(f"/agent/busquedas/{b['id']}/progreso", json=paso)
-                    except httpx.HTTPError as e:     # el avance es informativo: no detiene la revisión
-                        print("avance no enviado:", e)
+                    b["por_enviar"], b["avance"] = paso, paso["avance"]
+                    return avanzar_barrido(client, max(0.0, fin - time.monotonic()))
+            if time.monotonic() - b.get("latido", 0) > LATIDO_SEG:
+                try:
+                    client.post(f"/agent/busquedas/{b['id']}/progreso", json={"avance": b.get("avance") or {}})
+                    b["latido"] = time.monotonic()
+                except httpx.HTTPError as e:
+                    print("latido no enviado:", e)
             return
         except StopIteration as e:
             b["final"] = {"resumen": e.value}
@@ -350,7 +425,7 @@ def avanzar_barrido(client: httpx.Client, segundos: float = 1.0) -> None:
         BARRIDOS.pop(0)
         print(f"revisión {b['id']} terminada")
     except httpx.HTTPStatusError as e:
-        if e.response.status_code == 404:            # el servidor ya no la tiene (vencida): no se reintenta
+        if e.response.status_code == 404:
             BARRIDOS.pop(0)
         print("resultado de la revisión rechazado:", e)
     except httpx.HTTPError as e:
@@ -361,11 +436,15 @@ def atender_busquedas(client: httpx.Client, ns) -> int:
     pend = client.get("/agent/busquedas").raise_for_status().json()
     for q in pend:
         if q.get("modo") == "barrido":
-            BARRIDOS[:] = [{"id": q["id"], "gen": barrido(ns, q)}]
-            print(f"revisión {q['id']}: {q.get('desde')} a {q.get('hasta') or 'hoy'}")
+            if BARRIDOS and BARRIDOS[0]["id"] == q["id"]:    # ya la estoy leyendo (el servidor la reofreció)
+                continue
+            BARRIDOS[:] = [{"id": q["id"], "gen": barrido(ns, q), "latido": time.monotonic()}]
+            print(f"revisión {q['id']}: {q.get('desde')} a {q.get('hasta') or 'hoy'}"
+                  + (f", retomada ({len(q['hechos'])} lotes ya listos)" if q.get("hechos") else ""))
             continue
         try:
-            body = {"resultados": buscar_correos(ns, q)}
+            res, parcial = buscar_correos(ns, q)
+            body = {"resultados": res, "parcial": parcial}
         except Exception as e:  # noqa: BLE001
             body = {"resultados": [], "error": str(e)[:300]}
         client.post(f"/agent/busquedas/{q['id']}", json=body).raise_for_status()
@@ -430,17 +509,53 @@ def run_once(client: httpx.Client, outlook) -> int:
     return len(pend)
 
 
+SIN_SERVIDOR_SEG = 300            # tanto sin poder hablar con el servidor → se rehace la conexión desde cero
+
+
+class ServidorPerdido(Exception):
+    """Muchos minutos sin servidor: se relee agentes.json (URL o clave nuevas) y se abre una conexión limpia."""
+
+
+def recargar_config() -> None:
+    """La app de IVO reescribe %APPDATA%\\IVO\\agentes.json al cambiar de servidor o de clave: se lee en cada
+    reconexión para no quedar pegado a un servidor viejo (migración a otra IP, otra URL)."""
+    global SERVER
+    f = Path(os.getenv("APPDATA", "")) / "IVO" / "agentes.json"
+    try:
+        datos = json.loads(f.read_text("utf-8"))
+    except (OSError, ValueError):
+        return
+    for k in ("JARVIS_URL", "JARVIS_KEY", "JARVIS_ACCESS"):
+        if isinstance(datos.get(k), str):
+            os.environ[k] = datos[k]
+    SERVER = os.environ.get("JARVIS_URL", SERVER)
+
+
+def latido(outlook: str = "ok") -> dict[str, str]:
+    """Cabecera que el servidor guarda con cada consulta: el chat responde «¿está conectado el agente de Outlook?»."""
+    v = f"pc={os.getenv('COMPUTERNAME', '?')};outlook={outlook.replace(';', ',')}"
+    return {"X-IVO-Agente": " ".join(v.encode("ascii", "ignore").decode().split())[:200]}   # cabecera: solo ASCII
+
+
+def _cliente(outlook: str = "ok", timeout: float = 30) -> httpx.Client:
+    return httpx.Client(base_url=SERVER, headers=cabeceras(os.environ["JARVIS_KEY"]) | latido(outlook), verify=VERIFY,
+                        timeout=httpx.Timeout(timeout, connect=10))
+
+
 def _run() -> None:
     import pythoncom
     import win32com.client
 
+    recargar_config()
     pythoncom.CoInitialize()
     outlook = win32com.client.Dispatch("Outlook.Application")
     ns = outlook.GetNamespace("MAPI")
+    ns.GetDefaultFolder(OL_INBOX)                                       # falla aquí si Outlook no responde
     inbox_on = "--no-inbox" not in sys.argv
     st = _load_state()
-    with httpx.Client(base_url=SERVER, headers=cabeceras(os.environ["JARVIS_KEY"]),
-                      verify=VERIFY, timeout=30) as client:
+    ultimo_ok = time.monotonic()
+    print(f"conectado a {SERVER} y a Outlook")
+    with _cliente() as client:
         events = None
         if inbox_on:
             desde = max(datetime.fromisoformat(st["ultimo"]) - timedelta(minutes=10) if st.get("ultimo") else datetime.now() - timedelta(hours=8),
@@ -469,11 +584,14 @@ def _run() -> None:
                     print("correo omitido:", e)
             if inbox_on and time.monotonic() >= next_busq:
                 try:
-                    atender_busquedas(client, ns)                       # el chat espera: se revisa cada 2 s
+                    atender_busquedas(client, ns)                       # el chat espera: se revisa cada 2 s (y es el latido)
+                    ultimo_ok = time.monotonic()
                 except httpx.HTTPError as e:
                     if time.monotonic() >= next_aviso:                  # 401/403 o servidor caído: queda en el registro
                         print("búsquedas: servidor no disponible o clave rechazada:", e)
                         next_aviso = time.monotonic() + 300
+                    if time.monotonic() - ultimo_ok > SIN_SERVIDOR_SEG:
+                        raise ServidorPerdido(f"{int(SIN_SERVIDOR_SEG / 60)} min sin servidor ({e})") from e
                 next_busq = time.monotonic() + 2
             if BARRIDOS:
                 avanzar_barrido(client)                                 # por tramos de 1 s: el resto sigue respondiendo
@@ -502,7 +620,8 @@ def esperar_sin_outlook(segundos: float, motivo: str) -> None:
     """Mientras Outlook no responde, el chat no queda esperando: cada búsqueda se contesta con la causa."""
     fin = time.monotonic() + segundos
     try:
-        with httpx.Client(base_url=SERVER, headers=cabeceras(os.environ["JARVIS_KEY"]), verify=VERIFY, timeout=15) as c:
+        recargar_config()
+        with _cliente(motivo[:150], 15) as c:
             while time.monotonic() < fin:
                 for q in c.get("/agent/busquedas").raise_for_status().json():
                     c.post(f"/agent/busquedas/{q['id']}", json={"resultados": [], "error": motivo})
@@ -524,6 +643,9 @@ def main() -> None:
                 return
         except KeyboardInterrupt:
             return
+        except ServidorPerdido as e:                 # Outlook está bien: solo se reconecta (DNS, IP o clave nuevas)
+            print(f"{e}; reconecto en 10 s")
+            time.sleep(10)
         except Exception as e:  # noqa: BLE001  (pywintypes.com_error, Outlook cerrado, etc.)
             print(f"conexión con Outlook perdida ({type(e).__name__}: {e}); reintento en {espera} s")
             esperar_sin_outlook(espera, _motivo_sin_outlook(e))

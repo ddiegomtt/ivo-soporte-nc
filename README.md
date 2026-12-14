@@ -270,19 +270,28 @@ TCP y HTTPS con tiempos. Para probar solo la conexión, con el mismo exe:
 Get-Content "$env:LOCALAPPDATA\IVO\agente-diagnostico.log" -Tail 8
 ```
 
-## 5h. Revisar correos de meses o un año (v0.20.5)
+## 5h. Revisar correos de semanas, meses o un año, y gestiones sin cerrar (v0.23.3)
 
-«Lee todos los correos de aquí a un año atrás», «revisa los últimos 6 meses» o «correos del año pasado»: si el período
-pasa de 45 días, el chat no espera. El agente Outlook del PC recorre mes a mes (Bandeja con subcarpetas y Enviados),
-clasifica con las mismas reglas de los casos y avisa al terminar (burbuja y celular). «¿Cómo va la revisión?» da el
-avance. Al servidor llegan solo conteos por mes y tipo, remitentes frecuentes y hasta 15 destacados (fecha, remitente,
-asunto); ningún cuerpo. El resumen queda 24 h y se borra.
+«Revisa los correos del último mes y haz una lista de las gestiones no hechas», «lee los correos de un año atrás»: si el
+período pasa de 14 días, o se piden gestiones pendientes (sin período = último mes), el chat responde al instante y el
+agente Outlook del PC lee en segundo plano por lotes de una semana (Bandeja con subcarpetas y Enviados, con el cuerpo),
+clasifica con las mismas reglas de los casos y avisa al terminar (burbuja y celular). «¿Cómo va la revisión?» da el avance.
 
-- Requisitos: PC encendido con Outlook clásico (el nuevo no tiene COM). Mientras revisa, el agente sigue atendiendo
-  borradores y búsquedas cortas (avanza por tramos de 1 s).
-- Tiempo: ~20-50 ms por correo por COM: unos 5-30 min por año según el buzón. Correos solo en el servidor (no
-  descargados por el modo caché de Outlook) no se ven: subir «Correo para mantener sin conexión» a «Todo».
-- Si el PC deja de informar avance por 10 min, se da por detenida y se puede pedir de nuevo.
+- Gestión sin cerrar: hilo (ConversationID) con un pedido de asignación, devolución, cambio, préstamo, baja o cuenta
+  que llegó a la Bandeja y en el que ningún mensaje, sin contar lo citado, dice «fue entregado / quedó listo / se
+  realizó / recibido conforme…» (`buzon.CIERRE`, viaja en cada revisión), ni tiene un caso hecho o descartado en IVO.
+- Cada lote se guarda en el servidor al terminarlo. Si el agente se reinicia o el PC se apaga, el servidor le vuelve a
+  ofrecer la revisión (3 min sin latido) con los lotes hechos y sigue donde quedó. Un lote que falla dos veces queda
+  anotado («semanas que no pude leer») y el resto sigue.
+- Al servidor llegan conteos, el asunto/remitente/fecha de las gestiones y el ID del hilo; ningún cuerpo. Queda 24 h.
+- Búsqueda corta (≤ 14 días): el agente corta a los 75 s y a los 500 correos en total (antes eran 500 por carpeta y sin
+  tope de tiempo: leía minutos sin atender al servidor y el chat decía que el agente no estaba conectado).
+- Agente siempre vivo (v0.23.3): la tarea \IVO\Outlook tiene un vigía cada 5 min (IgnoreNew: no duplica, relanza si
+  murió); tras 5 min sin servidor el agente relee `agentes.json` y reconecta (IP o URL nuevas). Cada consulta lleva su
+  latido (`X-IVO-Agente`): «¿está conectado el agente de Outlook?» responde en el chat. Prueba de punta a punta en el PC:
+  `powershell -ExecutionPolicy Bypass -File deploy\windows\probar-agente-outlook.ps1 [-Matar]` (usa `GET /agent/outlook/prueba`).
+- Requisitos: PC encendido con Outlook clásico (el nuevo no tiene COM). Tiempo: ~20-50 ms por correo: un mes, unos
+  minutos; un año, 5-30 min. Correos no descargados por el modo caché no se ven: «Correo para mantener sin conexión» a «Todo».
 - Endpoints: `GET /v1/correos/revision`, `POST /agent/busquedas/{id}/progreso`.
 
 ## 5i. Chat más inteligente (v0.21)

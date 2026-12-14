@@ -36,6 +36,7 @@ CAPACIDADES = re.compile(r"(\bque (puedes|sabes) hacer\b|\ben que (me )?(puedes 
 # Pedidos que nombran un equipo pero piden otra cosa (correo, agenda, ticket, solicitud): van al modelo
 OTRA_COSA = re.compile(r"\b(correos?|mails?|outlook|bandeja|recuerd\w*|recordatorio|agend\w*|tickets?|casos?|"
                        r"borrador|redact\w*|cambio|prestamo|devolucion|asignacion|aranda|ad|active directory)\b")
+CORREO = re.compile(r"\b(correos?|mails?|outlook|bandeja)\b")   # «gestiones pendientes en mis correos»: revisión del buzón
 # «ticket de respaldo»: registrar en Aranda un soporte ya hecho. Se arma con el caso que ya está en la conversación
 RESPALDO = re.compile(r"\btickets? (de )?respaldo\b|\brespald(a|ar|alo|emos)\b.{0,30}\b(caso|ticket|aranda|soporte)\b")
 COMO = re.compile(r"^\W*(como|que es|para que|cuando|por que)\b")
@@ -137,7 +138,7 @@ def clasificar(con, mensaje: str, hist: list[dict] | None = None) -> tuple[str, 
         return "ticket_respaldo", {}
     if (clave := conocimiento.buscar(mensaje)) and not COM.search(m):
         return "procedimiento", {"clave": clave}
-    if PENDIENTES.search(m) and not INV.search(m) and not ACCION.search(m):
+    if PENDIENTES.search(m) and not INV.search(m) and not ACCION.search(m) and not CORREO.search(m):
         return "pendientes", {}
     accion = ACCION.search(m) or OTRA_COSA.search(m)
     if (c := COM.search(m) or SERIE.search(m)) and not accion:

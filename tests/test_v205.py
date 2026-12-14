@@ -59,16 +59,13 @@ def test_barrido_en_el_pc_cede_avanza_y_solo_devuelve_conteos():
         while True:
             pasos.append(next(gen))
     except StopIteration as e:
-        res = e.value
-    assert None in pasos                                               # cede el control mientras lee
-    avance = [p for p in pasos if p]
-    assert [p["mes"] for p in avance] == ["2026-03", "2026-02", "2026-01"] and avance[-1]["meses_listos"] == 3
-    assert res["total"] == 450 and res["meses"]["2026-03"]["total"] == 300
-    assert res["meses"]["2026-01"]["tipos"] == {"asignacion": 150}
-    assert len(res["destacados"]) == 15 and "x" * 100 not in str(res)    # nada del cuerpo sale del PC
-    assert res["remitentes"][0] == ("ana@aiep.cl", 300)
-
-
+        fin = e.value
+    assert None in pasos and "segundos" in fin                         # cede el control mientras lee
+    lotes = [p["lote"] for p in pasos if p]
+    assert [l["clave"] for l in lotes][:2] == ["2026-03-25", "2026-03-18"] and len(lotes) == 13   # semanas, recientes primero
+    assert sum(l["total"] for l in lotes) == 450
+    assert {"asignacion": 150} in [l["tipos"] for l in lotes]
+    assert "x" * 100 not in str(lotes)                                   # nada del cuerpo sale del PC
 def test_revision_larga_desde_el_chat_avance_y_aviso(con):  # noqa: F811
     ctx = assistant.Ctx(con, YO, frozenset({"chat"}), "windows")
     r = assistant.chat(ctx, "lee todos los correos de aquí a un año atrás", [], client=object())
@@ -103,4 +100,8 @@ def test_revision_con_agente_antiguo_o_detenida(con):  # noqa: F811
     buzon.pendientes(con, YO)
     con.execute("UPDATE busquedas_correo SET resultado='{\"ts\": 0}' WHERE id=?", (est["id"],))
     assert buzon.estado_revision(con, YO)["estado"] == "detenida"
-    assert buzon.iniciar_revision(con, YO, "", date(2025, 12, 14), HOY)["id"] != est["id"]   # se puede retomar
+    r = buzon.iniciar_revision(con, YO, "", date(2025, 12, 14), HOY)
+    assert r["id"] == est["id"] and r["retomada"]                       # la misma: sigue desde lo guardado
+    assert buzon.pendientes(con, YO)[0]["id"] == est["id"]
+    con.execute("UPDATE busquedas_correo SET resultado='{\"ts\": 0}' WHERE id=?", (est["id"],))
+    assert buzon.iniciar_revision(con, YO, "", date(2026, 6, 1), HOY)["id"] != est["id"]   # otro período: nueva

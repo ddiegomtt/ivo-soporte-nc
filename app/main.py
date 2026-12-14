@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import time
 import re
 import json
 from pathlib import Path
@@ -1046,19 +1047,30 @@ def ingerir_correo(c: CorreoIn, user: Lector):
 
 # --- Búsqueda en Outlook a pedido del chat (la ejecuta el agente del PC del usuario) ---
 @app.get("/agent/busquedas")
-def busquedas_pendientes(user: Lector):
-    return buzon.pendientes(con, user)
+def busquedas_pendientes(user: Lector, x_ivo_agente: Annotated[str, Header()] = ""):
+    return buzon.pendientes(con, user, x_ivo_agente)
+
+
+@app.get("/agent/outlook/prueba")
+def prueba_outlook(user: Lector):
+    """Prueba de punta a punta (la usa probar-agente-outlook.ps1): latido del agente y una búsqueda real de 1 correo
+    de hoy que el agente debe leer en Outlook y devolver."""
+    t0 = time.monotonic()
+    r = buzon.buscar(con, user, "", "hoy", maximo=1, espera=20)
+    return {"agente": buzon.estado_agente(user), "busqueda_ok": "error" not in r, "error": r.get("error", ""),
+            "correos": r.get("total", 0), "segundos": round(time.monotonic() - t0, 1)}
 
 
 class BusquedaRes(BaseModel):
     resultados: list[dict] = []
     error: str = ""
     resumen: dict | None = None          # revisión larga: solo conteos y destacados, armados en el PC
+    parcial: bool = False                # búsqueda corta cortada por tiempo en el PC
 
 
 @app.post("/agent/busquedas/{bid}")
 def busqueda_resultado(bid: str, r: BusquedaRes, user: Lector):
-    if not buzon.responder(con, user, bid, r.resultados, r.error, r.resumen):
+    if not buzon.responder(con, user, bid, r.resultados, r.error, r.resumen, r.parcial):
         raise HTTPException(404, "búsqueda no existe")
     return {"ok": True}
 

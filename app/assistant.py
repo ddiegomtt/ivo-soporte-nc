@@ -8,10 +8,11 @@ import logging
 import os
 import sqlite3
 import time
+from datetime import timedelta
 
 import httpx
 
-from app import approvals, buzon, casos, conocimiento, drafts, estilo, files, ia_externa, intenciones, prefs
+from app import approvals, buzon, casos, conocimiento, drafts, estilo, fechas, files, ia_externa, intenciones, prefs
 from app import sistema as maquina
 from app.config import settings
 from app.mail_templates import PLANTILLAS
@@ -37,6 +38,8 @@ _PIDE_CORREOS = __import__("re").compile(
     r"(?i)\b(correos?|mails?|outlook|bandeja|enviados)\b")
 _VERBO_CORREO = __import__("re").compile(
     r"(?i)\b(revis|busc|encontr|encuentr|le[eé]|lee|mira|mu[eé]str|resum|qu[eé]\s+(lleg|hay|me)|lleg|hay|dime|cu[aá]nt)\w*")
+_PIDE_AGENTE = __import__("re").compile(
+    r"(?i)\bagente\b.{0,30}\b(outlook|correo)|\b(outlook|correo)\b.{0,40}\b(conectad|funciona|vivo|activo|ca[ií]d)\w*")
 _PIDE_AVANCE = __import__("re").compile(
     r"(?i)\b(c[oó]mo\s+va|avance|progreso|terminaste|termin[oó]|est[aá]\s+lista)\b.{0,40}\b(revisi[oó]n|correos|lectura)")
 _PIDE_APPS = __import__("re").compile(r"(?i)\b(apps?|aplicaciones|programas|office|m365|microsoft\s*365|teams|word|excel|outlook)\b"
@@ -484,13 +487,20 @@ def _consulta_directa(ctx: Ctx, mensaje: str, acciones: list) -> str:
     """El modelo local (4B) a veces no llama la herramienta y dice que no tiene acceso: si el mensaje pide revisar
     correos o las apps del PC, se consulta antes y el resultado va con la pregunta."""
     m = mensaje or ""
+    if _PIDE_AGENTE.search(m) and not _PIDE_AVANCE.search(m) and not ctx.archivo_id:   # «¿está conectado el agente de Outlook?»
+        est = buzon.estado_agente(ctx.user)
+        acciones.append({"herramienta": "estado_agente", "resultado": est, "_texto": buzon.texto_agente(est)})
+        return acciones[-1]["_texto"]
     if _PIDE_AVANCE.search(m) and not ctx.archivo_id:
         est = buzon.estado_revision(ctx.con, ctx.user)
         acciones.append({"herramienta": "revision_correos", "resultado": est, "_texto": buzon.texto_revision(est)})
         return acciones[-1]["_texto"]
-    if _PIDE_CORREOS.search(m) and _VERBO_CORREO.search(m) and not ctx.archivo_id:
+    if _PIDE_CORREOS.search(m) and (_VERBO_CORREO.search(m) or buzon.pide_pendientes(m)) and not ctx.archivo_id:
         desde, hasta = buzon.rango(m)
-        if buzon.es_largo(desde, hasta):           # meses o un año: lo recorre el PC en segundo plano y avisa
+        if buzon.pide_pendientes(m) and not desde:  # «gestiones no hechas» sin período: el último mes
+            desde, hasta = fechas.ahora().date() - timedelta(days=buzon.DIAS_PENDIENTES), None
+        # más de 2 semanas o «gestiones pendientes»: lo lee el PC por lotes en segundo plano y avisa (el chat no espera)
+        if buzon.es_largo(desde, hasta) or (desde and buzon.pide_pendientes(m)):
             carpeta = "enviados" if __import__("re").search(r"(?i)\b(envi[eé]|mand[eé]|enviados)\b", m) else "todos"
             est = buzon.iniciar_revision(ctx.con, ctx.user, buzon.terminos(m), desde, hasta, carpeta)
             acciones.append({"herramienta": "revision_correos", "resultado": est, "_texto": buzon.texto_inicio(est)})
@@ -592,7 +602,7 @@ def chat(ctx: Ctx, mensaje: str, historial: list[dict] | None = None, client: ht
         if own:
             client.close()
         return {"respuesta": ad.texto(acciones[0]["resultado"]), "acciones": acciones}
-    if acciones and acciones[0]["herramienta"] == "revision_correos":
+    if acciones and acciones[0]["herramienta"] in ("revision_correos", "estado_agente"):
         if own:
             client.close()
         return {"respuesta": acciones[0].pop("_texto"), "acciones": acciones}
