@@ -168,7 +168,7 @@ def por_llm(asunto: str, cuerpo: str, client: httpx.Client | None = None) -> Cla
         r = client.post(f"{settings.ollama_url}/api/generate", json={
             "model": settings.llm_model, "prompt": PROMPT % (list(TIPOS), list(NATURALEZAS), asunto[:300],
                                                              solo_nuevo(cuerpo)[:1500]),
-            "format": "json", "stream": False, "think": False, "options": {"temperature": 0}})
+            "format": "json", "stream": False, "think": False, "options": {"temperature": 0, "num_predict": 200}})
         r.raise_for_status()
         j = json.loads(r.json().get("response", "{}"))
         tipo = j.get("tipo") if j.get("tipo") in TIPOS else "otro"

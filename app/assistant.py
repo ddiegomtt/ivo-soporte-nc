@@ -703,7 +703,8 @@ def _local(ctx: Ctx, sistema: str, hist: list, entrada: str, acciones: list, cli
     def pedir(con_tools: bool) -> dict:
         t0 = time.monotonic()
         cuerpo = {"model": settings.llm_model, "messages": messages, "stream": False, "think": False,
-                  "options": {"temperature": 0.2}}
+                  # tope: sin él una respuesta en bucle tuvo la CPU al 100 % por media hora (Diego 14/12)
+                  "options": {"temperature": 0.2, "num_predict": 700, "repeat_penalty": 1.1}}
         if con_tools and tools:
             cuerpo["tools"] = tools
         r = client.post(f"{settings.ollama_url}/api/chat", json=cuerpo)
