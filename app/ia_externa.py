@@ -5,8 +5,8 @@ Configuración › IA externa, y en el modo que elija:
   - apagado  (por defecto): nada sale del servidor.
   - manual:   solo cuando el usuario la pide con «/ia <pregunta>».
   - respaldo: además, cuando el modelo local falla, no responde o no logra cerrar la respuesta.
-  - analisis: además, las preguntas que piden razonar (analiza, compara, por qué, qué conviene, prioriza…):
-              lo rutinario sigue local y rápido; el razonamiento largo, que un modelo de 9B en CPU hace mal, sale.
+  - analisis: la externa interpreta toda instrucción y razona; las reglas locales solo contestan consultas de datos
+              seguras (inventario, buscar una COM, pendientes) y quedan de respaldo si la externa falla.
   - siempre:  toda consulta de trabajo va a la externa (la charla, AD y el resumen de correos siguen locales).
 
 Privacidad:
@@ -28,7 +28,6 @@ import json
 import logging
 import re
 import time
-import unicodedata
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -200,17 +199,6 @@ def debe_usar(con, motivo: str) -> bool:
         return False
     return MODOS.index(c["modo"]) >= MODOS.index(motivo)
 
-
-# Preguntas que piden razonar, no solo traer un dato. Sin modelo: es la decisión de a quién preguntarle.
-_RAZONAR = re.compile(r"\b(anali[sz]a\w*|compar\w+|por ?que\b|conviene|recomiend\w+|que (harias|hago|me sugieres)|evalua\w*"
-                      r"|prioriz\w+|explica\w*|patron\w*|tendencia\w*|diferencia\w*|razona\w*|deduc\w+|concluy\w+"
-                      r"|estrategia|plan de|que falta|cual(es)? (es|son) (mas|el mejor|la mejor)|resume y|interpreta\w*)", re.I)
-
-
-def pide_razonar(mensaje: str) -> bool:
-    """¿La pregunta pide análisis o razonamiento de varios pasos? (o es un pedido largo con varias partes)."""
-    m = unicodedata.normalize("NFKD", (mensaje or "").lower()).encode("ascii", "ignore").decode()
-    return bool(_RAZONAR.search(m)) or (len(m) > 350 and m.count("?") + m.count("\n") >= 2)
 
 
 def _post(cx: dict, payload: dict, client: httpx.Client) -> dict:

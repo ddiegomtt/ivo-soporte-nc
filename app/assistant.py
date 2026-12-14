@@ -566,10 +566,13 @@ def chat(ctx: Ctx, mensaje: str, historial: list[dict] | None = None, client: ht
             return {"respuesta": res["error"], "acciones": []}
         return {"respuesta": texto_importacion(res), "acciones": [{"herramienta": "importar_inventario", "resultado": res}]}
     hist = _historial(historial)
-    # Lo frecuente (inventario, pendientes, procedimientos, buscar una COM) se responde con código y datos reales
-    if not ctx.imagen and not ctx.archivo_id:
+    # Con IA externa en «Para razonar» o «Siempre», ella interpreta las instrucciones; las reglas solo responden
+    # consultas de datos seguras y rápidas (modo «Para razonar») o quedan de respaldo si la externa falla.
+    afuera = ia_externa.debe_usar(ctx.con, "analisis")
+    solo_datos = afuera and not ia_externa.debe_usar(ctx.con, "siempre")
+    if not ctx.imagen and not ctx.archivo_id and (not afuera or solo_datos):
         directo = intenciones.resolver(ctx, mensaje, historial or [])
-        if directo:
+        if directo and (not afuera or directo.get("intencion") in intenciones.SOLO_DATOS):
             return directo
     try:
         estilo.aprender(ctx.con, ctx.user, mensaje)
@@ -599,14 +602,17 @@ def chat(ctx: Ctx, mensaje: str, historial: list[dict] | None = None, client: ht
     if acciones and acciones[0]["herramienta"] == "resumen_correos":
         return _resumir_correos(ctx, sistema, hist, mensaje, previo, acciones, client, own)
     entrada = previo + _preambulo(ctx, mensaje)
-    if ia_externa.debe_usar(ctx.con, "siempre") or (ia_externa.pide_razonar(mensaje)
-                                                    and ia_externa.debe_usar(ctx.con, "analisis")):
+    if afuera:
         ext = _externa(ctx, sistema, hist, entrada, acciones)
         if "error" not in ext:
             if own:
                 client.close()
             return ext
         aviso = ext["error"]
+        if not ctx.imagen and not ctx.archivo_id and (directo := intenciones.resolver(ctx, mensaje, historial or [])):
+            if own:
+                client.close()
+            return directo
     else:
         aviso = ""
     n0 = len(acciones)

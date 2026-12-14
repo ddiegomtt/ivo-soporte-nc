@@ -932,7 +932,7 @@ $('smQuitar').onclick=async()=>{ if(!confirm('¿Quitar la casilla? Los correos d
 // IA externa complementaria (solo admin)
 const IA_MODO={apagado:'Nada sale del servidor.',manual:'Solo cuando alguien escribe «/ia pregunta». El resto, modelo local.',
   respaldo:'«/ia» y además cuando el modelo local falla o no logra responder (sin haber ejecutado acciones).',
-  analisis:'Respaldo y además las preguntas que piden razonar (analiza, compara, por qué, qué conviene). Lo rutinario sigue local.',
+  analisis:'La IA externa interpreta toda instrucción y razona. Las consultas de datos simples (inventario, una COM, pendientes) siguen locales.',
   siempre:'Toda consulta de trabajo va a la IA externa. La charla, Active Directory y el resumen de correos siguen locales.'};
 let IAMODO='apagado', IAPROV=[];
 function modoIa(m){ IAMODO=m; for(const b of $('iaModo').children) b.classList.toggle('on',b.dataset.v===m); $('iaModoN').textContent=IA_MODO[m] }

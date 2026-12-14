@@ -42,6 +42,9 @@ COMO = re.compile(r"^\W*(como|que es|para que|cuando|por que)\b")
 NO_SOY = re.compile(r"\b(no soy|yo no soy|no es mi cuenta|no es para mi)\b")
 SEGUIMIENTO = re.compile(r"^\W*(y|e|ok y|y que tal|y los|y las|y el|y la|solo|ahora)\b")
 
+# Consultas de datos que las reglas responden seguro y sin costo aunque la IA externa esté activa
+SOLO_DATOS = {"inventario_resumen", "listar_equipos", "buscar_equipo", "pendientes", "capacidades", "exportar_inventario"}
+
 CAPACIDADES_TXT = (
     "Esto es lo que hago bien, escríbeme normal:\n"
     "- **Inventario**: «cuántos equipos hay», «equipos HP sin asignar», «quién tiene la COM 12345», "
