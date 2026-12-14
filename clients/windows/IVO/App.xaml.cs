@@ -602,8 +602,10 @@ public partial class App : Application
             await File.WriteAllTextAsync(Path.Combine(dir, "agentes.json"), cfg.ToJsonString());
             var ruta = exe.Replace("'", "''");
             var ps = "$ErrorActionPreference='Stop'; $exe='" + ruta + "'; Get-Process ivo-agentes -ErrorAction SilentlyContinue | Stop-Process -Force; " +
-                     "$t=New-ScheduledTaskTrigger -AtLogOn -User \"$env:USERDOMAIN\\$env:USERNAME\"; " +
-                     "$s=New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -RestartCount 9999 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero); " +
+                     "$t=@((New-ScheduledTaskTrigger -AtLogOn -User \"$env:USERDOMAIN\\$env:USERNAME\"), " +
+                     // cada 5 min: si el agente murió (instalador, cierre, error) vuelve solo; si está vivo, no abre otro
+                     "(New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 5))); " +
+                     "$s=New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -RestartCount 9999 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew; " +
                      "$p=New-ScheduledTaskPrincipal -UserId \"$env:USERDOMAIN\\$env:USERNAME\" -LogonType Interactive -RunLevel Limited; " +
                      // Outlook siempre; AD solo si el PC tiene RSAT (módulo ActiveDirectory) y está en un dominio
                      "$tareas=@('Outlook'); if ((Get-Module -ListAvailable ActiveDirectory) -and (Get-CimInstance Win32_ComputerSystem).PartOfDomain) { $tareas+='AD' } " +
