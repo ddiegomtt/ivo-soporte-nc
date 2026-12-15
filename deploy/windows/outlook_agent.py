@@ -99,8 +99,9 @@ def create_draft(outlook, d: dict, enviar: bool = False) -> str:
     mail.GetInspector                      # fuerza a Outlook a cargar la firma predeterminada
     mail.HTMLBody = _insert_html(mail.HTMLBody, d["cuerpo_html"])
     if enviar:
+        para = mail.To                     # tras Send() el objeto ya no se puede leer
         mail.Send()
-        return f"enviado a {mail.To}"
+        return f"enviado a {para}"
     mail.Save()                            # queda en Borradores; el envío lo hace una persona
     return f"borrador guardado ({'respuesta' if d.get('responder_en_hilo') and d.get('hilo_asunto') else 'nuevo'})"
 

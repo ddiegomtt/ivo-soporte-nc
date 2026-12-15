@@ -217,4 +217,4 @@ def test_outlook_agent_solo_envia_correo_de_acceso():
                 for n in ast.walk(f) if isinstance(n, ast.Call) and getattr(n.func, "attr", "") == "Send"]
     assert [nombre for nombre, _ in llamadas] == ["create_draft", "enviar_invitacion", "enviar_formulario_gd"]
     assert src.count(".Send(") == 3
-    assert "if enviar:\n        mail.Send()" in src and 'd.get("enviar") and d.get("aprobado")' in src
+    assert "mail.Send()\n        return f\"enviado" in src and 'd.get("enviar") and d.get("aprobado")' in src
