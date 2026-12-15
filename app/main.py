@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 import json
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -27,8 +29,38 @@ from app.mail_templates import catalogo
 from app.mail_templates import render as render_plantilla
 from app.security import is_approver, require_admin, require_principal, require_scope, require_user, setup_logging
 
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    """Precarga el modelo en RAM y gestiona el ciclo de vida del planificador de recordatorios."""
+    import threading
+    import httpx
+
+    def go():
+        try:
+            httpx.post(f"{settings.ollama_url}/api/generate", json={"model": settings.llm_model, "keep_alive": -1},
+                       timeout=300)
+        except httpx.HTTPError:
+            pass
+
+    threading.Thread(target=go, daemon=True).start()
+    parar = rec.iniciar(settings.db_path) if os.getenv("RECORDATORIOS", "1") != "0" else None
+    try:
+        yield
+    finally:
+        if parar is not None:
+            parar.set()
+
+
 setup_logging()
-app = FastAPI(title="IVO · Soporte TI", version=VERSION, docs_url="/docs")
+_DOCS_ON = os.getenv("IVO_DOCS", "0") == "1"
+app = FastAPI(
+    title="IVO · Soporte TI",
+    version=VERSION,
+    docs_url="/docs" if _DOCS_ON else None,
+    redoc_url=None,
+    openapi_url="/openapi.json" if _DOCS_ON else None,
+    lifespan=_lifespan,
+)
 con = db.connect()
 User = Annotated[str, Depends(require_user)]
 Creador = Annotated[str, Depends(require_scope("crear"))]
@@ -42,34 +74,10 @@ Admin = Annotated[str, Depends(require_admin)]
 # Usuarios en la base: al primer arranque se migran las claves del .env; desde ahí manda el panel.
 USUARIOS = usuarios.Store(con)
 USUARIOS.migrar_env(settings.api_keys_raw, settings.approvers,
-                    [x.strip().lower() for x in __import__("os").getenv("JARVIS_ADMINS", "").split(",") if x.strip()])
+                    [x.strip().lower() for x in os.getenv("JARVIS_ADMINS", "").split(",") if x.strip()])
 security.usar_store(USUARIOS)
 MAX_IMG = 12 * 1024 * 1024
 WEB = Path(__file__).parent / "web"
-
-
-@app.on_event("startup")
-def _precargar_modelo():
-    """Siempre listo: carga el modelo en RAM al arrancar (keep_alive=-1) para que la primera respuesta no espere."""
-    import threading
-
-    import httpx
-
-    def go():
-        try:
-            httpx.post(f"{settings.ollama_url}/api/generate", json={"model": settings.llm_model, "keep_alive": -1},
-                       timeout=300)
-        except httpx.HTTPError:
-            pass
-    threading.Thread(target=go, daemon=True).start()
-
-
-@app.on_event("startup")
-def _planificador():
-    """Recordatorios y pendientes olvidados: revisa cada minuto (desactivar con RECORDATORIOS=0, p. ej. en pruebas)."""
-    import os
-    if os.getenv("RECORDATORIOS", "1") != "0":
-        rec.iniciar(settings.db_path)
 
 
 @app.get("/health")

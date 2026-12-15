@@ -53,6 +53,12 @@
     ],
     "experiments": {
       "typedRoutes": true
-    }
+    },
+    "extra": {
+      "eas": {
+        "projectId": "271f67c8-c732-46c4-9747-cc472418a702"
+      }
+    },
+    "owner": "ddantttes-team"
   }
 }

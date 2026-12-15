@@ -11,6 +11,7 @@ from app.config import settings
 SCHEMA = """
 PRAGMA journal_mode=WAL;
 PRAGMA foreign_keys=ON;
+PRAGMA busy_timeout=10000;
 
 CREATE TABLE IF NOT EXISTS equipos (
     id INTEGER PRIMARY KEY,

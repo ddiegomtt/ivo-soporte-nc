@@ -1,12 +1,14 @@
-// Panel: lo que necesita atención hoy, agrupado (no filtrado). Tocar un pendiente abre su detalle.
+// Panel: lo que necesita atención hoy, agrupado. Tocar un pendiente abre su detalle en /caso/[id].
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Alert, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Fila, Grupo, Vacio } from '../../../componentes/Grupo';
-import { pedirTexto } from '../../../componentes/Pedir';
-import { useSesion } from '../../../lib/sesion';
-import { Colores, useColores } from '../../../lib/tema';
-import { hace, TIPOS } from '../../../lib/textos';
+import { Encabezado, TituloGrande, useEspacioEncabezado } from '../../componentes/Encabezado';
+import { Fila, Grupo, Vacio } from '../../componentes/Grupo';
+import { pedirTexto } from '../../componentes/Pedir';
+import { useContador } from '../../lib/contador';
+import { useSesion } from '../../lib/sesion';
+import { Colores, useColores } from '../../lib/tema';
+import { hace, TIPOS } from '../../lib/textos';
 
 type Caso = {
   id: string;
@@ -24,7 +26,9 @@ function colorEdad(c: Colores, h?: number) {
 
 export default function Panel() {
   const c = useColores();
+  const espacio = useEspacioEncabezado();
   const { api, yo } = useSesion();
+  const { refrescar } = useContador();
   const [datos, setDatos] = useState<any>(null);
   const [error, setError] = useState('');
   const [cargando, setCargando] = useState(false);
@@ -35,12 +39,13 @@ export default function Panel() {
     try {
       setDatos(await api.get('/v1/panel'));
       setError('');
+      refrescar().catch(() => {});
     } catch (e: any) {
       setError(e.message);
     } finally {
       setCargando(false);
     }
-  }, [api]);
+  }, [api, refrescar]);
 
   useFocusEffect(
     useCallback(() => {
@@ -97,8 +102,7 @@ export default function Panel() {
   const sinAsignar = resto.filter((x) => !x.asignado_a);
   const otros = resto.filter((x) => x.asignado_a && (x.asignado_a ?? '').toLowerCase() !== yoU);
   const aprobar: any[] = datos?.aprobar ?? [];
-  const eventos: any[] = datos?.agenda?.eventos ?? [];
-  const recs: any[] = datos?.agenda?.recordatorios ?? [];
+  const totalAgenda = (datos?.agenda?.eventos?.length ?? 0) + (datos?.agenda?.recordatorios?.length ?? 0);
   const libres = datos?.por_asignar?.equipos_total ?? 0;
 
   const filaCaso = (x: Caso) => (
@@ -108,72 +112,76 @@ export default function Panel() {
       sub={[TIPOS[x.tipo] ?? x.tipo, x.solicitante, hace(x.horas)].filter(Boolean).join(' · ')}
       izquierda={<View style={[e.punto, { backgroundColor: colorEdad(c, x.horas) }]} />}
       flecha
-      onPress={() => router.push({ pathname: '/panel/caso/[id]', params: { id: x.id } })}
+      onPress={() => router.push({ pathname: '/caso/[id]', params: { id: x.id } })}
     />
   );
 
   return (
-    <ScrollView
-      contentInsetAdjustmentBehavior="automatic"
-      style={{ backgroundColor: c.fondo }}
-      contentContainerStyle={{ paddingTop: 8, paddingBottom: 32 }}
-      refreshControl={<RefreshControl refreshing={cargando} onRefresh={cargar} />}
-    >
-      {!!error && (
-        <Grupo>
-          <Fila titulo="No pude cargar el Panel" sub={error} color={c.error} onPress={cargar} />
-        </Grupo>
-      )}
+    <View style={{ flex: 1, backgroundColor: c.fondo }}>
+      <Encabezado />
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={{ paddingTop: espacio, paddingBottom: 32 }}
+        refreshControl={<RefreshControl refreshing={cargando} onRefresh={cargar} />}
+      >
+        <TituloGrande texto="Panel" />
 
-      {datos && (
-        <View style={[e.cifras, { backgroundColor: c.tarjeta }]}>
-          <Cifra n={t.abiertos} etq="Abiertos" c={c} />
-          <Cifra n={t.urgentes} etq="Urgentes" c={c} color={t.urgentes ? c.error : undefined} />
-          <Cifra n={t.mas_48h} etq="Más de 48 h" c={c} color={t.mas_48h ? c.aviso : undefined} />
-          <Cifra n={t.hechos_hoy} etq="Hechos hoy" c={c} />
-        </View>
-      )}
+        {!!error && (
+          <Grupo>
+            <Fila titulo="No pude cargar el Panel" sub={error} color={c.error} onPress={cargar} />
+          </Grupo>
+        )}
 
-      {yo?.aprobador && aprobar.length > 0 && (
-        <Grupo titulo="Por aprobar" pie="Nada se ejecuta sin tu aprobación.">
-          {aprobar.map((s) => (
+        {datos && (
+          <View style={[e.cifras, { backgroundColor: c.tarjeta }]}>
+            <Cifra n={t.abiertos} etq="Abiertos" c={c} />
+            <Cifra n={t.urgentes} etq="Urgentes" c={c} color={t.urgentes ? c.error : undefined} />
+            <Cifra n={t.mas_48h} etq="Más de 48 h" c={c} color={t.mas_48h ? c.aviso : undefined} />
+            <Cifra n={t.hechos_hoy} etq="Hechos hoy" c={c} />
+          </View>
+        )}
+
+        {yo?.aprobador && aprobar.length > 0 && (
+          <Grupo titulo="Por aprobar" pie="Nada se ejecuta sin tu aprobación.">
+            {aprobar.map((s) => (
+              <Fila
+                key={s.id}
+                titulo={`${TIPOS[s.accion] ?? s.accion} · ${s.solicitante}`}
+                sub={`${s.id} · ${hace(s.horas)} · hash ${String(s.payload_hash).slice(0, 8)}`}
+                onPress={() => decidir(s)}
+              />
+            ))}
+          </Grupo>
+        )}
+
+        {datos && pend.length === 0 && (
+          <Grupo>
+            <Vacio texto="Todo al día. No hay pendientes abiertos." />
+          </Grupo>
+        )}
+        {urgentes.length > 0 && <Grupo titulo="Urgentes">{urgentes.map(filaCaso)}</Grupo>}
+        {mios.length > 0 && <Grupo titulo="Asignados a ti">{mios.map(filaCaso)}</Grupo>}
+        {sinAsignar.length > 0 && <Grupo titulo="Sin asignar">{sinAsignar.map(filaCaso)}</Grupo>}
+        {otros.length > 0 && <Grupo titulo="Del resto del equipo">{otros.map(filaCaso)}</Grupo>}
+
+        {datos && (
+          <Grupo>
             <Fila
-              key={s.id}
-              titulo={`${TIPOS[s.accion] ?? s.accion} · ${s.solicitante}`}
-              sub={`${s.id} · ${hace(s.horas)} · hash ${String(s.payload_hash).slice(0, 8)}`}
-              onPress={() => decidir(s)}
+              titulo="Ver agenda y recordatorios"
+              derecha={totalAgenda > 0 ? <Text style={[e.valor, { color: c.nota }]}>{totalAgenda}</Text> : undefined}
+              flecha
+              onPress={() => router.push('/agenda')}
             />
-          ))}
-        </Grupo>
-      )}
+          </Grupo>
+        )}
 
-      {datos && pend.length === 0 && (
-        <Grupo>
-          <Vacio texto="Todo al día. No hay pendientes abiertos." />
-        </Grupo>
-      )}
-      {urgentes.length > 0 && <Grupo titulo="Urgentes">{urgentes.map(filaCaso)}</Grupo>}
-      {mios.length > 0 && <Grupo titulo="Asignados a ti">{mios.map(filaCaso)}</Grupo>}
-      {sinAsignar.length > 0 && <Grupo titulo="Sin asignar">{sinAsignar.map(filaCaso)}</Grupo>}
-      {otros.length > 0 && <Grupo titulo="Del resto del equipo">{otros.map(filaCaso)}</Grupo>}
-
-      {(eventos.length > 0 || recs.length > 0) && (
-        <Grupo titulo="Agenda">
-          {eventos.map((ev) => (
-            <Fila key={'e' + ev.id} titulo={ev.titulo} sub={`${ev.fecha}${ev.hora ? ' ' + ev.hora : ''}`} />
-          ))}
-          {recs.map((r) => (
-            <Fila key={'r' + r.id} titulo={r.texto} sub={`Recordatorio · ${String(r.cuando).replace('T', ' ').slice(0, 16)}`} />
-          ))}
-        </Grupo>
-      )}
-
-      {datos && (
-        <Grupo pie="Equipos en bodega listos para asignar, según el inventario.">
-          <Fila titulo="Equipos disponibles" derecha={<Text style={[e.valor, { color: c.nota }]}>{libres}</Text>} />
-        </Grupo>
-      )}
-    </ScrollView>
+        {datos && (
+          <Grupo pie="Equipos en bodega listos para asignar, según el inventario.">
+            <Fila titulo="Equipos disponibles" derecha={<Text style={[e.valor, { color: c.nota }]}>{libres}</Text>} />
+          </Grupo>
+        )}
+      </ScrollView>
+    </View>
   );
 }
 
